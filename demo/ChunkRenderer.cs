@@ -46,7 +46,12 @@ public sealed partial class ChunkRenderer : Node3D
                 float tile = vtile.x;
                 vec2 uv = (vec2(mod(tile, 8.0), floor(tile / 8.0)) + cell) / 8.0;
                 vec3 sampled = texture(atlas, uv).rgb;
-                col *= sampled / max(vtile.y, 0.05); // keep paint colour average
+                // Clamp the per-channel ratio at 1: sampled/lum exceeds 1
+                // on a tile's dominant channel (thatch gold, plaster cream),
+                // pushing albedo past 1 so sun-facing faces clip to flat
+                // yellow/white under linear tonemap and lose their texture.
+                col *= clamp(sampled / max(vtile.y, 0.05),
+                             vec3(0.0), vec3(1.0));
             }
             ALBEDO = col;
             ROUGHNESS = 0.95;

@@ -460,5 +460,45 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "gable: present in both export targets");
 }
 
+// ---- face texture: every element type carries its material tile ----
+// UV.x = Delta atlas tile index, UV.y = that tile's luminance. A wrong
+// index/lum here is a face sampling the wrong (or flat) atlas tile.
+{
+    bool TilesOk(MeshData m, int tile) =>
+        m.Uvs.Length > 0 && Enumerable.Range(0, m.Uvs.Length / 2).All(i =>
+            m.Uvs[i * 2] == tile
+            && Math.Abs(m.Uvs[i * 2 + 1] - BuilderCatalog.TileLum[tile]) < 1e-6);
+    int plaster = BuilderCatalog.TileIndex("plaster");
+    int thatch = BuilderCatalog.TileIndex("thatch");
+    int planks = BuilderCatalog.TileIndex("wood_planks");
+    var wc2 = new BuildWorld();
+    wc2.Place(new[] { NodeKey.Cell(0, 0, 0) }, "plaster");
+    Check(TilesOk(MeshBuilder.BuildAll(wc2).Values.First(), plaster),
+        "texture: cell carries plaster tile+lum");
+    var ww2 = new BuildWorld();
+    ww2.Place(new[] { NodeKey.Wall(0, 0, 0, 0) }, "plaster");
+    Check(TilesOk(MeshBuilder.BuildAll(ww2).Values.First(), plaster),
+        "texture: edge wall carries plaster tile+lum");
+    foreach ((string id, string mat, int tile) in new[]
+             {
+                 ("roof45", "thatch", thatch), ("gable45Wide", "plaster", plaster),
+                 ("ridge45", "thatch", thatch), ("hip45", "thatch", thatch),
+                 ("valley45", "thatch", thatch), ("eave45", "wood", planks),
+                 ("doorFrame", "wood", planks), ("windowFrame", "wood", planks),
+             })
+    {
+        var w = new BuildWorld();
+        var probe = new PieceNode { DefId = id, Mat = mat, Pos = new Vec3(0, 0, 0), Yaw = 0.3 };
+        w.PlacePiece(id, mat, new Vec3(0, -w.PieceAabb(probe).min.Y, 0), 0.3);
+        Check(MeshBuilder.BuildAll(w).Values.All(m => TilesOk(m, tile)),
+            $"texture: {id} carries {BuilderCatalog.Tiles[tile]} tile+lum");
+    }
+    var wd2 = new BuildWorld();
+    wd2.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(0, 0, 0), 0));
+    int decorTile = BuilderCatalog.TileForColor(BuilderCatalog.Decor["table"].Color);
+    Check(MeshBuilder.BuildAll(wd2).Values.All(m => TilesOk(m, decorTile)),
+        "texture: decor carries its colour tile+lum");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;
