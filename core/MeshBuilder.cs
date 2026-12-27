@@ -332,20 +332,7 @@ public static class MeshBuilder
             if (ChunkOfPoint(p.Pos.X, p.Pos.Z) != chunk) continue;
             var d = Catalog.Pieces[p.DefId];
             if (Hidden(p.Pos.Y - d.Sy / 2)) continue;
-            double cy = Math.Cos(p.Yaw), sy = Math.Sin(p.Yaw);
-            double cp = Math.Cos(d.Pitch), sp = Math.Sin(d.Pitch);
-            var corners = new Vec3[8];
-            for (int i = 0; i < 8; i++)
-            {
-                double lx = ((i & 1) != 0 ? 1 : -1) * d.Sx / 2;
-                double ly = ((i & 2) != 0 ? 1 : -1) * d.Sy / 2;
-                double lz = ((i & 4) != 0 ? 1 : -1) * d.Sz / 2;
-                double y1 = cp * ly - sp * lz, z1 = sp * ly + cp * lz;
-                corners[i] = new Vec3(
-                    p.Pos.X + cy * lx + sy * z1,
-                    p.Pos.Y + y1,
-                    p.Pos.Z - sy * lx + cy * z1);
-            }
+            var corners = BuildWorld.PieceCorners(p);
             acc.OrientedBox(p.Pos, corners, ColorOf(p.Mat, null), TileOf(p.Mat, null));
         }
 

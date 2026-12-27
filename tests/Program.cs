@@ -196,5 +196,83 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         $"mesh: {file} vertex colour + tile uv present");
 }
 
+
+// ---- rotation slice: 15-degree steps, roof30, climbable tags ----
+{
+    // Round-trip pitch/roll steps + yaw.
+    var w = new BuildWorld();
+    w.Place(new[] { NodeKey.Cell(0, 0, 0), NodeKey.Cell(1, 0, 0) }, "stone");
+    int pid = w.PlacePiece("roof30", "thatch", new Vec3(0.5, 1.2, 0.5),
+        yaw: 3 * Math.PI / 12, pitchSteps: 4, rollSteps: -2);
+    Check(pid > 0, "rotation: tilted roof30 placed");
+    var w2 = new BuildWorld();
+    w2.Load(w.Serialize());
+    var rp = w2.Pieces.Values.First();
+    Check(rp.PitchSteps == 4 && rp.RollSteps == -2
+          && Math.Abs(rp.Yaw - 3 * Math.PI / 12) < 1e-4,
+        $"rotation: pitch/roll/yaw round-trip ({rp.PitchSteps},{rp.RollSteps})");
+    Check(JsonEqual(w.Serialize(), w2.Serialize()), "rotation: serialize stable");
+
+    // Old-format piece (7 fields) loads 0/0; roof26 aliases to roof30.
+    var old = JsonNode.Parse("{\"format\":\"build-world\",\"version\":3,\"cell\":0.5,\"thin\":0.15,\"mats\":[\"wood\",\"core\",\"stone\",\"brick\",\"plaster\",\"thatch\",\"marble\",\"iron\"],\"cells\":[],\"walls\":[],\"pieces\":[[1,\"roof26\",5,0,2,0,0],[2,\"beam\",0,0,0.1,3,0]],\"decor\":[],\"markers\":[]}")!.AsObject();
+    var w3 = new BuildWorld();
+    w3.Load(old);
+    Check(w3.Pieces.Count == 2 && w3.Pieces[1].DefId == "roof30"
+          && w3.Pieces[1].PitchSteps == 0 && w3.Pieces[1].RollSteps == 0,
+        "rotation: old-format loads 0/0, roof26 -> roof30");
+
+    // Roof30 numbers: pitch -30 deg, run 2 m, rise 2*tan30, slope 2/cos30.
+    var roof = Catalog.Pieces["roof30"];
+    Check(Math.Abs(roof.Pitch + Math.PI / 6) < 1e-12
+          && Math.Abs(roof.Sz - 2 / Math.Cos(Math.PI / 6)) < 1e-12
+          && Math.Abs(Math.Sin(-roof.Pitch) * roof.Sz - 2 * Math.Tan(Math.PI / 6)) < 1e-9,
+        $"roof30: pitch/rise/slope ({roof.Sz:F3} m slope)");
+
+    // AABB vs hand-computed: beam 2x0.2x0.2 at origin.
+    (Vec3 min, Vec3 max) Aabb(int pitch, int roll, string def = "beam") => new BuildWorld().PieceAabb(
+        new PieceNode { DefId = def, Mat = "wood", Pos = new Vec3(0, 0, 0),
+                        PitchSteps = pitch, RollSteps = roll });
+    var a15 = Aabb(0, 1); // roll 15 deg about z: x extent = 2cos15+0.2sin15
+    Check(Math.Abs((a15.max.X - a15.min.X) - (2 * Math.Cos(Math.PI / 12) + 0.2 * Math.Sin(Math.PI / 12))) < 1e-9
+          && Math.Abs((a15.max.Y - a15.min.Y) - (2 * Math.Sin(Math.PI / 12) + 0.2 * Math.Cos(Math.PI / 12))) < 1e-9,
+        "rotation: AABB roll 15 deg");
+    var a45 = Aabb(3, 0, "wall"); // wall 2x2x0.2 pitch 45: y/z extent (2+0.2)cos45
+    double e45 = (2 + 0.2) * Math.Cos(Math.PI / 4);
+    Check(Math.Abs((a45.max.Y - a45.min.Y) - e45) < 1e-9
+          && Math.Abs((a45.max.Z - a45.min.Z) - e45) < 1e-9,
+        "rotation: AABB pitch 45 deg");
+    var a90 = Aabb(6, 0, "wall"); // wall pitch 90: height now along z
+    Check(Math.Abs((a90.max.Y - a90.min.Y) - 0.2) < 1e-9
+          && Math.Abs((a90.max.Z - a90.min.Z) - 2) < 1e-9
+          && Math.Abs((a90.max.X - a90.min.X) - 2) < 1e-9,
+        "rotation: AABB pitch 90 deg");
+    var flip = Aabb(12, 0); // flip 180 == unrotated extents
+    var flat = Aabb(0, 0);
+    Check(Math.Abs(flip.max.Y - flat.max.Y) < 1e-9 && Math.Abs(flip.max.Z - flat.max.Z) < 1e-9,
+        "rotation: flip 180 extents match flat");
+
+    // Climbable tags + grip exported per piece; untagged pieces stay 7 fields.
+    var w4 = new BuildWorld();
+    w4.PlacePiece("climbPole", "iron", new Vec3(0, 1.5, 0));
+    w4.PlacePiece("pipe", "iron", new Vec3(2, 2, 0), rollSteps: 6); // pipe length is +x: roll 90 stands it up
+    w4.PlacePiece("beam", "wood", new Vec3(0, 0.1, 4));
+    var rows = w4.Serialize()["pieces"]!.AsArray()
+        .Select(n => n!.AsArray()).ToList();
+    var poleRow = rows.First(r => r[1]!.GetValue<string>() == "climbPole");
+    var pipeRow = rows.First(r => r[1]!.GetValue<string>() == "pipe");
+    var beamRow = rows.First(r => r[1]!.GetValue<string>() == "beam");
+    Check(poleRow.Count == 10
+          && poleRow[9]!["tags"]![0]!.GetValue<string>() == "climbable"
+          && Math.Abs(poleRow[9]!["grip"]!.GetValue<double>() - 0.04) < 1e-12,
+        "tags: climbPole exports climbable + grip 0.04");
+    Check(pipeRow[8]!.GetValue<int>() == 6
+          && pipeRow[9]!["tags"]![0]!.GetValue<string>() == "climbable",
+        "tags: vertical pipe exports climbable + roll steps");
+    Check(beamRow.Count == 7, "tags: untagged flat piece stays 7 fields");
+    var data = new BuildingFileData { Name = "Tags", World = w4 };
+    Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("climbable"),
+        "tags: present in Delver building export");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

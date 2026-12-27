@@ -46,7 +46,15 @@ public sealed class PieceNode
     public required string Mat;
     public Vec3 Pos;
     public double Yaw;
-    public PieceNode Clone() => new() { DefId = DefId, Mat = Mat, Pos = Pos, Yaw = Yaw };
+    /// <summary>Extra pitch/roll in exact 15-degree steps (Euler YXZ:
+    /// yaw, then def pitch + PitchSteps, then RollSteps).</summary>
+    public int PitchSteps;
+    public int RollSteps;
+    public PieceNode Clone() => new()
+    {
+        DefId = DefId, Mat = Mat, Pos = Pos, Yaw = Yaw,
+        PitchSteps = PitchSteps, RollSteps = RollSteps,
+    };
 }
 
 /// <summary>Node identity: cell key &gt;= 0, edge-wall key &lt; 0, or piece id.</summary>
@@ -140,20 +148,41 @@ public sealed class BuildWorld
             : (new Vec3(wx * c - h, wy * c, wz * c), new Vec3(wx * c + h, (wy + 1) * c, (wz + 1) * c));
     }
 
-    /// <summary>Piece AABB from rotated size corners (yaw, then pitch about X).</summary>
-    public (Vec3 min, Vec3 max) PieceAabb(PieceNode p)
+    public const double StepRad = Math.PI / 12; // 15 degrees
+
+    /// <summary>World corners of a piece, indexed by sign bits (x=1,y=2,z=4).
+    /// Euler YXZ: local -> Rz(roll) -> Rx(def pitch + pitch steps) -> Ry(yaw),
+    /// matching the JS basis(yaw, pitch) convention at zero steps.</summary>
+    public static Vec3[] PieceCorners(PieceNode p)
     {
         var d = Catalog.Pieces[p.DefId];
         double cy = Math.Cos(p.Yaw), sy = Math.Sin(p.Yaw);
-        double cp = Math.Cos(d.Pitch), sp = Math.Sin(d.Pitch);
+        double pitch = d.Pitch + p.PitchSteps * StepRad;
+        double cp = Math.Cos(pitch), sp = Math.Sin(pitch);
+        double cr = Math.Cos(p.RollSteps * StepRad), sr = Math.Sin(p.RollSteps * StepRad);
+        var corners = new Vec3[8];
+        for (int i = 0; i < 8; i++)
+        {
+            double lx = ((i & 1) != 0 ? 1 : -1) * d.Sx / 2;
+            double ly = ((i & 2) != 0 ? 1 : -1) * d.Sy / 2;
+            double lz = ((i & 4) != 0 ? 1 : -1) * d.Sz / 2;
+            double x0 = cr * lx - sr * ly, y0 = sr * lx + cr * ly;   // Rz(roll)
+            double y1 = cp * y0 - sp * lz, z1 = sp * y0 + cp * lz;   // Rx(pitch)
+            corners[i] = new Vec3(                                    // Ry(yaw)
+                p.Pos.X + cy * x0 + sy * z1,
+                p.Pos.Y + y1,
+                p.Pos.Z - sy * x0 + cy * z1);
+        }
+        return corners;
+    }
+
+    /// <summary>Piece AABB from the full rotated basis.</summary>
+    public (Vec3 min, Vec3 max) PieceAabb(PieceNode p)
+    {
         var min = new Vec3(double.MaxValue, double.MaxValue, double.MaxValue);
         var max = new Vec3(double.MinValue, double.MinValue, double.MinValue);
-        foreach (int i in new[] { -1, 1 }) foreach (int j in new[] { -1, 1 }) foreach (int m in new[] { -1, 1 })
+        foreach (var w in PieceCorners(p))
         {
-            // local -> Rx(pitch) -> Ry(yaw), matching JS basis(yaw, pitch)
-            double lx = i * d.Sx / 2, ly = j * d.Sy / 2, lz = m * d.Sz / 2;
-            double y1 = cp * ly - sp * lz, z1 = sp * ly + cp * lz;
-            var w = new Vec3(p.Pos.X + cy * lx + sy * z1, p.Pos.Y + y1, p.Pos.Z - sy * lx + cy * z1);
             min = new Vec3(Math.Min(min.X, w.X), Math.Min(min.Y, w.Y), Math.Min(min.Z, w.Z));
             max = new Vec3(Math.Max(max.X, w.X), Math.Max(max.Y, w.Y), Math.Max(max.Z, w.Z));
         }
@@ -420,13 +449,19 @@ public sealed class BuildWorld
         return Commit();
     }
 
-    public int PlacePiece(string defId, string mat, Vec3 pos, double yaw = 0)
+    public int PlacePiece(string defId, string mat, Vec3 pos, double yaw = 0,
+        int pitchSteps = 0, int rollSteps = 0)
     {
+        defId = Catalog.ResolvePieceId(defId);
         if (!Catalog.Pieces.ContainsKey(defId)) throw new ArgumentException($"Unknown piece {defId}");
         if (!Catalog.Materials.ContainsKey(mat)) throw new ArgumentException($"Unknown material {mat}");
         int id = NextPieceId++;
         Begin();
-        Set(NodeKey.Piece(id), new PieceNode { DefId = defId, Mat = mat, Pos = pos, Yaw = yaw });
+        Set(NodeKey.Piece(id), new PieceNode
+        {
+            DefId = defId, Mat = mat, Pos = pos, Yaw = yaw,
+            PitchSteps = pitchSteps, RollSteps = rollSteps,
+        });
         Settle();
         Commit();
         return Has(NodeKey.Piece(id)) ? id : -1;
@@ -565,8 +600,29 @@ public sealed class BuildWorld
         }
         var pieces = new JsonArray();
         foreach (var (id, p) in Pieces)
-            pieces.Add(new JsonArray(id, p.DefId, idx[p.Mat],
-                R4(p.Pos.X), R4(p.Pos.Y), R4(p.Pos.Z), R4(p.Yaw)));
+        {
+            var e = new JsonArray(id, p.DefId, idx[p.Mat],
+                R4(p.Pos.X), R4(p.Pos.Y), R4(p.Pos.Z), R4(p.Yaw));
+            var def = Catalog.Pieces[p.DefId];
+            // Optional trailing fields: [7]=pitchSteps [8]=rollSteps (15 deg),
+            // [9]=gameplay tags/grip. Old readers index 0..6 and ignore these.
+            if (p.PitchSteps != 0 || p.RollSteps != 0 || def.Tags is { Length: > 0 })
+            {
+                e.Add(p.PitchSteps);
+                e.Add(p.RollSteps);
+                if (def.Tags is { Length: > 0 })
+                {
+                    var meta = new JsonObject
+                    {
+                        ["tags"] = new JsonArray(def.Tags
+                            .Select(t => (JsonNode)JsonValue.Create(t)).ToArray()),
+                    };
+                    if (def.GripRadius > 0) meta["grip"] = def.GripRadius;
+                    e.Add(meta);
+                }
+            }
+            pieces.Add(e);
+        }
 
         var save = new JsonObject
         {
@@ -629,14 +685,16 @@ public sealed class BuildWorld
         foreach (var n in data["pieces"] as JsonArray ?? new JsonArray())
         {
             var e = (JsonArray)n!;
-            string defId = e[1]!.GetValue<string>();
+            string defId = Catalog.ResolvePieceId(e[1]!.GetValue<string>());
             if (!Catalog.Pieces.ContainsKey(defId) || MatAt(e, 2) is not { } mat) continue;
             int id = e[0]!.GetValue<int>();
             Pieces[id] = new PieceNode
             {
                 DefId = defId, Mat = mat,
                 Pos = new Vec3(e[3]!.GetValue<double>(), e[4]!.GetValue<double>(), e[5]!.GetValue<double>()),
-                Yaw = e[6]!.GetValue<double>(),
+                Yaw = e.Count > 6 ? e[6]!.GetValue<double>() : 0,
+                PitchSteps = e.Count > 7 ? e[7]!.GetValue<int>() : 0,
+                RollSteps = e.Count > 8 ? e[8]!.GetValue<int>() : 0,
             };
             NextPieceId = Math.Max(NextPieceId, id + 1);
         }

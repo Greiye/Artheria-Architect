@@ -10,7 +10,11 @@ through the shared building-file contract.
 - Open this folder in Godot 4.8 (.NET/mono build) and run, or:
   `godot --path .`
 - Opens on a seed house plot. Right/middle drag = orbit, wheel = zoom,
-  WASD = pan, Q/E = rotate camera, R = rotate tool, Ctrl+Z/Y = undo/redo,
+  WASD = pan, Q/E = rotate camera, Ctrl+Z/Y = undo/redo.
+  Pieces rotate in 15-degree steps: R yaw (Shift+R reverse), T/G pitch,
+  V roll (Shift+V reverse), F flip 180. Arrows/PgUp/PgDn nudge the ghost
+  0.25 m; middle-click copies a placed piece (def/material/rotation);
+  ghost corners snap to placed-piece corners within 0.25 m.
   `0` seed, `1` parkour yard, `2` tavern, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
@@ -49,7 +53,19 @@ Known slice-1 simplifications vs the JS core:
 - Load does not settle/collapse (files load as authored); edits do settle.
 - No decor host-fall, wiring, piece snapping, or smooth-roof editing yet.
 
-**Slice 2 — builder (this).**
+**Rotation slice — 15-degree pieces, Roof 30, climbable tags.**
+- Pieces carry pitch/roll as exact 15-degree step counts (Euler YXZ);
+  save appends optional `[7]=pitchSteps [8]=rollSteps [9]=tags/grip`
+  per piece — old saves load 0/0, old readers ignore trailing fields.
+- `roof26` renamed `roof30` (pitch -30 deg, 2 m run kept, slope 2.309 m);
+  old saves alias on load. Flip/rotate reuses roofs as slanted walls/floors.
+- `pipe` and `climbPole` stay separate defs (diameter/length/filtering)
+  on one shared mesh/collider path, both tagged `climbable` in the export;
+  climbPole grip radius 0.04 m, snaps to vertical on placement. A pipe
+  rolled 90 degrees stands vertical and is climbable by the same tag.
+- Nudge keys, middle-click copy, corner snap (above). CI runs the tests.
+
+**Slice 2 — builder.**
 - Full builder UI above; seed house plot; decor placement (proxy boxes,
   GLB props later); paint/replace/carve; walls-down; save/load/export.
 - Delta atlas texturing: one shared shader material, vertex colour +

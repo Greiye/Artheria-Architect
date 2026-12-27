@@ -187,6 +187,30 @@ public sealed partial class ChunkRenderer : Node3D
         _ghost.Visible = true;
     }
 
+    /// <summary>Ghost for a rotated piece: 8 world corners, sign-bit indexed.</summary>
+    public void SetGhostOriented(Vector3[] corners, bool valid)
+    {
+        int[] quads = { 1,5,7,3, 0,2,6,4, 2,3,7,6, 0,4,5,1, 4,6,7,5, 0,1,3,2 };
+        var indices = new List<int>();
+        for (int q = 0; q < 6; q++)
+        {
+            int a = quads[q * 4], b = quads[q * 4 + 1],
+                c = quads[q * 4 + 2], d = quads[q * 4 + 3];
+            indices.AddRange(new[] { a, b, c, a, c, d });
+        }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = corners;
+        arrays[(int)Mesh.ArrayType.Index] = indices.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        _ghost.Mesh = mesh;
+        _ghostMat.SetShaderParameter("tint", valid
+            ? new Color(0.2f, 1f, 0.6f, 0.45f)
+            : new Color(1f, 0.25f, 0.2f, 0.5f));
+        _ghost.Visible = true;
+    }
+
     public void ClearGhost() => _ghost.Visible = false;
 
     // ---- Delta atlas ----

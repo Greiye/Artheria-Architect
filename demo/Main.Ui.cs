@@ -12,6 +12,7 @@ namespace ArtheriaCreate.Demo;
 
 public partial class Main
 {
+    private CanvasLayer? _uiLayer;
     private Label _costLabel = null!;
     private Label _perfLabel = null!;
     private Label _hintLabel = null!;
@@ -77,6 +78,7 @@ public partial class Main
     private void BuildUi()
     {
         var layer = new CanvasLayer();
+        _uiLayer = layer;
         AddChild(layer);
 
         // ---- top-left: undo/redo/toggles/scenes ----
@@ -250,16 +252,16 @@ public partial class Main
         {
             yield return (ToolKind.Room, "room", "Room", "Drag a rectangle: perimeter walls + floor.");
             yield return (ToolKind.Wall, "wall", "Wall", "Drag between grid points to draw a wall.");
-            yield return (ToolKind.Piece, "floor", "Floor 2x2", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "floorS", "Floor 1x1", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "wall", "Wall 2x2", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "halfWall", "Half wall", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "beam", "Beam 2m", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "pole", "Pole 2m", "Click to place.");
-            yield return (ToolKind.Piece, "poleS", "Pole 1m", "Click to place.");
-            yield return (ToolKind.Piece, "roof26", "Roof 26", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "roof45", "Roof 45", "Click to place. R rotates.");
-            yield return (ToolKind.Piece, "stairs", "Stairs", "Click to place. R rotates.");
+            yield return (ToolKind.Piece, "floor", "Floor 2x2", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "floorS", "Floor 1x1", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "wall", "Wall 2x2", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "halfWall", "Half wall", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "beam", "Beam 2m", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "pole", "Pole 2m", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "poleS", "Pole 1m", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "roof30", "Roof 30", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "roof45", "Roof 45", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            yield return (ToolKind.Piece, "stairs", "Stairs", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
         }
         else if (_tab == "Build" && _group == "Blocks")
         {
@@ -272,7 +274,7 @@ public partial class Main
                 yield return (ToolKind.Stamp, id, def.Name, "Parkour obstacle stamp. R rotates.");
             foreach (string id in new[]
                      { "balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine" })
-                yield return (ToolKind.Piece, id, Catalog.Pieces[id].Name, "Click to place. R rotates.");
+                yield return (ToolKind.Piece, id, Catalog.Pieces[id].Name, "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
         }
         else if (_tab == "Edit")
         {
@@ -298,6 +300,8 @@ public partial class Main
             var b = MakeBtn(label, () =>
             {
                 _tool = k; _toolId = i; _ghostSig = "";
+                _nudge = new Vec3(0, 0, 0);
+                if (i == "climbPole") { _pitchSteps = 0; _rollSteps = 0; } // snap vertical
                 _hintLabel.Text = h;
                 RefreshButtonStates();
             });
