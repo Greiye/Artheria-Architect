@@ -7,6 +7,8 @@ using System.Text.Json.Nodes;
 
 namespace ArtheriaCreate.Core;
 
+public sealed record PickupableDecor(int Id, string Type, Vec3 Position);
+
 public static class BuilderOps
 {
     /// <summary>Total build cost, same shape as the sandbox readout:
@@ -112,7 +114,7 @@ public static class BuilderOps
         double w = (rotated ? def.FpD : def.FpW) * c;
         double d = (rotated ? def.FpW : def.FpD) * c;
         double baseY = def.Rule == "wall" ? pos.Y : pos.Y;
-        return new JsonObject
+        var decor = new JsonObject
         {
             ["type"] = type,
             ["r"] = 0,
@@ -128,6 +130,37 @@ public static class BuilderOps
                 ["top"] = baseY + def.H,
             },
         };
+        if (def.Pickupable) decor["pickupable"] = true;
+        return decor;
+    }
+
+    /// <summary>Find the nearest catalogued pickup prop within a world-space radius.</summary>
+    public static PickupableDecor? NearestPickupableDecor(JsonArray decor, Vec3 from,
+        double maxDistance)
+    {
+        if (maxDistance < 0) throw new ArgumentOutOfRangeException(nameof(maxDistance));
+        double maxDistanceSquared = maxDistance * maxDistance;
+        double nearestSquared = maxDistanceSquared;
+        PickupableDecor? nearest = null;
+        foreach (var node in decor)
+        {
+            if (node is not JsonObject item) continue;
+            string? type = item["type"]?.GetValue<string>();
+            if (type is null || !BuilderCatalog.Decor.TryGetValue(type, out var def)
+                || !def.Pickupable || item["id"] is null
+                || item["pos"] is not JsonObject pos
+                || pos["x"] is null || pos["y"] is null || pos["z"] is null) continue;
+            double x = pos["x"]!.GetValue<double>();
+            double y = pos["y"]!.GetValue<double>();
+            double z = pos["z"]!.GetValue<double>();
+            double dx = x - from.X, dy = y - from.Y, dz = z - from.Z;
+            double distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared > nearestSquared) continue;
+            nearestSquared = distanceSquared;
+            nearest = new PickupableDecor(item["id"]!.GetValue<int>(), type,
+                new Vec3(x, y, z));
+        }
+        return nearest;
     }
 
     /// <summary>Ghost validity: every target empty and at least one grounded

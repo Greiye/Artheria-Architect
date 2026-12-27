@@ -18,6 +18,7 @@ public partial class Main
     private Label _hintLabel = null!;
     private Button _undoBtn = null!;
     private Button _redoBtn = null!;
+    private Button _playButton = null!;
     private GridContainer _toolGrid = null!;
     private HBoxContainer _groupRow = null!;
     private PanelContainer _exportPanel = null!;
@@ -109,6 +110,9 @@ public partial class Main
         topLeft.AddChild(MakeBtn("Seed", LoadSeed, "Key 0"));
         topLeft.AddChild(MakeBtn("Yard", () => LoadBuilding(Fixtures[0]), "Key 1"));
         topLeft.AddChild(MakeBtn("Tavern", () => LoadBuilding(Fixtures[1]), "Key 2"));
+        _playButton = MakeBtn("Play", TogglePlayMode,
+            "WASD move, Shift sprint, Space jump, E pick up/drop, Esc return to build");
+        topLeft.AddChild(_playButton);
 
         // ---- top-right: cost / save / load / export ----
         var topRight = new HBoxContainer();
@@ -281,7 +285,9 @@ public partial class Main
         else if (_tab == "Build" && _group == "Parkour")
         {
             foreach (var (id, def) in BuilderCatalog.Stamps.Where(s => s.Value.Group == "parkour"))
-                yield return (ToolKind.Stamp, id, def.Name, "Parkour obstacle stamp. R rotates.");
+                yield return (ToolKind.Stamp, id, def.Name, id.StartsWith("module", StringComparison.Ordinal)
+                    ? "Square 0.5 m-grid module. Adjacent modules merge faces; static collision supports traversal. R rotates."
+                    : "Parkour obstacle stamp with static traversal collision. R rotates.");
             foreach (string id in new[]
                      { "balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine" })
                 yield return (ToolKind.Piece, id, Catalog.Pieces[id].Name, "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
@@ -297,7 +303,9 @@ public partial class Main
             foreach (var (id, def) in BuilderCatalog.Decor)
                 yield return (ToolKind.Decor, id, def.Name, def.Station is { } tag
                     ? $"Station: {tag}. Click to place. R rotates. Pawn/NPCs use it on the segment clock."
-                    : "Click to place furniture. R rotates.");
+                    : def.Pickupable
+                        ? "Pickup-ready small prop (metadata only; this demo has no player pickup interaction). Click to place. R rotates."
+                        : "Click to place furniture. R rotates.");
         }
     }
 

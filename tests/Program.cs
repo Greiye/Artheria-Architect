@@ -524,5 +524,58 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     Check(upMax > maxY, $"walls-up: more structure than walls-down (maxY {upMax:F2} > {maxY:F2})");
 }
 
+// ---- square parkour modules: shared grid, merged mesh faces, pickup metadata ----
+{
+    var w = new BuildWorld();
+    var module = BuilderCatalog.Stamps["moduleLanding"];
+    var cells = BuilderOps.StampKeys(module, 0, 0, 0, 0)
+        .Concat(BuilderOps.StampKeys(module, 4, 0, 0, 0)).ToList();
+    w.Place(cells, "iron");
+    var mesh = MeshBuilder.BuildAll(w).Values.Single();
+    Check(w.Cells.Count == 32 && mesh.Triangles == 12,
+        $"parkour modules: adjacent square landings merge into 12 triangles ({mesh.Triangles})");
+    Check(BuilderOps.StampKeys(BuilderCatalog.Stamps["moduleCorner"], 0, 0, 0, 0).Count == 12
+          && BuilderCatalog.Stamps["moduleTile"].Sx == BuilderCatalog.Stamps["moduleTile"].Sz
+          && BuilderCatalog.Stamps["moduleDeck"].Sx == BuilderCatalog.Stamps["moduleDeck"].Sz,
+        "parkour modules: square tiles, large decks, and corner module share the cell grid");
+
+    var pickup = BuilderOps.DecorJson("mug", new Vec3(1, 0.5, 0), 0);
+    Check(pickup["pickupable"]?.GetValue<bool>() == true,
+        "pickup props: small props carry pickupable metadata");
+    var decorWorld = new BuildWorld();
+    decorWorld.Place(new[] { NodeKey.Cell(0, 0, 0) }, "stone");
+    int mugId = decorWorld.PlaceDecor(pickup);
+    decorWorld.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(0, 0.5, 0), 0));
+    decorWorld.PlaceDecor(BuilderOps.DecorJson("candle", new Vec3(10, 0.5, 0), 0));
+    var nearest = BuilderOps.NearestPickupableDecor(decorWorld.Decor,
+        new Vec3(0, 0.5, 0), 2);
+    Check(nearest is { Type: "mug" } && nearest.Id == mugId
+          && BuilderOps.NearestPickupableDecor(decorWorld.Decor,
+              new Vec3(0, 0.5, 0), 0.5) is null,
+        "pickup props: select nearest pickupable within reach, excluding furniture and distant props");
+    var loaded = new BuildWorld();
+    loaded.Load(decorWorld.Serialize());
+    Check(loaded.Decor.Any(n => n?["type"]?.GetValue<string>() == "mug"
+                               && n["pickupable"]?.GetValue<bool>() == true),
+        "pickup props: pickupable metadata survives save/load");
+    var playSnapshot = decorWorld.Serialize();
+    bool picked = nearest is not null && decorWorld.RemoveDecor(nearest.Id);
+    if (picked)
+        decorWorld.PlaceDecor(BuilderOps.DecorJson(nearest!.Type, new Vec3(2, 0.5, 0), 0));
+    Check(picked && BuilderOps.NearestPickupableDecor(decorWorld.Decor,
+            new Vec3(2, 0.5, 0), 0.5) is { Type: "mug" },
+        "pickup props: remove and drop preserves the prop type and pickup behavior");
+    decorWorld.Load(playSnapshot);
+    Check(BuilderOps.NearestPickupableDecor(decorWorld.Decor,
+            new Vec3(1, 0.5, 0), 0.5) is { Type: "mug" }
+          && BuilderOps.NearestPickupableDecor(decorWorld.Decor,
+              new Vec3(2, 0.5, 0), 0.5) is null,
+        "pickup props: exiting play restores the original layout");
+    var exported = BuildingExport.ExportJson(
+        new BuildingFileData { Name = "Pickup props", World = decorWorld }, ExportTarget.Delver);
+    Check(exported.Contains("\"pickupable\":true"),
+        "pickup props: pickupable metadata is retained in building export");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;
