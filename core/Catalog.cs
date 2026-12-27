@@ -9,7 +9,8 @@ public sealed record MaterialDef(string Name, double MaxSupport, double MinSuppo
     double VLoss, double HLoss, int Hp, int Price, string Color, string Look);
 
 public sealed record PieceDef(string Name, string Kind, double Cost,
-    double Sx, double Sy, double Sz, double Pitch = 0, bool Passable = false);
+    double Sx, double Sy, double Sz, double Pitch = 0, bool Passable = false,
+    string[]? Tags = null, double GripRadius = 0);
 
 public static class Catalog
 {
@@ -38,6 +39,12 @@ public static class Catalog
     private static double Hyp(double a, double b) => System.Math.Sqrt(a * a + b * b);
     private static PieceDef Slope(string name, string kind, double run, double rise, double cost) =>
         new(name, kind, cost, 2, T, Hyp(run, rise), Pitch: -System.Math.Atan2(rise, run));
+    // Roof 30: 2 m footprint run kept, pitch exactly -30 deg (15 deg grid).
+    private static PieceDef Roof30() => new("Roof 30", "roof", 2, 2, T,
+        2 / System.Math.Cos(System.Math.PI / 6), Pitch: -System.Math.PI / 6);
+
+    /// <summary>Save-file piece id aliases (renamed defs load as their successor).</summary>
+    public static string ResolvePieceId(string defId) => defId == "roof26" ? "roof30" : defId;
 
     // Sizes/anchors from core/catalog.js PIECES (incl. parkour pieces).
     // Snaps/anchors are builder-UI data (slice 2); slice 1 needs size + pitch.
@@ -51,13 +58,13 @@ public static class Catalog
         ["beam"]        = new("Beam 2m",      "beam",  1, 2, T, T),
         ["pole"]        = new("Pole 2m",      "pole",  1, T, 2, T),
         ["poleS"]       = new("Pole 1m",      "pole",  1, T, 1, T),
-        ["roof26"]      = Slope("Roof 26", "roof",   2, 1, 2),
+        ["roof30"]      = Roof30(),
         ["roof45"]      = Slope("Roof 45", "roof",   2, 2, 2),
         ["stairs"]      = Slope("Stairs",  "stairs", 2, 2, 2),
         ["balanceBeam"] = new("Balance beam 4m", "beam", 2, 4, T, T),
         ["bar"]         = new("Swing bar 2m",    "beam", 1, 2, 0.08, 0.08),
-        ["pipe"]        = new("Pipe 4m",         "beam", 2, 4, 0.12, 0.12),
-        ["climbPole"]   = new("Climbing pole 3m", "pole", 1, 0.08, 3, 0.08),
+        ["pipe"]        = new("Pipe 4m",         "beam", 2, 4, 0.12, 0.12, Tags: new[] { "climbable" }),
+        ["climbPole"]   = new("Climbing pole 3m", "pole", 1, 0.08, 3, 0.08, Tags: new[] { "climbable" }, GripRadius: 0.04),
         ["handhold"]    = new("Handhold 2m",     "ledge", 1, 2, 0.2, 0.3),
         ["log"]         = new("Log 2m",          "log", 3, 2, 0.8, 0.8),
         ["roundTower"]  = new("Round tower 4m",  "tower", 60, 4, 3, 4),
