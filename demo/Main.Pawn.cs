@@ -88,6 +88,7 @@ public partial class Main
 
     private void RefreshSegmentUi()
     {
+        UpdateFlameVisibility();
         if (_segmentLabel is null) return;
         string tag = Stations.PawnTagForSegment(_segment);
         _segmentLabel.Text =

@@ -19,7 +19,7 @@ through the shared building-file contract.
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish; Terrain/Power/Generate are present
-  but disabled (slice 3). Wall/room drag between grid points; stamps,
+  but disabled (parked slice, after 2026-12-29). Wall/room drag between grid points; stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
   walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
@@ -135,3 +135,16 @@ Optional wrapper fields (`power`, `fittings`, `decorDefs`, `roofs`) and
 optional world fields (`roofs`, `wires`, `wired`, `terrain`) pass through
 unchanged. Readers centre the footprint, ground the lowest point, and turn
 `front` toward the street.
+
+## Gables, roof kit, openings, flames
+
+- Gable walls complement roof30/roof45 (span 2/4/8 m, thin 0.15 / block
+  0.5 m; rise = span/2 * tan(pitch)), plus ridge/hip/valley/eave roof kit
+  and door/window frame pieces for carved holes. All are pieces: 15-degree
+  rotation, nudge, copy, material swatches; export carries shape/size/tags
+  meta, old readers skip unknown def ids.
+- Animated 2D flames on hearth/stove (cook segments)/torch/lantern/candle:
+  CC0 flipbook by para (OpenGameArt), billboard quads, one shared material,
+  64 frames at 24 fps. Credits/license: `assets/flames/CREDITS.md`. The
+  full-res PNG rides the repo; an embedded 256px fallback covers checkouts
+  where the binary has not been uploaded yet.

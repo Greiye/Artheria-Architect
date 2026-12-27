@@ -344,5 +344,161 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "stations: stove/storageShelf defs, table renamed Dining table");
 }
 
+
+// ---- winding regression: every emitted triangle faces outward ----
+{
+    bool Outward(MeshData m)
+    {
+        for (int i = 0; i < m.Indices.Length; i += 3)
+        {
+            double[] P(int idx) => new[]
+            {
+                (double)m.Vertices[idx * 3], m.Vertices[idx * 3 + 1],
+                m.Vertices[idx * 3 + 2],
+            };
+            var a = P(m.Indices[i]); var b = P(m.Indices[i + 1]); var c = P(m.Indices[i + 2]);
+            double[] u = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+            double[] v = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            double[] cr = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                            u[0] * v[1] - u[1] * v[0] };
+            int n0 = m.Indices[i] * 3;
+            double dot = cr[0] * m.Normals[n0] + cr[1] * m.Normals[n0 + 1]
+                         + cr[2] * m.Normals[n0 + 2];
+            if (dot <= 0) return false;
+        }
+        return m.Triangles > 0;
+    }
+    var wc = new BuildWorld();
+    wc.Place(new[] { NodeKey.Cell(0, 0, 0) }, "stone");
+    var cellMesh = MeshBuilder.BuildAll(wc).Values.First();
+    Check(cellMesh.Triangles == 12 && Outward(cellMesh),
+        $"winding: isolated cell 6 faces outward ({cellMesh.Triangles} tris)");
+    var ww = new BuildWorld();
+    ww.Place(new[] { NodeKey.Wall(0, 0, 0, 0) }, "plaster");
+    Check(Outward(MeshBuilder.BuildAll(ww).Values.First()),
+        "winding: edge-wall box outward");
+    var wp = new BuildWorld();
+    wp.PlacePiece("roof45", "thatch", new Vec3(0, 1, 0), 0.4, pitchSteps: 1, rollSteps: 1);
+    Check(Outward(MeshBuilder.BuildAll(wp).Values.First()),
+        "winding: rotated piece outward");
+    var wd = new BuildWorld();
+    wd.Place(new[] { NodeKey.Cell(0, 0, 0) }, "wood");
+    wd.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(3, 0, 3), 0));
+    Check(MeshBuilder.BuildAll(wd).Values.All(Outward),
+        "winding: decor box outward");
+}
+
+
+// ---- gables + roof kit + openings ----
+{
+    // Gable numbers: rise = span/2 * tan(pitch), matching roof pitch.
+    var g30 = Catalog.Pieces["gable30"];
+    var g45 = Catalog.Pieces["gable45"];
+    Check(Math.Abs(g30.Sy - 2 * Math.Tan(Math.PI / 6)) < 1e-12
+          && Math.Abs(g45.Sy - 2) < 1e-12
+          && Math.Abs(Catalog.Pieces["gable45Wide"].Sy - 4) < 1e-12
+          && Catalog.Pieces["gable30Block"].Sz == 0.5,
+        $"gable: rise span/2*tan(pitch) (30:{g30.Sy:F3} 45:{g45.Sy:F3})");
+    // Every kit shape emits outward-wound triangles (vs stored normals).
+    foreach (string id in new[]
+             {
+                 "gable30", "gable45Wide", "ridge30", "ridge45", "hip30",
+                 "hip45", "valley30", "valley45", "eave30", "eave45",
+                 "doorFrame", "windowFrame",
+             })
+    {
+        var w = new BuildWorld();
+        w.Place(BuilderOps.RoomKeys(-8, -8, 8, 8, 0, 1, thin: false), "stone");
+        var probe = new PieceNode { DefId = id, Mat = "thatch", Pos = new Vec3(0, 0, 0), Yaw = 0.3 };
+        double restY = -w.PieceAabb(probe).min.Y; // floor top y=0
+        int pid = w.PlacePiece(id, "thatch", new Vec3(0, restY, 0), 0.3);
+        var mesh = MeshBuilder.BuildAll(w).Values.First();
+        bool outward = true;
+        for (int i = 0; i < mesh.Indices.Length && outward; i += 3)
+        {
+            double[] P(int idx) => new[]
+            {
+                (double)mesh.Vertices[idx * 3], mesh.Vertices[idx * 3 + 1],
+                mesh.Vertices[idx * 3 + 2],
+            };
+            var a = P(mesh.Indices[i]); var b = P(mesh.Indices[i + 1]);
+            var c = P(mesh.Indices[i + 2]);
+            double[] u = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+            double[] v = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            double[] cr = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                            u[0] * v[1] - u[1] * v[0] };
+            int n0 = mesh.Indices[i] * 3;
+            if (cr[0] * mesh.Normals[n0] + cr[1] * mesh.Normals[n0 + 1]
+                + cr[2] * mesh.Normals[n0 + 2] <= 0) outward = false;
+        }
+        Check(pid > 0 && outward, $"roofkit: {id} placed pid={pid} outward={outward} tris={mesh.Triangles}");
+    }
+    // Gable peak height in world: base at wall top, peak = base + rise.
+    var wg = new BuildWorld();
+    wg.Place(BuilderOps.RoomKeys(-8, -8, 8, 8, 1, 6, thin: true), "plaster");
+    int gid = wg.PlacePiece("gable45Wide", "plaster",
+        new Vec3(4, 5.5, 0), Math.PI / 2);
+    double maxY = 0;
+    foreach (var gmesh in MeshBuilder.BuildAll(wg).Values)
+        for (int i = 1; i < gmesh.Vertices.Length; i += 3)
+            maxY = Math.Max(maxY, gmesh.Vertices[i]);
+    Check(gid > 0 && Math.Abs(maxY - 7.5) < 0.01,
+        $"gable: wide45 peak at wallTop+rise=7.5 (got {maxY:F2})");
+    // Export meta carries shape+size+tags; save/load round-trips.
+    var save = wg.Serialize();
+    var row = save["pieces"]!.AsArray().Select(n => n!.AsArray())
+        .First(r => r[1]!.GetValue<string>() == "gable45Wide");
+    Check(row.Count == 10 && row[9]!["shape"]!.GetValue<string>() == "gable"
+          && row[9]!["tags"]![0]!.GetValue<string>() == "gable",
+        "gable: export meta shape/tags present");
+    var wg2 = new BuildWorld();
+    wg2.Load(save);
+    Check(JsonEqual(save, wg2.Serialize()), "gable: save/load round-trip stable");
+    var data = new BuildingFileData { Name = "Gable", World = wg };
+    Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("gable45Wide")
+          && BuildingExport.ExportJson(data, ExportTarget.IronSparrow).Contains("gable45Wide"),
+        "gable: present in both export targets");
+}
+
+// ---- face texture: every element type carries its material tile ----
+// UV.x = Delta atlas tile index, UV.y = that tile's luminance. A wrong
+// index/lum here is a face sampling the wrong (or flat) atlas tile.
+{
+    bool TilesOk(MeshData m, int tile) =>
+        m.Uvs.Length > 0 && Enumerable.Range(0, m.Uvs.Length / 2).All(i =>
+            m.Uvs[i * 2] == tile
+            && Math.Abs(m.Uvs[i * 2 + 1] - BuilderCatalog.TileLum[tile]) < 1e-6);
+    int plaster = BuilderCatalog.TileIndex("plaster");
+    int thatch = BuilderCatalog.TileIndex("thatch");
+    int planks = BuilderCatalog.TileIndex("wood_planks");
+    var wc2 = new BuildWorld();
+    wc2.Place(new[] { NodeKey.Cell(0, 0, 0) }, "plaster");
+    Check(TilesOk(MeshBuilder.BuildAll(wc2).Values.First(), plaster),
+        "texture: cell carries plaster tile+lum");
+    var ww2 = new BuildWorld();
+    ww2.Place(new[] { NodeKey.Wall(0, 0, 0, 0) }, "plaster");
+    Check(TilesOk(MeshBuilder.BuildAll(ww2).Values.First(), plaster),
+        "texture: edge wall carries plaster tile+lum");
+    foreach ((string id, string mat, int tile) in new[]
+             {
+                 ("roof45", "thatch", thatch), ("gable45Wide", "plaster", plaster),
+                 ("ridge45", "thatch", thatch), ("hip45", "thatch", thatch),
+                 ("valley45", "thatch", thatch), ("eave45", "wood", planks),
+                 ("doorFrame", "wood", planks), ("windowFrame", "wood", planks),
+             })
+    {
+        var w = new BuildWorld();
+        var probe = new PieceNode { DefId = id, Mat = mat, Pos = new Vec3(0, 0, 0), Yaw = 0.3 };
+        w.PlacePiece(id, mat, new Vec3(0, -w.PieceAabb(probe).min.Y, 0), 0.3);
+        Check(MeshBuilder.BuildAll(w).Values.All(m => TilesOk(m, tile)),
+            $"texture: {id} carries {BuilderCatalog.Tiles[tile]} tile+lum");
+    }
+    var wd2 = new BuildWorld();
+    wd2.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(0, 0, 0), 0));
+    int decorTile = BuilderCatalog.TileForColor(BuilderCatalog.Decor["table"].Color);
+    Check(MeshBuilder.BuildAll(wd2).Values.All(m => TilesOk(m, decorTile)),
+        "texture: decor carries its colour tile+lum");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

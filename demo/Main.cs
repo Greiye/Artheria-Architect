@@ -109,6 +109,7 @@ public partial class Main : Node3D
         else if (scene == "tavern") LoadBuilding(Fixtures[1]);
         else if (scene == "yard") LoadBuilding(Fixtures[0]);
         else if (scene == "rotation") LoadRotationDemo();
+        else if (scene == "roofkit") LoadRoofKitDemo();
         else LoadSeed();
         if (demoEdit) DemoEdit();
         if (_zoomArg > 0) { _dist = _zoomArg; UpdateCamera(); }
@@ -127,37 +128,80 @@ public partial class Main : Node3D
     {
         _data = new BuildingFileData { Name = "Seed house", Front = "+z" };
         _world = _data.World;
-        _world.Place(BuilderOps.RoomKeys(-8, -6, 8, 6, 1, 6, thin: true), "plaster");
-        _world.Carve(BuilderOps.WallRunKeys(-2, 6, 2, 6, 1, 4, thin: true)); // door
-        // Gables at the x ends (triangle in the z/y plane), ridge along x.
-        var gable = new List<NodeKey>();
-        for (int z = -6; z < 6; z++)
-        {
-            int h = 4 - Math.Abs(z + 1) / 2;
-            for (int y = 0; y < h; y++)
-            {
-                gable.Add(NodeKey.Cell(-8, 7 + y, z));
-                gable.Add(NodeKey.Cell(7, 7 + y, z));
-            }
-        }
-        _world.Place(gable, "thatch");
+        // 8x8 m house: roof45 tiles in two 2 m rows per side, gable45Wide
+        // prisms fill both ends, ridge45 caps the top, eave45 trims eaves.
+        _world.Place(BuilderOps.RoomKeys(-8, -8, 8, 8, 1, 6, thin: true), "plaster");
+        _world.Carve(BuilderOps.WallRunKeys(-1, 8, 1, 8, 1, 4, thin: true)); // door hole
+        foreach (int zz in new[] { -8, 8 })
+            foreach (int wx in new[] { -6, 4 })
+                _world.Carve(BuilderOps.WallRunKeys(wx, zz, wx + 2, zz, 3, 2, thin: true));
         for (int x = -3; x <= 3; x += 2)
         {
-            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, -2), 0);
-            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, 2), Math.PI);
-            _world.PlacePiece("floor", "thatch", new Vec3(x, 5.45, 0), 0); // ridge cap
+            // Roof def pitch rises toward +z at yaw 0: front slope (+z
+            // eave) takes yaw pi, back slope yaw 0.
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, 3), Math.PI);
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, -3), 0);
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 6.5, 1), Math.PI);
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 6.5, -1), 0);
+            _world.PlacePiece("ridge45", "thatch", new Vec3(x, 7.0, 0), 0);
+            _world.PlacePiece("eave45", "wood", new Vec3(x, 3.42, 4.08), Math.PI);
+            _world.PlacePiece("eave45", "wood", new Vec3(x, 3.42, -4.08), 0);
         }
+        foreach (double gx in new[] { -4.0, 4.0 })
+            _world.PlacePiece("gable45Wide", "plaster",
+                new Vec3(gx, 5.5, 0), Math.PI / 2);
+        _world.PlacePiece("doorFrame", "wood", new Vec3(0, 1.5, 4), 0);
+        foreach (double zz in new[] { -4.0, 4.0 })
+            foreach (double wx in new[] { -2.5, 2.5 })
+                _world.PlacePiece("windowFrame", "wood",
+                    new Vec3(wx, 2.0, zz), zz > 0 ? 0 : Math.PI);
         _world.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(-1.5, 0.5, 0), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("chair", new Vec3(-1.5, 0.5, 1.25), Math.PI));
-        _world.PlaceDecor(BuilderOps.DecorJson("hearth", new Vec3(-3, 0.5, -2), 0));
-        _world.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2.5, 0.5, -1.5), 0));
-        _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(1.25, 0.5, 2.25), 0));
-        _world.PlaceDecor(BuilderOps.DecorJson("bookshelf", new Vec3(0.5, 0.5, -2.75), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("hearth", new Vec3(-3, 0.5, -2.5), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2.5, 0.5, -2.5), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(1.25, 0.5, 3.25), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("bookshelf", new Vec3(0.5, 0.5, -3.5), 0));
         // Furniture stations: pawn cooks/eats/stores/sleeps here.
-        _world.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 1.75), Math.PI / 2));
-        _world.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3.25, 0.5, 1.75), -Math.PI / 2));
+        _world.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 2.5), Math.PI / 2));
+        _world.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3.25, 0.5, 2.5), -Math.PI / 2));
+        _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(1.5, 1.8, 3.8), 0));
         _target = new Vector3(0, 1.2f, 0);
         _dist = 24f;
+        AfterLoad();
+    }
+
+    // Capture/demo scene: roof kit + gables + openings on a stone platform.
+    private void LoadRoofKitDemo()
+    {
+        _data = new BuildingFileData { Name = "Roof kit", Front = "+z" };
+        _world = _data.World;
+        _world.Place(BuilderOps.RoomKeys(-16, -10, 16, 10, 0, 1, thin: false), "stone");
+        void Rest(string id, string mat, double x, double z, double yaw = 0)
+        {
+            var probe = new PieceNode { DefId = id, Mat = mat, Pos = new Vec3(x, 0, z), Yaw = yaw };
+            double y = -_world.PieceAabb(probe).min.Y; // platform floor top y=0
+            _world.PlacePiece(id, mat, new Vec3(x, y, z), yaw);
+        }
+        // Left: roof30 pair + gable30 ends + ridge30 + eave30.
+        for (int x = -6; x <= -4; x += 2)
+        {
+            Rest("roof30", "thatch", x, 1, Math.PI);
+            Rest("roof30", "thatch", x, -1);
+            Rest("ridge30", "thatch", x, 0);
+            Rest("eave30", "wood", x, 2.6, Math.PI);
+        }
+        Rest("gable30", "plaster", -7.5, 0, Math.PI / 2);
+        Rest("gable45", "plaster", -1.5, 0, Math.PI / 2);
+        // Right: hip/valley corners + door/window frames standing.
+        Rest("hip45", "thatch", 2, 0);
+        Rest("hip30", "thatch", 5, 0);
+        Rest("valley45", "thatch", 2, 3);
+        Rest("valley30", "thatch", 5, 3);
+        Rest("doorFrame", "wood", 2, -3);
+        Rest("windowFrame", "wood", 4, -3);
+        _target = new Vector3(0, 0.8f, 0);
+        _dist = 20f;
+        _yaw = 0.55f;
         AfterLoad();
     }
 
@@ -722,6 +766,7 @@ public partial class Main : Node3D
         if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
 
         ProcessPawn(delta);
+        ProcessFlames(delta);
         if (_captureFrames > 0)
         {
             long now = (long)Time.GetTicksMsec();
@@ -835,7 +880,7 @@ public partial class Main : Node3D
                 normals.Add(Vector3.Up);
                 colors.Add(col);
             }
-            int[] quads = { 1,5,7,3, 0,2,6,4, 4,6,7,5, 0,1,3,2 };
+            int[] quads = { 1,3,7,5, 0,4,6,2, 4,5,7,6, 0,2,3,1 }; // outward winding
             for (int q = 0; q < 4; q++)
             {
                 int a = quads[q * 4], bb = quads[q * 4 + 1],
