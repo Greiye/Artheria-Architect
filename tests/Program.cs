@@ -500,5 +500,29 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "texture: decor carries its colour tile+lum");
 }
 
+// ---- walls-down cut: straddlers emitted for shader clip, above-cut culled ----
+// ChunkRenderer/Flames shaders discard fragments with world y > cut_y.
+// That only slices cleanly if MeshBuilder still emits elements straddling
+// the cut (minY < cut < maxY: door frame, bookshelf) while culling
+// elements entirely above it (roof). Pin that contract headless.
+{
+    var w = new BuildWorld();
+    w.Place(BuilderOps.RoomKeys(-8, -8, 8, 8, 1, 6, thin: true), "plaster");
+    w.PlacePiece("doorFrame", "wood", new Vec3(0, 1.0, 4), 0); // 0..2 m, straddles 1.6
+    w.PlacePiece("roof45", "thatch", new Vec3(0, 4.5, 0), 0);  // entirely above cut
+    w.PlaceDecor(BuilderOps.DecorJson("bookshelf", new Vec3(-3, 0.5, 0), 0));
+    var down = MeshBuilder.BuildAll(w, hideAboveY: 1.6).Values.ToList();
+    float minY = float.MaxValue, maxY = float.MinValue;
+    foreach (var m in down)
+        for (int i = 1; i < m.Vertices.Length; i += 3)
+        { minY = Math.Min(minY, m.Vertices[i]); maxY = Math.Max(maxY, m.Vertices[i]); }
+    Check(down.Sum(m => m.Triangles) > 0 && minY < 1.6 && maxY > 1.6 && maxY < 3.0,
+        $"walls-down: straddlers emitted to slice at cut, roof culled (y {minY:F2}..{maxY:F2})");
+    var up = MeshBuilder.BuildAll(w).Values.ToList();
+    float upMax = up.SelectMany(m => Enumerable.Range(0, m.Vertices.Length / 3)
+        .Select(i => m.Vertices[i * 3 + 1])).Max();
+    Check(upMax > maxY, $"walls-up: more structure than walls-down (maxY {upMax:F2} > {maxY:F2})");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

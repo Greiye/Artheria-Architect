@@ -26,6 +26,12 @@ public sealed partial class ChunkRenderer : Node3D
         render_mode diffuse_lambert, specular_disabled;
         uniform sampler2D atlas : filter_nearest, repeat_disable;
         uniform float atlas_on = 1.0;
+        // Walls-down cut plane (world y); 1e6 = walls up, no clipping.
+        // MeshBuilder only culls elements whose minY >= cut, so pieces/
+        // decor straddling the cut (door/window frames, bookshelf) were
+        // drawn whole and floated above the cut walls. Discarding
+        // fragments above the plane slices them cleanly at the cut.
+        uniform float cut_y = 1000000.0;
         varying vec3 wp;
         varying vec3 wn;
         varying vec3 vcol;
@@ -37,6 +43,7 @@ public sealed partial class ChunkRenderer : Node3D
             vtile = UV;
         }
         void fragment() {
+            if (wp.y > cut_y) discard;
             vec3 col = vcol;
             if (atlas_on > 0.5) {
                 vec3 an = abs(normalize(wn));
@@ -86,6 +93,7 @@ public sealed partial class ChunkRenderer : Node3D
 
     public void RebuildAll(BuildWorld world, double? hideAboveY)
     {
+        _material.SetShaderParameter("cut_y", (float)(hideAboveY ?? 1e6));
         var sw = Stopwatch.StartNew();
         foreach (var inst in _chunks.Values) inst.QueueFree();
         _chunks.Clear();
@@ -100,6 +108,7 @@ public sealed partial class ChunkRenderer : Node3D
     public void RebuildChunks(BuildWorld world, IEnumerable<ChunkKey> chunks,
         double? hideAboveY)
     {
+        _material.SetShaderParameter("cut_y", (float)(hideAboveY ?? 1e6));
         var sw = Stopwatch.StartNew();
         foreach (var chunk in chunks)
             SetChunk(chunk, MeshBuilder.BuildChunk(world, chunk, hideAboveY));
