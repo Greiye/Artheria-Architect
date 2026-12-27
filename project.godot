@@ -1,0 +1,19 @@
+; Artheria : Architect — standalone Godot building module.
+; Split from Greiye/BuildingModule (JS sandbox, hiatus on GitHub Pages)
+; with history preserved. See README.md.
+
+config_version=5
+
+[application]
+
+config/name="Artheria : Architect"
+run/main_scene="res://demo/main.tscn"
+config/features=PackedStringArray("4.8", "C#", "Forward Plus")
+
+[dotnet]
+
+project/assembly_name="ArtheriaCreate"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
