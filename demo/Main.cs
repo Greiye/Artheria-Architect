@@ -1,7 +1,8 @@
 // Artheria : Architect (slice 2 builder) — the Godot builder.
 // Sims-style orbit camera, bottom-dock tools mirroring the online sandbox,
 // ghost preview, dirty-chunk rendering (see ChunkRenderer/MeshBuilder).
-// Keys: 0 seed plot, 1 parkour yard, 2 tavern, R rotate, Ctrl+Z/Y undo/redo,
+// Keys: 0 seed, 1 yard, 2 tavern, R yaw15 (Shift rev), T/G pitch, V roll,
+// F flip, arrows/PgUp/PgDn nudge ghost, middle-click copy piece, Ctrl+Z/Y,
 // WASD pan, Q/E rotate camera, right/middle drag orbit, wheel zoom.
 // Capture/bench: -- --capture=<png> --scene=seed|yard|tavern [--demo-edit]
 using System;
@@ -30,7 +31,12 @@ public partial class Main : Node3D
     private string _mat = "plaster";
     private int _heightM = 3;
     private bool _thin = true;
-    private int _yawSteps;
+    private int _yawSteps;   // 15-degree steps (pieces/decor); stamps use /6
+    private int _pitchSteps;
+    private int _rollSteps;
+    private Vec3 _nudge;
+    private Vector2 _lastMouse;
+    private bool _minimalUi;
     private bool _wallsDown;
     private bool _textures = true;
 
@@ -42,6 +48,8 @@ public partial class Main : Node3D
 
     private string? _capturePath;
     private int _captureFrames = -1;
+    private int _captureFramesArg = 36;
+    private float _zoomArg;
     private double _frameMsAccum;
     private long _lastTick;
 
@@ -76,6 +84,8 @@ public partial class Main : Node3D
         _camera = new Camera3D { Fov = 55, Far = 600 };
         AddChild(_camera);
         BuildUi();
+        BuildPawn();
+        BuildSegmentUi();
 
         string scene = "seed";
         bool demoEdit = false;
@@ -85,18 +95,29 @@ public partial class Main : Node3D
             if (arg.StartsWith("--capture=")) _capturePath = arg["--capture=".Length..];
             else if (arg.StartsWith("--scene=")) scene = arg["--scene=".Length..];
             else if (arg == "--demo-edit") demoEdit = true;
+            else if (arg == "--minimal-ui") _minimalUi = true;
+            else if (arg == "--walls-down") _wallsDown = true;
+            else if (arg.StartsWith("--segment="))
+                _segment = Stations.Mod(int.Parse(arg["--segment=".Length..]));
+            else if (arg.StartsWith("--zoom="))
+                _zoomArg = float.Parse(arg["--zoom=".Length..]);
+            else if (arg.StartsWith("--capture-frames="))
+                _captureFramesArg = int.Parse(arg["--capture-frames=".Length..]);
             else if (arg.StartsWith("--building=")) buildingArg = arg["--building=".Length..];
         }
         if (buildingArg is not null) LoadBuilding(buildingArg);
         else if (scene == "tavern") LoadBuilding(Fixtures[1]);
         else if (scene == "yard") LoadBuilding(Fixtures[0]);
+        else if (scene == "rotation") LoadRotationDemo();
         else LoadSeed();
         if (demoEdit) DemoEdit();
+        if (_zoomArg > 0) { _dist = _zoomArg; UpdateCamera(); }
+        if (_minimalUi && _uiLayer is not null) _uiLayer.Visible = false;
         UpdateCamera();
         RefreshStats();
         if (_capturePath is not null)
         {
-            _captureFrames = 36;
+            _captureFrames = _captureFramesArg;
             _lastTick = (long)Time.GetTicksMsec();
         }
     }
@@ -130,10 +151,35 @@ public partial class Main : Node3D
         _world.PlaceDecor(BuilderOps.DecorJson("chair", new Vec3(-1.5, 0.5, 1.25), Math.PI));
         _world.PlaceDecor(BuilderOps.DecorJson("hearth", new Vec3(-3, 0.5, -2), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2.5, 0.5, -1.5), 0));
-        _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(3.25, 0.5, 2.25), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(1.25, 0.5, 2.25), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("bookshelf", new Vec3(0.5, 0.5, -2.75), 0));
+        // Furniture stations: pawn cooks/eats/stores/sleeps here.
+        _world.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 1.75), Math.PI / 2));
+        _world.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3.25, 0.5, 1.75), -Math.PI / 2));
         _target = new Vector3(0, 1.2f, 0);
         _dist = 24f;
+        AfterLoad();
+    }
+
+    // Capture/demo scene for the 15-degree rotation slice.
+    private void LoadRotationDemo()
+    {
+        _data = new BuildingFileData { Name = "Rotation demo", Front = "+z" };
+        _world = _data.World;
+        _world.Place(BuilderOps.RoomKeys(-14, -8, 14, 8, 0, 1, thin: false), "stone");
+        // Roof 30 flipped (pitch +180) as a slanted floor panel.
+        _world.PlacePiece("roof30", "thatch", new Vec3(-4.5, 0.65, 0), 0, pitchSteps: 12);
+        // Roof 30 pitched to vertical as a slanted-wall panel.
+        _world.PlacePiece("roof30", "thatch", new Vec3(-1, 1.15, -1), 0, pitchSteps: 8);
+        // Pipe stood vertical by roll 90 (length is +x), climbable by tag.
+        _world.PlacePiece("pipe", "iron", new Vec3(2, 2, -1), 0, rollSteps: 6);
+        _world.PlacePiece("climbPole", "iron", new Vec3(3.5, 1.5, -1), 0);
+        // Beam rolled 15 degrees, floor yawed 30 degrees: uneven-terrain pieces.
+        _world.PlacePiece("beam", "wood", new Vec3(2.75, 0.35, 2), 0, rollSteps: 1);
+        _world.PlacePiece("floor", "wood", new Vec3(-3.5, 0.1, 3), 2 * BuildWorld.StepRad);
+        _target = new Vector3(0, 1.2f, 0);
+        _dist = 13f;
+        _yaw = 0.55f;
         AfterLoad();
     }
 
@@ -167,6 +213,7 @@ public partial class Main : Node3D
         _ghostSig = "";
         UpdateCamera();
         RefreshStats();
+        SeekSegmentStation(auto: false);
     }
 
     private double? HideCut() => _wallsDown ? 1.6 : null;
@@ -374,9 +421,10 @@ public partial class Main : Node3D
             {
                 var stamp = BuilderCatalog.Stamps[_toolId];
                 var (tx, ty, tz) = TargetCell(hit);
-                bool rot = _yawSteps % 2 == 1;
+                int stampSteps = ((_yawSteps / 6) % 4 + 4) % 4; // stamps: 90 deg
+                bool rot = stampSteps % 2 == 1;
                 int sx = rot ? stamp.Sz : stamp.Sx, sz = rot ? stamp.Sx : stamp.Sz;
-                return BuilderOps.StampKeys(stamp, tx - sx / 2, ty, tz - sz / 2, _yawSteps);
+                return BuilderOps.StampKeys(stamp, tx - sx / 2, ty, tz - sz / 2, stampSteps);
             }
             default:
                 return new List<NodeKey>();
@@ -394,15 +442,42 @@ public partial class Main : Node3D
         return boxes;
     }
 
-    private (Vec3 pos, double yaw) PieceTarget(Hit hit)
+    // Climbing poles snap to vertical: pitch/roll forced to zero.
+    private int EffPitch => _toolId == "climbPole" ? 0 : _pitchSteps;
+    private int EffRoll => _toolId == "climbPole" ? 0 : _rollSteps;
+
+    private PieceNode Probe(Vec3 pos) => new()
     {
-        var def = Catalog.Pieces[_toolId];
+        DefId = _toolId, Mat = _mat, Pos = pos,
+        Yaw = _yawSteps * BuildWorld.StepRad,
+        PitchSteps = EffPitch, RollSteps = EffRoll,
+    };
+
+    private Vec3 PieceTarget(Hit hit)
+    {
         double x = Math.Round(hit.Point.X / 0.5) * 0.5;
         double z = Math.Round(hit.Point.Z / 0.5) * 0.5;
-        double y = def.Pitch != 0
-            ? hit.Point.Y + Math.Abs(Math.Sin(def.Pitch)) * def.Sz / 2
-            : hit.Point.Y + def.Sy / 2;
-        return (new Vec3(x, y, z), _yawSteps * Math.PI / 2);
+        // Rest the rotated AABB bottom on the hit surface, whatever the tilt.
+        var probe = Probe(new Vec3(x, 0, z));
+        double y = hit.Point.Y - _world.PieceAabb(probe).min.Y;
+        var pos = SnapToCorners(new Vec3(x, y, z));
+        return pos + _nudge;
+    }
+
+    /// <summary>Snap ghost corners to nearby placed-piece corners (<=0.25 m).</summary>
+    private Vec3 SnapToCorners(Vec3 pos)
+    {
+        var ghost = BuildWorld.PieceCorners(Probe(pos));
+        Vec3 best = pos;
+        double bestLen = 0.25;
+        foreach (var (_, p) in _world.Pieces)
+            foreach (var c in BuildWorld.PieceCorners(p))
+                foreach (var g in ghost)
+                {
+                    var delta = c - g;
+                    if (delta.Length < bestLen) { bestLen = delta.Length; best = pos + delta; }
+                }
+        return best;
     }
 
     private Vec3 DecorTarget(Hit hit) => new(
@@ -414,7 +489,7 @@ public partial class Main : Node3D
     {
         var hit = Raycast(screen);
         if (!hit.Has) { _renderer.ClearGhost(); _ghostSig = ""; return; }
-        string sig = $"{_tool}|{_toolId}|{_mat}|{_heightM}|{_thin}|{_yawSteps}|" +
+        string sig = $"{_tool}|{_toolId}|{_mat}|{_heightM}|{_thin}|{_yawSteps}|{_pitchSteps}|{_rollSteps}|{_nudge}|" +
                      $"{hit.Point.X:F1},{hit.Point.Y:F1},{hit.Point.Z:F1}|{_dragging}|{_dragStart}";
         if (sig == _ghostSig) return;
         _ghostSig = sig;
@@ -430,16 +505,17 @@ public partial class Main : Node3D
             }
             case ToolKind.Piece:
             {
-                var (pos, yaw) = PieceTarget(hit);
-                var probe = new PieceNode { DefId = _toolId, Mat = _mat, Pos = pos, Yaw = yaw };
-                var (min, max) = _world.PieceAabb(probe);
-                _renderer.SetGhost(
-                    new List<(Vector3, Vector3)> { (V(min), V(max)) }, min.Y >= -0.01);
+                var probe = Probe(PieceTarget(hit));
+                var corners = BuildWorld.PieceCorners(probe);
+                var vc = new Vector3[8];
+                double minY = double.MaxValue;
+                for (int i = 0; i < 8; i++) { vc[i] = V(corners[i]); minY = Math.Min(minY, corners[i].Y); }
+                _renderer.SetGhostOriented(vc, minY >= -0.01);
                 break;
             }
             case ToolKind.Decor:
             {
-                var json = BuilderOps.DecorJson(_toolId, DecorTarget(hit), _yawSteps * Math.PI / 2);
+                var json = BuilderOps.DecorJson(_toolId, DecorTarget(hit), _yawSteps * BuildWorld.StepRad);
                 var b = MeshBuilder.DecorBounds(json)!.Value;
                 _renderer.SetGhost(new List<(Vector3, Vector3)> { (V(b.min), V(b.max)) }, true);
                 break;
@@ -491,8 +567,10 @@ public partial class Main : Node3D
                 break;
             case ToolKind.Piece:
             {
-                var (pos, yaw) = PieceTarget(hit);
-                _world.PlacePiece(_toolId, _mat, pos, yaw);
+                var pos = PieceTarget(hit);
+                _world.PlacePiece(_toolId, _mat, pos,
+                    _yawSteps * BuildWorld.StepRad, EffPitch, EffRoll);
+                _nudge = new Vec3(0, 0, 0);
                 var def = Catalog.Pieces[_toolId];
                 _renderer.RebuildChunks(_world, MeshBuilder.ChunksForBox(
                     pos - new Vec3(def.Sx, def.Sy, def.Sz),
@@ -504,7 +582,7 @@ public partial class Main : Node3D
             case ToolKind.Decor:
             {
                 var pos = DecorTarget(hit);
-                _world.PlaceDecor(BuilderOps.DecorJson(_toolId, pos, _yawSteps * Math.PI / 2));
+                _world.PlaceDecor(BuilderOps.DecorJson(_toolId, pos, _yawSteps * BuildWorld.StepRad));
                 _renderer.RebuildChunks(_world, MeshBuilder.ChunksForBox(
                     pos - new Vec3(2, 0, 2), pos + new Vec3(2, 2, 2)), HideCut());
                 RebuildHitBoxes();
@@ -545,9 +623,14 @@ public partial class Main : Node3D
     // ---------- input / camera ----------
     public override void _UnhandledInput(InputEvent e)
     {
+        NoteInput();
         if (e is InputEventMouseButton mb)
         {
-            if (mb.ButtonIndex is MouseButton.Right or MouseButton.Middle)
+            if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed && CopyPieceAt(mb.Position))
+            {
+                // eyedropper consumed the click; no orbit
+            }
+            else if (mb.ButtonIndex is MouseButton.Right or MouseButton.Middle)
                 _orbiting = mb.Pressed;
             else if (mb.ButtonIndex == MouseButton.Left)
                 ClickTool(mb.Position, mb.Pressed);
@@ -558,6 +641,7 @@ public partial class Main : Node3D
         }
         else if (e is InputEventMouseMotion mm)
         {
+            _lastMouse = mm.Position;
             if (_orbiting)
             {
                 _yaw -= mm.Relative.X * 0.005f;
@@ -570,12 +654,52 @@ public partial class Main : Node3D
         {
             if (key.CtrlPressed && key.Keycode == Key.Z) DoUndo();
             else if (key.CtrlPressed && key.Keycode == Key.Y) DoRedo();
-            else if (key.Keycode == Key.R) { _yawSteps = (_yawSteps + 1) % 4; _ghostSig = ""; }
+            else if (key.Keycode == Key.R)
+            {
+                int step = _tool == ToolKind.Piece ? 1 : 6; // stamps/decor groups: 90 deg
+                _yawSteps = Mod24(_yawSteps + (key.ShiftPressed ? -step : step));
+                RefreshGhost();
+            }
+            else if (key.Keycode == Key.T) { _pitchSteps = Mod24(_pitchSteps + 1); RefreshGhost(); }
+            else if (key.Keycode == Key.G) { _pitchSteps = Mod24(_pitchSteps - 1); RefreshGhost(); }
+            else if (key.Keycode == Key.V)
+            { _rollSteps = Mod24(_rollSteps + (key.ShiftPressed ? -1 : 1)); RefreshGhost(); }
+            else if (key.Keycode == Key.F) { _pitchSteps = Mod24(_pitchSteps + 12); RefreshGhost(); }
+            else if (key.Keycode == Key.Left) { _nudge += new Vec3(-0.25, 0, 0); RefreshGhost(); }
+            else if (key.Keycode == Key.Right) { _nudge += new Vec3(0.25, 0, 0); RefreshGhost(); }
+            else if (key.Keycode == Key.Up) { _nudge += new Vec3(0, 0, -0.25); RefreshGhost(); }
+            else if (key.Keycode == Key.Down) { _nudge += new Vec3(0, 0, 0.25); RefreshGhost(); }
+            else if (key.Keycode == Key.Pageup) { _nudge += new Vec3(0, 0.25, 0); RefreshGhost(); }
+            else if (key.Keycode == Key.Pagedown) { _nudge += new Vec3(0, -0.25, 0); RefreshGhost(); }
             else if (key.Keycode == Key.Key0) LoadSeed();
             else if (key.Keycode == Key.Key1) LoadBuilding(Fixtures[0]);
             else if (key.Keycode == Key.Key2) LoadBuilding(Fixtures[1]);
             else if (key.Keycode == Key.Escape) { _dragging = false; _renderer.ClearGhost(); }
         }
+    }
+
+    private static int Mod24(int s) => ((s % 24) + 24) % 24;
+
+    private void RefreshGhost() { _ghostSig = ""; UpdateGhost(_lastMouse); }
+
+    /// <summary>Middle-click eyedropper: copy piece def/material/rotation.</summary>
+    private bool CopyPieceAt(Vector2 screen)
+    {
+        var hit = Raycast(screen);
+        if (hit.Key is not { IsPiece: true } k
+            || !_world.Pieces.TryGetValue(k.PieceId, out var p)) return false;
+        _tool = ToolKind.Piece;
+        _toolId = p.DefId;
+        _mat = p.Mat;
+        _yawSteps = Mod24((int)Math.Round(p.Yaw / BuildWorld.StepRad));
+        _pitchSteps = Mod24(p.PitchSteps);
+        _rollSteps = Mod24(p.RollSteps);
+        _nudge = new Vec3(0, 0, 0);
+        _hintLabel.Text = $"Copied {Catalog.Pieces[p.DefId].Name}. " +
+            "R yaw15 T/G pitch V roll F flip, arrows nudge.";
+        RefreshButtonStates();
+        RefreshGhost();
+        return true;
     }
 
     public override void _Process(double delta)
@@ -589,6 +713,7 @@ public partial class Main : Node3D
         if (Input.IsKeyPressed(Key.A)) move -= right;
         if (move != Vector3.Zero)
         {
+            _idleSeconds = 0;
             float speed = _dist * 0.55f * (Input.IsKeyPressed(Key.Shift) ? 2.5f : 1f);
             _target += move.Normalized() * speed * (float)delta;
             UpdateCamera();
@@ -596,6 +721,7 @@ public partial class Main : Node3D
         if (Input.IsKeyPressed(Key.Q)) { _yaw += (float)delta * 1.2f; UpdateCamera(); }
         if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
 
+        ProcessPawn(delta);
         if (_captureFrames > 0)
         {
             long now = (long)Time.GetTicksMsec();
@@ -607,7 +733,7 @@ public partial class Main : Node3D
 
     private void FinishCapture()
     {
-        double avgMs = _frameMsAccum / 36.0;
+        double avgMs = _frameMsAccum / Math.Max(1, _captureFramesArg);
         long drawCalls = (long)Performance.GetMonitor(
             Performance.Monitor.RenderTotalDrawCallsInFrame);
         long prims = (long)Performance.GetMonitor(

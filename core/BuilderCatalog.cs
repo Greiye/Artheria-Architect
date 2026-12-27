@@ -6,8 +6,12 @@ using System.Collections.Generic;
 
 namespace ArtheriaCreate.Core;
 
+// Station/OpenSegments/Approach: furniture-station data (see Stations.cs).
+// OpenSegments are Dawnwalker segments (day 0-7, night 8-15); Approach is
+// the stand-here offset in metres in front (0 = footprint depth/2 + 0.5).
 public sealed record DecorDef(string Name, string Rule, int FpW, int FpD,
-    double H, int Price, string Color);
+    double H, int Price, string Color,
+    string? Station = null, int[]? OpenSegments = null, double Approach = 0);
 
 public sealed record StampDef(string Name, int Sx, int Sy, int Sz,
     Func<int, int, int, bool>? Filter = null, string Group = "blocks");
@@ -19,14 +23,20 @@ public static class BuilderCatalog
     public static readonly IReadOnlyDictionary<string, DecorDef> Decor =
         new Dictionary<string, DecorDef>
     {
-        ["table"]     = new("Table", "floor", 2, 2, 0.78, 40, "#8a6238"),
+        ["table"]     = new("Dining table", "floor", 2, 2, 0.78, 40, "#8a6238",
+            Station: "eat", OpenSegments: new[] { 1, 7 }),
         ["chair"]     = new("Chair", "floor", 1, 1, 0.95, 20, "#7a5630"),
-        ["bed"]       = new("Bed", "floor", 2, 4, 0.6, 90, "#7a4a5a"),
+        ["bed"]       = new("Bed", "floor", 2, 4, 0.6, 90, "#7a4a5a",
+            Station: "sleep", OpenSegments: new[] { 8, 9, 10, 11, 12, 13, 14, 15 }),
         ["chest"]     = new("Chest", "floor", 2, 1, 0.5, 35, "#6f4a2c"),
         ["barrel"]    = new("Barrel", "floor", 1, 1, 0.9, 15, "#8a6a4a"),
         ["bookshelf"] = new("Bookshelf", "floor", 2, 1, 1.9, 60, "#5d4028"),
         ["rug"]       = new("Rug", "floor", 4, 3, 0.02, 30, "#8a3a3a"),
         ["hearth"]    = new("Hearth", "floor", 2, 2, 1.0, 80, "#6a6a6a"),
+        ["stove"]     = new("Stove", "floor", 2, 2, 1.0, 85, "#4a4a52",
+            Station: "cook", OpenSegments: new[] { 0, 1, 6, 7 }),
+        ["storageShelf"] = new("Storage shelf", "floor", 2, 1, 1.9, 55, "#6b4e2e",
+            Station: "storage", OpenSegments: new[] { 0, 1, 2, 3, 4, 5, 6, 7 }),
         ["workbench"] = new("Workbench", "floor", 3, 2, 0.9, 50, "#7d5c36"),
         ["fern"]      = new("Potted fern", "floor", 1, 1, 0.9, 15, "#3f7a3a"),
         ["torch"]     = new("Torch", "wall", 1, 1, 0.5, 5, "#c98a3a"),

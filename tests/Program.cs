@@ -52,12 +52,16 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     foreach (var target in new[] { ExportTarget.Delver, ExportTarget.IronSparrow })
     {
         var exported = BuildingExport.ToBuildingFile(data, target);
+        // Derived "stations" is a new field old fixtures lack; compare the
+        // rest semantic-equal and check stations separately below.
+        (exported["world"] as JsonObject)?.Remove("stations");
         Check(JsonEqual(original, exported), $"{file}: round-trip semantic-equal for {target}");
     }
     // Re-parse the export and re-export: stable fixed point.
     var again = BuildingExport.Parse(BuildingExport.ExportJson(data, ExportTarget.Delver));
-    Check(JsonEqual(original, BuildingExport.ToBuildingFile(again, ExportTarget.Delver)),
-        $"{file}: second round-trip stable");
+    var againFile = BuildingExport.ToBuildingFile(again, ExportTarget.Delver);
+    (againFile["world"] as JsonObject)?.Remove("stations");
+    Check(JsonEqual(original, againFile), $"{file}: second round-trip stable");
 }
 
 // Support + collapse: grounded column stands, floating block falls.
@@ -194,6 +198,150 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     var m0 = chunks.Values.First();
     Check(m0.Colors.Length == m0.Vertices.Length && m0.Uvs.Length == m0.Vertices.Length / 3 * 2,
         $"mesh: {file} vertex colour + tile uv present");
+}
+
+
+// ---- rotation slice: 15-degree steps, roof30, climbable tags ----
+{
+    // Round-trip pitch/roll steps + yaw.
+    var w = new BuildWorld();
+    w.Place(new[] { NodeKey.Cell(0, 0, 0), NodeKey.Cell(1, 0, 0) }, "stone");
+    int pid = w.PlacePiece("roof30", "thatch", new Vec3(0.5, 1.2, 0.5),
+        yaw: 3 * Math.PI / 12, pitchSteps: 4, rollSteps: -2);
+    Check(pid > 0, "rotation: tilted roof30 placed");
+    var w2 = new BuildWorld();
+    w2.Load(w.Serialize());
+    var rp = w2.Pieces.Values.First();
+    Check(rp.PitchSteps == 4 && rp.RollSteps == -2
+          && Math.Abs(rp.Yaw - 3 * Math.PI / 12) < 1e-4,
+        $"rotation: pitch/roll/yaw round-trip ({rp.PitchSteps},{rp.RollSteps})");
+    Check(JsonEqual(w.Serialize(), w2.Serialize()), "rotation: serialize stable");
+
+    // Old-format piece (7 fields) loads 0/0; roof26 aliases to roof30.
+    var old = JsonNode.Parse("{\"format\":\"build-world\",\"version\":3,\"cell\":0.5,\"thin\":0.15,\"mats\":[\"wood\",\"core\",\"stone\",\"brick\",\"plaster\",\"thatch\",\"marble\",\"iron\"],\"cells\":[],\"walls\":[],\"pieces\":[[1,\"roof26\",5,0,2,0,0],[2,\"beam\",0,0,0.1,3,0]],\"decor\":[],\"markers\":[]}")!.AsObject();
+    var w3 = new BuildWorld();
+    w3.Load(old);
+    Check(w3.Pieces.Count == 2 && w3.Pieces[1].DefId == "roof30"
+          && w3.Pieces[1].PitchSteps == 0 && w3.Pieces[1].RollSteps == 0,
+        "rotation: old-format loads 0/0, roof26 -> roof30");
+
+    // Roof30 numbers: pitch -30 deg, run 2 m, rise 2*tan30, slope 2/cos30.
+    var roof = Catalog.Pieces["roof30"];
+    Check(Math.Abs(roof.Pitch + Math.PI / 6) < 1e-12
+          && Math.Abs(roof.Sz - 2 / Math.Cos(Math.PI / 6)) < 1e-12
+          && Math.Abs(Math.Sin(-roof.Pitch) * roof.Sz - 2 * Math.Tan(Math.PI / 6)) < 1e-9,
+        $"roof30: pitch/rise/slope ({roof.Sz:F3} m slope)");
+
+    // AABB vs hand-computed: beam 2x0.2x0.2 at origin.
+    (Vec3 min, Vec3 max) Aabb(int pitch, int roll, string def = "beam") => new BuildWorld().PieceAabb(
+        new PieceNode { DefId = def, Mat = "wood", Pos = new Vec3(0, 0, 0),
+                        PitchSteps = pitch, RollSteps = roll });
+    var a15 = Aabb(0, 1); // roll 15 deg about z: x extent = 2cos15+0.2sin15
+    Check(Math.Abs((a15.max.X - a15.min.X) - (2 * Math.Cos(Math.PI / 12) + 0.2 * Math.Sin(Math.PI / 12))) < 1e-9
+          && Math.Abs((a15.max.Y - a15.min.Y) - (2 * Math.Sin(Math.PI / 12) + 0.2 * Math.Cos(Math.PI / 12))) < 1e-9,
+        "rotation: AABB roll 15 deg");
+    var a45 = Aabb(3, 0, "wall"); // wall 2x2x0.2 pitch 45: y/z extent (2+0.2)cos45
+    double e45 = (2 + 0.2) * Math.Cos(Math.PI / 4);
+    Check(Math.Abs((a45.max.Y - a45.min.Y) - e45) < 1e-9
+          && Math.Abs((a45.max.Z - a45.min.Z) - e45) < 1e-9,
+        "rotation: AABB pitch 45 deg");
+    var a90 = Aabb(6, 0, "wall"); // wall pitch 90: height now along z
+    Check(Math.Abs((a90.max.Y - a90.min.Y) - 0.2) < 1e-9
+          && Math.Abs((a90.max.Z - a90.min.Z) - 2) < 1e-9
+          && Math.Abs((a90.max.X - a90.min.X) - 2) < 1e-9,
+        "rotation: AABB pitch 90 deg");
+    var flip = Aabb(12, 0); // flip 180 == unrotated extents
+    var flat = Aabb(0, 0);
+    Check(Math.Abs(flip.max.Y - flat.max.Y) < 1e-9 && Math.Abs(flip.max.Z - flat.max.Z) < 1e-9,
+        "rotation: flip 180 extents match flat");
+
+    // Climbable tags + grip exported per piece; untagged pieces stay 7 fields.
+    var w4 = new BuildWorld();
+    w4.PlacePiece("climbPole", "iron", new Vec3(0, 1.5, 0));
+    w4.PlacePiece("pipe", "iron", new Vec3(2, 2, 0), rollSteps: 6); // pipe length is +x: roll 90 stands it up
+    w4.PlacePiece("beam", "wood", new Vec3(0, 0.1, 4));
+    var rows = w4.Serialize()["pieces"]!.AsArray()
+        .Select(n => n!.AsArray()).ToList();
+    var poleRow = rows.First(r => r[1]!.GetValue<string>() == "climbPole");
+    var pipeRow = rows.First(r => r[1]!.GetValue<string>() == "pipe");
+    var beamRow = rows.First(r => r[1]!.GetValue<string>() == "beam");
+    Check(poleRow.Count == 10
+          && poleRow[9]!["tags"]![0]!.GetValue<string>() == "climbable"
+          && Math.Abs(poleRow[9]!["grip"]!.GetValue<double>() - 0.04) < 1e-12,
+        "tags: climbPole exports climbable + grip 0.04");
+    Check(pipeRow[8]!.GetValue<int>() == 6
+          && pipeRow[9]!["tags"]![0]!.GetValue<string>() == "climbable",
+        "tags: vertical pipe exports climbable + roll steps");
+    Check(beamRow.Count == 7, "tags: untagged flat piece stays 7 fields");
+    var data = new BuildingFileData { Name = "Tags", World = w4 };
+    Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("climbable"),
+        "tags: present in Delver building export");
+}
+
+// ---- furniture stations + segment clock ----
+{
+    var w = new BuildWorld();
+    w.Place(new[] { NodeKey.Cell(0, 0, 0) }, "wood"); // export needs structure
+    w.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2, 0.5, -1), 0));
+    w.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 0), Math.PI / 2));
+    w.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(0, 0.5, 1), 0));
+    w.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3, 0.5, 2), Math.PI));
+    w.PlaceDecor(BuilderOps.DecorJson("chair", new Vec3(0, 0.5, 2), 0)); // no station
+    var st = Stations.Derive(w);
+    Check(st.Count == 4, $"stations: 4 derived from decor (got {st.Count})");
+    Check(st.Select(s => s.Tag).OrderBy(t => t)
+            .SequenceEqual(new[] { "cook", "eat", "sleep", "storage" }),
+        "stations: tags sleep/cook/eat/storage");
+    // Approach point at 4 yaws (offset 1: yaw0 +z, pi/2 +x, pi -z, 3pi/2 -x).
+    var o = new Vec3(0, 0, 0);
+    bool Approx(Vec3 a, double x, double z) =>
+        Math.Abs(a.X - x) < 1e-9 && Math.Abs(a.Z - z) < 1e-9;
+    Check(Approx(Stations.ApproachPoint(o, 0, 1), 0, 1)
+          && Approx(Stations.ApproachPoint(o, Math.PI / 2, 1), 1, 0)
+          && Approx(Stations.ApproachPoint(o, Math.PI, 1), 0, -1)
+          && Approx(Stations.ApproachPoint(o, 3 * Math.PI / 2, 1), -1, 0),
+        "stations: approach point at 4 yaws");
+    var stove = st.First(s => s.Tag == "cook");
+    Check(stove.IsOpen(0) && stove.IsOpen(6) && !stove.IsOpen(3) && !stove.IsOpen(8),
+        "stations: stove open day 0/6, closed day 3 / night");
+    Check(st.First(s => s.Tag == "sleep").IsOpen(8)
+          && !st.First(s => s.Tag == "sleep").IsOpen(0),
+        "stations: bed open night, closed day");
+    Check(Stations.NearestOpen(st, "cook", 0, o)?.DecorType == "stove"
+          && Stations.NearestOpen(st, "cook", 3, o) is null
+          && Stations.NearestOpen(st, "sleep", 0, o) is null,
+        "stations: nearest-open respects tag + segment");
+    var (present, missing, maintainable) = Stations.Completeness(st);
+    Check(maintainable && present.Count == 4 && missing.Count == 0,
+        "stations: completeness maintainable with all 4");
+    var w2 = new BuildWorld();
+    w2.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(0, 0, 0), 0));
+    var c2 = Stations.Completeness(Stations.Derive(w2));
+    Check(!c2.maintainable && c2.missing.SequenceEqual(new[] { "cook", "eat", "storage" }),
+        "stations: completeness lists missing tags");
+    // Pawn segment table.
+    Check(Stations.PawnTagForSegment(0) == "cook" && Stations.PawnTagForSegment(1) == "eat"
+          && Stations.PawnTagForSegment(3) == "storage" && Stations.PawnTagForSegment(7) == "eat"
+          && Stations.PawnTagForSegment(8) == "sleep" && Stations.PawnTagForSegment(15) == "sleep"
+          && Stations.PawnTagForSegment(16) == "cook",
+        "stations: pawn segment table wraps at 16");
+    // Save/load round-trip: stations exported, re-derived identically.
+    var save = w.Serialize();
+    Check(save["stations"] is JsonArray sa && sa.Count == 4
+          && sa[0]!["tag"] is not null && sa[0]!["approach"] is not null
+          && sa[0]!["open"] is JsonArray,
+        "stations: exported in save with tag/approach/open");
+    var w3 = new BuildWorld();
+    w3.Load(save);
+    Check(JsonEqual(save, w3.Serialize()), "stations: save/load round-trip stable");
+    var data = new BuildingFileData { Name = "Stations", World = w };
+    Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("\"stations\""),
+        "stations: present in Delver building export");
+    // New defs are data rows in the Furnish catalog.
+    Check(BuilderCatalog.Decor["stove"].Station == "cook"
+          && BuilderCatalog.Decor["storageShelf"].Station == "storage"
+          && BuilderCatalog.Decor["table"].Name == "Dining table",
+        "stations: stove/storageShelf defs, table renamed Dining table");
 }
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");
