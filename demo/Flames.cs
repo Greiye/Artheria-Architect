@@ -62,7 +62,7 @@ public partial class Main
                         vec3 right = normalize(vec3(VIEW_MATRIX[0][0], 0.0, VIEW_MATRIX[2][0]));
                         vec3 world = centre + right * VERTEX.x
                                    + vec3(0.0, 1.0, 0.0) * VERTEX.y;
-                        VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+                        VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
                         float phase = fract(sin(dot(centre.xz, vec2(12.9898, 78.233))) * 43758.5453) * 64.0;
                         float frame = mod(floor(TIME * fps + phase), 64.0);
                         vec2 cell = vec2(mod(frame, 8.0), floor(frame / 8.0));

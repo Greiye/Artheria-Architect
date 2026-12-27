@@ -137,13 +137,15 @@ public partial class Main : Node3D
                 _world.Carve(BuilderOps.WallRunKeys(wx, zz, wx + 2, zz, 3, 2, thin: true));
         for (int x = -3; x <= 3; x += 2)
         {
-            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, 3), 0);
-            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, -3), Math.PI);
-            _world.PlacePiece("roof45", "thatch", new Vec3(x, 6.5, 1), 0);
-            _world.PlacePiece("roof45", "thatch", new Vec3(x, 6.5, -1), Math.PI);
+            // Roof def pitch rises toward +z at yaw 0: front slope (+z
+            // eave) takes yaw pi, back slope yaw 0.
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, 3), Math.PI);
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 4.5, -3), 0);
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 6.5, 1), Math.PI);
+            _world.PlacePiece("roof45", "thatch", new Vec3(x, 6.5, -1), 0);
             _world.PlacePiece("ridge45", "thatch", new Vec3(x, 7.0, 0), 0);
-            _world.PlacePiece("eave45", "wood", new Vec3(x, 3.42, 4.08), 0);
-            _world.PlacePiece("eave45", "wood", new Vec3(x, 3.42, -4.08), Math.PI);
+            _world.PlacePiece("eave45", "wood", new Vec3(x, 3.42, 4.08), Math.PI);
+            _world.PlacePiece("eave45", "wood", new Vec3(x, 3.42, -4.08), 0);
         }
         foreach (double gx in new[] { -4.0, 4.0 })
             _world.PlacePiece("gable45Wide", "plaster",
@@ -174,24 +176,29 @@ public partial class Main : Node3D
         _data = new BuildingFileData { Name = "Roof kit", Front = "+z" };
         _world = _data.World;
         _world.Place(BuilderOps.RoomKeys(-16, -10, 16, 10, 0, 1, thin: false), "stone");
+        void Rest(string id, string mat, double x, double z, double yaw = 0)
+        {
+            var probe = new PieceNode { DefId = id, Mat = mat, Pos = new Vec3(x, 0, z), Yaw = yaw };
+            double y = -_world.PieceAabb(probe).min.Y; // platform floor top y=0
+            _world.PlacePiece(id, mat, new Vec3(x, y, z), yaw);
+        }
         // Left: roof30 pair + gable30 ends + ridge30 + eave30.
         for (int x = -6; x <= -4; x += 2)
         {
-            _world.PlacePiece("roof30", "thatch", new Vec3(x, 1.08, 1), 0);
-            _world.PlacePiece("roof30", "thatch", new Vec3(x, 1.08, -1), Math.PI);
-            _world.PlacePiece("ridge30", "thatch", new Vec3(x, 1.37, 0), 0);
-            _world.PlacePiece("eave30", "wood", new Vec3(x, 0.46, 2.08), 0);
+            Rest("roof30", "thatch", x, 1, Math.PI);
+            Rest("roof30", "thatch", x, -1);
+            Rest("ridge30", "thatch", x, 0);
+            Rest("eave30", "wood", x, 2.6, Math.PI);
         }
-        foreach (double gx in new[] { -7.0, -3.0 })
-            _world.PlacePiece("gable30", "plaster",
-                new Vec3(gx, 0.5 + Catalog.Pieces["gable30"].Sy / 2, 0), Math.PI / 2);
-        // Right: hip45 corner + valley45 + door/window frames standing.
-        _world.PlacePiece("hip45", "thatch", new Vec3(2, 1.5, 0), 0);
-        _world.PlacePiece("hip30", "thatch", new Vec3(5, 1.08, 0), 0);
-        _world.PlacePiece("valley45", "thatch", new Vec3(2, 1.1, 3), 0);
-        _world.PlacePiece("valley30", "thatch", new Vec3(5, 0.88, 3), 0);
-        _world.PlacePiece("doorFrame", "wood", new Vec3(2, 1.5, -3), 0);
-        _world.PlacePiece("windowFrame", "wood", new Vec3(4, 1.0, -3), 0);
+        Rest("gable30", "plaster", -7.5, 0, Math.PI / 2);
+        Rest("gable45", "plaster", -1.5, 0, Math.PI / 2);
+        // Right: hip/valley corners + door/window frames standing.
+        Rest("hip45", "thatch", 2, 0);
+        Rest("hip30", "thatch", 5, 0);
+        Rest("valley45", "thatch", 2, 3);
+        Rest("valley30", "thatch", 5, 3);
+        Rest("doorFrame", "wood", 2, -3);
+        Rest("windowFrame", "wood", 4, -3);
         _target = new Vector3(0, 0.8f, 0);
         _dist = 20f;
         _yaw = 0.55f;
