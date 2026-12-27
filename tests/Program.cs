@@ -344,5 +344,49 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "stations: stove/storageShelf defs, table renamed Dining table");
 }
 
+
+// ---- winding regression: every emitted triangle faces outward ----
+{
+    bool Outward(MeshData m)
+    {
+        for (int i = 0; i < m.Indices.Length; i += 3)
+        {
+            double[] P(int idx) => new[]
+            {
+                (double)m.Vertices[idx * 3], m.Vertices[idx * 3 + 1],
+                m.Vertices[idx * 3 + 2],
+            };
+            var a = P(m.Indices[i]); var b = P(m.Indices[i + 1]); var c = P(m.Indices[i + 2]);
+            double[] u = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+            double[] v = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            double[] cr = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                            u[0] * v[1] - u[1] * v[0] };
+            int n0 = m.Indices[i] * 3;
+            double dot = cr[0] * m.Normals[n0] + cr[1] * m.Normals[n0 + 1]
+                         + cr[2] * m.Normals[n0 + 2];
+            if (dot <= 0) return false;
+        }
+        return m.Triangles > 0;
+    }
+    var wc = new BuildWorld();
+    wc.Place(new[] { NodeKey.Cell(0, 0, 0) }, "stone");
+    var cellMesh = MeshBuilder.BuildAll(wc).Values.First();
+    Check(cellMesh.Triangles == 12 && Outward(cellMesh),
+        $"winding: isolated cell 6 faces outward ({cellMesh.Triangles} tris)");
+    var ww = new BuildWorld();
+    ww.Place(new[] { NodeKey.Wall(0, 0, 0, 0) }, "plaster");
+    Check(Outward(MeshBuilder.BuildAll(ww).Values.First()),
+        "winding: edge-wall box outward");
+    var wp = new BuildWorld();
+    wp.PlacePiece("roof45", "thatch", new Vec3(0, 1, 0), 0.4, pitchSteps: 1, rollSteps: 1);
+    Check(Outward(MeshBuilder.BuildAll(wp).Values.First()),
+        "winding: rotated piece outward");
+    var wd = new BuildWorld();
+    wd.Place(new[] { NodeKey.Cell(0, 0, 0) }, "wood");
+    wd.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(3, 0, 3), 0));
+    Check(MeshBuilder.BuildAll(wd).Values.All(Outward),
+        "winding: decor box outward");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

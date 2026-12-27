@@ -835,7 +835,7 @@ public partial class Main : Node3D
                 normals.Add(Vector3.Up);
                 colors.Add(col);
             }
-            int[] quads = { 1,5,7,3, 0,2,6,4, 4,6,7,5, 0,1,3,2 };
+            int[] quads = { 1,3,7,5, 0,4,6,2, 4,5,7,6, 0,2,3,1 }; // outward winding
             for (int q = 0; q < 4; q++)
             {
                 int a = quads[q * 4], bb = quads[q * 4 + 1],

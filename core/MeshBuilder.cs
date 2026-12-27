@@ -87,16 +87,21 @@ public static class MeshBuilder
         return result;
     }
 
-    // Face templates: (normal, corner min/max selectors), winding proven in
-    // the slice-1 viewer. Index: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z.
+    // Face templates: (normal, corner min/max selectors). Index: 0 +x, 1 -x,
+    // 2 +y, 3 -y, 4 +z, 5 -z. Every quad winds counter-clockwise seen from
+    // outside (cross(b-a, c-a) parallel to the normal) so Godot's default
+    // cull_back keeps the near face. The four side templates originally
+    // wound inward: near walls were culled and the far inner face showed
+    // through — the see-through blocks Michael reported 2026-12-26.
+    // Regression-tested in tests (winding: *).
     private static readonly (double nx, double ny, double nz, int[] c)[] Faces =
     {
-        (1, 0, 0, new[] { 1,0,1, 1,1,1, 1,1,0, 1,0,0 }),
-        (-1, 0, 0, new[] { 0,0,0, 0,1,0, 0,1,1, 0,0,1 }),
+        (1, 0, 0, new[] { 1,0,1, 1,0,0, 1,1,0, 1,1,1 }),
+        (-1, 0, 0, new[] { 0,0,0, 0,0,1, 0,1,1, 0,1,0 }),
         (0, 1, 0, new[] { 0,1,1, 1,1,1, 1,1,0, 0,1,0 }),
         (0, -1, 0, new[] { 0,0,0, 1,0,0, 1,0,1, 0,0,1 }),
-        (0, 0, 1, new[] { 0,0,1, 0,1,1, 1,1,1, 1,0,1 }),
-        (0, 0, -1, new[] { 1,0,0, 1,1,0, 0,1,0, 0,0,0 }),
+        (0, 0, 1, new[] { 0,0,1, 1,0,1, 1,1,1, 0,1,1 }),
+        (0, 0, -1, new[] { 1,0,0, 0,0,0, 0,1,0, 1,1,0 }),
     };
 
     private sealed class Acc

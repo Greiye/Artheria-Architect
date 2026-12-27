@@ -166,7 +166,7 @@ public sealed partial class ChunkRenderer : Node3D
                     (i & 1) != 0 ? max.X : min.X,
                     (i & 2) != 0 ? max.Y : min.Y,
                     (i & 4) != 0 ? max.Z : min.Z));
-            int[] quads = { 1,5,7,3, 0,2,6,4, 2,3,7,6, 0,4,5,1, 4,6,7,5, 0,1,3,2 };
+            int[] quads = { 1,3,7,5, 0,4,6,2, 2,6,7,3, 0,1,5,4, 4,5,7,6, 0,2,3,1 }; // outward winding
             for (int q = 0; q < 6; q++)
             {
                 int a = quads[q * 4], bb = quads[q * 4 + 1],
@@ -190,7 +190,7 @@ public sealed partial class ChunkRenderer : Node3D
     /// <summary>Ghost for a rotated piece: 8 world corners, sign-bit indexed.</summary>
     public void SetGhostOriented(Vector3[] corners, bool valid)
     {
-        int[] quads = { 1,5,7,3, 0,2,6,4, 2,3,7,6, 0,4,5,1, 4,6,7,5, 0,1,3,2 };
+        int[] quads = { 1,3,7,5, 0,4,6,2, 2,6,7,3, 0,1,5,4, 4,5,7,6, 0,2,3,1 }; // outward winding
         var indices = new List<int>();
         for (int q = 0; q < 6; q++)
         {
