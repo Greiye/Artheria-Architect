@@ -55,7 +55,9 @@ public partial class Main
                     render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
                     uniform sampler2D sheet : filter_linear, repeat_disable;
                     uniform float fps = 24.0;
+                    uniform float cut_y = 1000000.0;
                     varying vec2 fuv;
+                    varying float wy;
                     void vertex() {
                         // Cylindrical billboard: face camera around Y.
                         vec3 centre = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -63,12 +65,14 @@ public partial class Main
                         vec3 world = centre + right * VERTEX.x
                                    + vec3(0.0, 1.0, 0.0) * VERTEX.y;
                         VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
+                        wy = world.y;
                         float phase = fract(sin(dot(centre.xz, vec2(12.9898, 78.233))) * 43758.5453) * 64.0;
                         float frame = mod(floor(TIME * fps + phase), 64.0);
                         vec2 cell = vec2(mod(frame, 8.0), floor(frame / 8.0));
                         fuv = (cell + UV) / 8.0;
                     }
                     void fragment() {
+                        if (wy > cut_y) discard; // walls-down cut plane
                         vec4 c = texture(sheet, fuv);
                         ALBEDO = c.rgb * 1.6;
                         ALPHA = c.a;
@@ -150,6 +154,8 @@ public partial class Main
 
     private void UpdateFlameVisibility()
     {
+        // Flames slice at the same walls-down cut as the building mesh.
+        _flameMat?.SetShaderParameter("cut_y", (float)(HideCut() ?? 1e6));
         // Stove burns only while its cook station segments are open.
         bool stoveOpen = BuilderCatalog.Decor["stove"].OpenSegments is { } open
                          && Array.IndexOf(open, _segment) >= 0;
