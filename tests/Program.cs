@@ -52,12 +52,16 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     foreach (var target in new[] { ExportTarget.Delver, ExportTarget.IronSparrow })
     {
         var exported = BuildingExport.ToBuildingFile(data, target);
+        // Derived "stations" is a new field old fixtures lack; compare the
+        // rest semantic-equal and check stations separately below.
+        (exported["world"] as JsonObject)?.Remove("stations");
         Check(JsonEqual(original, exported), $"{file}: round-trip semantic-equal for {target}");
     }
     // Re-parse the export and re-export: stable fixed point.
     var again = BuildingExport.Parse(BuildingExport.ExportJson(data, ExportTarget.Delver));
-    Check(JsonEqual(original, BuildingExport.ToBuildingFile(again, ExportTarget.Delver)),
-        $"{file}: second round-trip stable");
+    var againFile = BuildingExport.ToBuildingFile(again, ExportTarget.Delver);
+    (againFile["world"] as JsonObject)?.Remove("stations");
+    Check(JsonEqual(original, againFile), $"{file}: second round-trip stable");
 }
 
 // Support + collapse: grounded column stands, floating block falls.
@@ -272,6 +276,72 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     var data = new BuildingFileData { Name = "Tags", World = w4 };
     Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("climbable"),
         "tags: present in Delver building export");
+}
+
+// ---- furniture stations + segment clock ----
+{
+    var w = new BuildWorld();
+    w.Place(new[] { NodeKey.Cell(0, 0, 0) }, "wood"); // export needs structure
+    w.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2, 0.5, -1), 0));
+    w.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 0), Math.PI / 2));
+    w.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(0, 0.5, 1), 0));
+    w.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3, 0.5, 2), Math.PI));
+    w.PlaceDecor(BuilderOps.DecorJson("chair", new Vec3(0, 0.5, 2), 0)); // no station
+    var st = Stations.Derive(w);
+    Check(st.Count == 4, $"stations: 4 derived from decor (got {st.Count})");
+    Check(st.Select(s => s.Tag).OrderBy(t => t)
+            .SequenceEqual(new[] { "cook", "eat", "sleep", "storage" }),
+        "stations: tags sleep/cook/eat/storage");
+    // Approach point at 4 yaws (offset 1: yaw0 +z, pi/2 +x, pi -z, 3pi/2 -x).
+    var o = new Vec3(0, 0, 0);
+    bool Approx(Vec3 a, double x, double z) =>
+        Math.Abs(a.X - x) < 1e-9 && Math.Abs(a.Z - z) < 1e-9;
+    Check(Approx(Stations.ApproachPoint(o, 0, 1), 0, 1)
+          && Approx(Stations.ApproachPoint(o, Math.PI / 2, 1), 1, 0)
+          && Approx(Stations.ApproachPoint(o, Math.PI, 1), 0, -1)
+          && Approx(Stations.ApproachPoint(o, 3 * Math.PI / 2, 1), -1, 0),
+        "stations: approach point at 4 yaws");
+    var stove = st.First(s => s.Tag == "cook");
+    Check(stove.IsOpen(0) && stove.IsOpen(6) && !stove.IsOpen(3) && !stove.IsOpen(8),
+        "stations: stove open day 0/6, closed day 3 / night");
+    Check(st.First(s => s.Tag == "sleep").IsOpen(8)
+          && !st.First(s => s.Tag == "sleep").IsOpen(0),
+        "stations: bed open night, closed day");
+    Check(Stations.NearestOpen(st, "cook", 0, o)?.DecorType == "stove"
+          && Stations.NearestOpen(st, "cook", 3, o) is null
+          && Stations.NearestOpen(st, "sleep", 0, o) is null,
+        "stations: nearest-open respects tag + segment");
+    var (present, missing, maintainable) = Stations.Completeness(st);
+    Check(maintainable && present.Count == 4 && missing.Count == 0,
+        "stations: completeness maintainable with all 4");
+    var w2 = new BuildWorld();
+    w2.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(0, 0, 0), 0));
+    var c2 = Stations.Completeness(Stations.Derive(w2));
+    Check(!c2.maintainable && c2.missing.SequenceEqual(new[] { "cook", "eat", "storage" }),
+        "stations: completeness lists missing tags");
+    // Pawn segment table.
+    Check(Stations.PawnTagForSegment(0) == "cook" && Stations.PawnTagForSegment(1) == "eat"
+          && Stations.PawnTagForSegment(3) == "storage" && Stations.PawnTagForSegment(7) == "eat"
+          && Stations.PawnTagForSegment(8) == "sleep" && Stations.PawnTagForSegment(15) == "sleep"
+          && Stations.PawnTagForSegment(16) == "cook",
+        "stations: pawn segment table wraps at 16");
+    // Save/load round-trip: stations exported, re-derived identically.
+    var save = w.Serialize();
+    Check(save["stations"] is JsonArray sa && sa.Count == 4
+          && sa[0]!["tag"] is not null && sa[0]!["approach"] is not null
+          && sa[0]!["open"] is JsonArray,
+        "stations: exported in save with tag/approach/open");
+    var w3 = new BuildWorld();
+    w3.Load(save);
+    Check(JsonEqual(save, w3.Serialize()), "stations: save/load round-trip stable");
+    var data = new BuildingFileData { Name = "Stations", World = w };
+    Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("\"stations\""),
+        "stations: present in Delver building export");
+    // New defs are data rows in the Furnish catalog.
+    Check(BuilderCatalog.Decor["stove"].Station == "cook"
+          && BuilderCatalog.Decor["storageShelf"].Station == "storage"
+          && BuilderCatalog.Decor["table"].Name == "Dining table",
+        "stations: stove/storageShelf defs, table renamed Dining table");
 }
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");

@@ -285,7 +285,9 @@ public partial class Main
         else if (_tab == "Furnish")
         {
             foreach (var (id, def) in BuilderCatalog.Decor)
-                yield return (ToolKind.Decor, id, def.Name, "Click to place furniture. R rotates.");
+                yield return (ToolKind.Decor, id, def.Name, def.Station is { } tag
+                    ? $"Station: {tag}. Click to place. R rotates. Pawn/NPCs use it on the segment clock."
+                    : "Click to place furniture. R rotates.");
         }
     }
 
@@ -349,6 +351,7 @@ public partial class Main
             $"walls {_world.Walls.Count:N0} pieces {_world.Pieces.Count} decor {_world.Decor.Count}";
         _undoBtn.Disabled = !_world.CanUndo;
         _redoBtn.Disabled = !_world.CanRedo;
+        RefreshSegmentUi();
     }
 
     // ---------- save / load / export ----------

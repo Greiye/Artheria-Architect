@@ -48,6 +48,8 @@ public partial class Main : Node3D
 
     private string? _capturePath;
     private int _captureFrames = -1;
+    private int _captureFramesArg = 36;
+    private float _zoomArg;
     private double _frameMsAccum;
     private long _lastTick;
 
@@ -82,6 +84,8 @@ public partial class Main : Node3D
         _camera = new Camera3D { Fov = 55, Far = 600 };
         AddChild(_camera);
         BuildUi();
+        BuildPawn();
+        BuildSegmentUi();
 
         string scene = "seed";
         bool demoEdit = false;
@@ -92,6 +96,13 @@ public partial class Main : Node3D
             else if (arg.StartsWith("--scene=")) scene = arg["--scene=".Length..];
             else if (arg == "--demo-edit") demoEdit = true;
             else if (arg == "--minimal-ui") _minimalUi = true;
+            else if (arg == "--walls-down") _wallsDown = true;
+            else if (arg.StartsWith("--segment="))
+                _segment = Stations.Mod(int.Parse(arg["--segment=".Length..]));
+            else if (arg.StartsWith("--zoom="))
+                _zoomArg = float.Parse(arg["--zoom=".Length..]);
+            else if (arg.StartsWith("--capture-frames="))
+                _captureFramesArg = int.Parse(arg["--capture-frames=".Length..]);
             else if (arg.StartsWith("--building=")) buildingArg = arg["--building=".Length..];
         }
         if (buildingArg is not null) LoadBuilding(buildingArg);
@@ -100,12 +111,13 @@ public partial class Main : Node3D
         else if (scene == "rotation") LoadRotationDemo();
         else LoadSeed();
         if (demoEdit) DemoEdit();
+        if (_zoomArg > 0) { _dist = _zoomArg; UpdateCamera(); }
         if (_minimalUi && _uiLayer is not null) _uiLayer.Visible = false;
         UpdateCamera();
         RefreshStats();
         if (_capturePath is not null)
         {
-            _captureFrames = 36;
+            _captureFrames = _captureFramesArg;
             _lastTick = (long)Time.GetTicksMsec();
         }
     }
@@ -139,8 +151,11 @@ public partial class Main : Node3D
         _world.PlaceDecor(BuilderOps.DecorJson("chair", new Vec3(-1.5, 0.5, 1.25), Math.PI));
         _world.PlaceDecor(BuilderOps.DecorJson("hearth", new Vec3(-3, 0.5, -2), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2.5, 0.5, -1.5), 0));
-        _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(3.25, 0.5, 2.25), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(1.25, 0.5, 2.25), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("bookshelf", new Vec3(0.5, 0.5, -2.75), 0));
+        // Furniture stations: pawn cooks/eats/stores/sleeps here.
+        _world.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 1.75), Math.PI / 2));
+        _world.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3.25, 0.5, 1.75), -Math.PI / 2));
         _target = new Vector3(0, 1.2f, 0);
         _dist = 24f;
         AfterLoad();
@@ -198,6 +213,7 @@ public partial class Main : Node3D
         _ghostSig = "";
         UpdateCamera();
         RefreshStats();
+        SeekSegmentStation(auto: false);
     }
 
     private double? HideCut() => _wallsDown ? 1.6 : null;
@@ -607,6 +623,7 @@ public partial class Main : Node3D
     // ---------- input / camera ----------
     public override void _UnhandledInput(InputEvent e)
     {
+        NoteInput();
         if (e is InputEventMouseButton mb)
         {
             if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed && CopyPieceAt(mb.Position))
@@ -696,6 +713,7 @@ public partial class Main : Node3D
         if (Input.IsKeyPressed(Key.A)) move -= right;
         if (move != Vector3.Zero)
         {
+            _idleSeconds = 0;
             float speed = _dist * 0.55f * (Input.IsKeyPressed(Key.Shift) ? 2.5f : 1f);
             _target += move.Normalized() * speed * (float)delta;
             UpdateCamera();
@@ -703,6 +721,7 @@ public partial class Main : Node3D
         if (Input.IsKeyPressed(Key.Q)) { _yaw += (float)delta * 1.2f; UpdateCamera(); }
         if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
 
+        ProcessPawn(delta);
         if (_captureFrames > 0)
         {
             long now = (long)Time.GetTicksMsec();
@@ -714,7 +733,7 @@ public partial class Main : Node3D
 
     private void FinishCapture()
     {
-        double avgMs = _frameMsAccum / 36.0;
+        double avgMs = _frameMsAccum / Math.Max(1, _captureFramesArg);
         long drawCalls = (long)Performance.GetMonitor(
             Performance.Monitor.RenderTotalDrawCallsInFrame);
         long prims = (long)Performance.GetMonitor(

@@ -27,6 +27,20 @@ through the shared building-file contract.
 - Tests (headless, no Godot needed):
   `dotnet run --project tests -c Release`
 
+## Furniture stations + segment pawn
+
+Bed (`sleep`, night), stove (`cook`, day 0/1/6/7), dining table (`eat`,
+day 1/7) and storage shelf (`storage`, all day) are stations on the
+16-segment Dawnwalker clock (day 0-7, night 8-15). Placing one exports a
+station (tag, pos, facing, approach point, open segments) in the save and
+building file; new station types (doctor, blacksmith, ...) are one decor
+def row. The demo pawn lives in the seed house on a segment table
+(cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
+the nearest open station, and idle auto-maintain (toggle, default on)
+seeks after 8 s without input. Pawn movement is straight-line (no
+pathfinding yet). Capture args: `--segment=N --walls-down --zoom=N
+--capture-frames=N`.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**

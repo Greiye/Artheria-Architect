@@ -638,6 +638,11 @@ public sealed class BuildWorld
             ["markers"] = Markers.DeepClone(),
         };
         if (Roofs is { Count: > 0 }) save["roofs"] = Roofs.DeepClone();
+        // Furniture stations derived from placed decor (tag/approach/open
+        // segments). Derived, not stored state: Load ignores the field and
+        // re-derives, so it can never disagree with the decor list.
+        var stations = Stations.Derive(this);
+        if (stations.Count > 0) save["stations"] = Stations.ToJson(stations);
         if (includeExtra)
             foreach (var (key, value) in ExtraFields)
                 save[key] = value?.DeepClone();
@@ -703,7 +708,7 @@ public sealed class BuildWorld
         Roofs = data["roofs"] is JsonArray r ? (JsonArray)r.DeepClone() : null;
         ExtraFields = new JsonObject();
         var known = new HashSet<string>
-            { "format", "version", "cell", "thin", "mats", "cells", "walls", "pieces", "decor", "markers", "roofs" };
+            { "format", "version", "cell", "thin", "mats", "cells", "walls", "pieces", "decor", "markers", "roofs", "stations" };
         foreach (var (key, value) in data)
             if (!known.Contains(key)) ExtraFields[key] = value?.DeepClone();
         Recompute(); // load does not settle/collapse in slice 1: files load as authored
