@@ -388,5 +388,77 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "winding: decor box outward");
 }
 
+
+// ---- gables + roof kit + openings ----
+{
+    // Gable numbers: rise = span/2 * tan(pitch), matching roof pitch.
+    var g30 = Catalog.Pieces["gable30"];
+    var g45 = Catalog.Pieces["gable45"];
+    Check(Math.Abs(g30.Sy - 2 * Math.Tan(Math.PI / 6)) < 1e-12
+          && Math.Abs(g45.Sy - 2) < 1e-12
+          && Math.Abs(Catalog.Pieces["gable45Wide"].Sy - 4) < 1e-12
+          && Catalog.Pieces["gable30Block"].Sz == 0.5,
+        $"gable: rise span/2*tan(pitch) (30:{g30.Sy:F3} 45:{g45.Sy:F3})");
+    // Every kit shape emits outward-wound triangles (vs stored normals).
+    foreach (string id in new[]
+             {
+                 "gable30", "gable45Wide", "ridge30", "ridge45", "hip30",
+                 "hip45", "valley30", "valley45", "eave30", "eave45",
+                 "doorFrame", "windowFrame",
+             })
+    {
+        var w = new BuildWorld();
+        w.Place(BuilderOps.RoomKeys(-8, -8, 8, 8, 0, 1, thin: false), "stone");
+        var probe = new PieceNode { DefId = id, Mat = "thatch", Pos = new Vec3(0, 0, 0), Yaw = 0.3 };
+        double restY = -w.PieceAabb(probe).min.Y; // floor top y=0
+        int pid = w.PlacePiece(id, "thatch", new Vec3(0, restY, 0), 0.3);
+        var mesh = MeshBuilder.BuildAll(w).Values.First();
+        bool outward = true;
+        for (int i = 0; i < mesh.Indices.Length && outward; i += 3)
+        {
+            double[] P(int idx) => new[]
+            {
+                (double)mesh.Vertices[idx * 3], mesh.Vertices[idx * 3 + 1],
+                mesh.Vertices[idx * 3 + 2],
+            };
+            var a = P(mesh.Indices[i]); var b = P(mesh.Indices[i + 1]);
+            var c = P(mesh.Indices[i + 2]);
+            double[] u = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+            double[] v = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };
+            double[] cr = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                            u[0] * v[1] - u[1] * v[0] };
+            int n0 = mesh.Indices[i] * 3;
+            if (cr[0] * mesh.Normals[n0] + cr[1] * mesh.Normals[n0 + 1]
+                + cr[2] * mesh.Normals[n0 + 2] <= 0) outward = false;
+        }
+        Check(pid > 0 && outward, $"roofkit: {id} placed pid={pid} outward={outward} tris={mesh.Triangles}");
+    }
+    // Gable peak height in world: base at wall top, peak = base + rise.
+    var wg = new BuildWorld();
+    wg.Place(BuilderOps.RoomKeys(-8, -8, 8, 8, 1, 6, thin: true), "plaster");
+    int gid = wg.PlacePiece("gable45Wide", "plaster",
+        new Vec3(4, 5.5, 0), Math.PI / 2);
+    double maxY = 0;
+    foreach (var gmesh in MeshBuilder.BuildAll(wg).Values)
+        for (int i = 1; i < gmesh.Vertices.Length; i += 3)
+            maxY = Math.Max(maxY, gmesh.Vertices[i]);
+    Check(gid > 0 && Math.Abs(maxY - 7.5) < 0.01,
+        $"gable: wide45 peak at wallTop+rise=7.5 (got {maxY:F2})");
+    // Export meta carries shape+size+tags; save/load round-trips.
+    var save = wg.Serialize();
+    var row = save["pieces"]!.AsArray().Select(n => n!.AsArray())
+        .First(r => r[1]!.GetValue<string>() == "gable45Wide");
+    Check(row.Count == 10 && row[9]!["shape"]!.GetValue<string>() == "gable"
+          && row[9]!["tags"]![0]!.GetValue<string>() == "gable",
+        "gable: export meta shape/tags present");
+    var wg2 = new BuildWorld();
+    wg2.Load(save);
+    Check(JsonEqual(save, wg2.Serialize()), "gable: save/load round-trip stable");
+    var data = new BuildingFileData { Name = "Gable", World = wg };
+    Check(BuildingExport.ExportJson(data, ExportTarget.Delver).Contains("gable45Wide")
+          && BuildingExport.ExportJson(data, ExportTarget.IronSparrow).Contains("gable45Wide"),
+        "gable: present in both export targets");
+}
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

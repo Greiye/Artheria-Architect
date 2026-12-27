@@ -262,6 +262,16 @@ public partial class Main
             yield return (ToolKind.Piece, "roof30", "Roof 30", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
             yield return (ToolKind.Piece, "roof45", "Roof 45", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
             yield return (ToolKind.Piece, "stairs", "Stairs", "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
+            foreach (string id in new[]
+                     {
+                         "gable30", "gable30Block", "gable30Wide", "gable30Half",
+                         "gable45", "gable45Block", "gable45Wide", "gable45Half",
+                         "ridge30", "ridge45", "hip30", "hip45",
+                         "valley30", "valley45", "eave30", "eave45",
+                         "doorFrame", "windowFrame",
+                     })
+                yield return (ToolKind.Piece, id, Catalog.Pieces[id].Name,
+                    "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy.");
         }
         else if (_tab == "Build" && _group == "Blocks")
         {

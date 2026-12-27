@@ -153,26 +153,32 @@ public sealed class BuildWorld
     /// <summary>World corners of a piece, indexed by sign bits (x=1,y=2,z=4).
     /// Euler YXZ: local -> Rz(roll) -> Rx(def pitch + pitch steps) -> Ry(yaw),
     /// matching the JS basis(yaw, pitch) convention at zero steps.</summary>
-    public static Vec3[] PieceCorners(PieceNode p)
+    /// <summary>Local piece-space point -> world. Euler YXZ: local ->
+    /// Rz(roll) -> Rx(def pitch + pitch steps) -> Ry(yaw).</summary>
+    public static Vec3 PieceTransform(PieceNode p, Vec3 local)
     {
         var d = Catalog.Pieces[p.DefId];
         double cy = Math.Cos(p.Yaw), sy = Math.Sin(p.Yaw);
         double pitch = d.Pitch + p.PitchSteps * StepRad;
         double cp = Math.Cos(pitch), sp = Math.Sin(pitch);
         double cr = Math.Cos(p.RollSteps * StepRad), sr = Math.Sin(p.RollSteps * StepRad);
+        double x0 = cr * local.X - sr * local.Y, y0 = sr * local.X + cr * local.Y;
+        double y1 = cp * y0 - sp * local.Z, z1 = sp * y0 + cp * local.Z;
+        return new Vec3(
+            p.Pos.X + cy * x0 + sy * z1,
+            p.Pos.Y + y1,
+            p.Pos.Z - sy * x0 + cy * z1);
+    }
+
+    public static Vec3[] PieceCorners(PieceNode p)
+    {
+        var d = Catalog.Pieces[p.DefId];
         var corners = new Vec3[8];
         for (int i = 0; i < 8; i++)
-        {
-            double lx = ((i & 1) != 0 ? 1 : -1) * d.Sx / 2;
-            double ly = ((i & 2) != 0 ? 1 : -1) * d.Sy / 2;
-            double lz = ((i & 4) != 0 ? 1 : -1) * d.Sz / 2;
-            double x0 = cr * lx - sr * ly, y0 = sr * lx + cr * ly;   // Rz(roll)
-            double y1 = cp * y0 - sp * lz, z1 = sp * y0 + cp * lz;   // Rx(pitch)
-            corners[i] = new Vec3(                                    // Ry(yaw)
-                p.Pos.X + cy * x0 + sy * z1,
-                p.Pos.Y + y1,
-                p.Pos.Z - sy * x0 + cy * z1);
-        }
+            corners[i] = PieceTransform(p, new Vec3(
+                ((i & 1) != 0 ? 1 : -1) * d.Sx / 2,
+                ((i & 2) != 0 ? 1 : -1) * d.Sy / 2,
+                ((i & 4) != 0 ? 1 : -1) * d.Sz / 2));
         return corners;
     }
 
@@ -606,18 +612,27 @@ public sealed class BuildWorld
             var def = Catalog.Pieces[p.DefId];
             // Optional trailing fields: [7]=pitchSteps [8]=rollSteps (15 deg),
             // [9]=gameplay tags/grip. Old readers index 0..6 and ignore these.
-            if (p.PitchSteps != 0 || p.RollSteps != 0 || def.Tags is { Length: > 0 })
+            if (p.PitchSteps != 0 || p.RollSteps != 0 || def.Tags is { Length: > 0 }
+                || def.Shape != "box")
             {
                 e.Add(p.PitchSteps);
                 e.Add(p.RollSteps);
-                if (def.Tags is { Length: > 0 })
+                if (def.Tags is { Length: > 0 } || def.Shape != "box")
                 {
+                    // Shape/tag meta lets future readers (Delver) rebuild
+                    // gable/ridge/hip/valley/opening geometry; old readers
+                    // skip unknown def ids and ignore trailing fields.
                     var meta = new JsonObject
                     {
-                        ["tags"] = new JsonArray(def.Tags
+                        ["tags"] = new JsonArray((def.Tags ?? new[] { def.Kind })
                             .Select(t => (JsonNode)JsonValue.Create(t)).ToArray()),
                     };
                     if (def.GripRadius > 0) meta["grip"] = def.GripRadius;
+                    if (def.Shape != "box")
+                    {
+                        meta["shape"] = def.Shape;
+                        meta["size"] = new JsonArray(R4(def.Sx), R4(def.Sy), R4(def.Sz));
+                    }
                     e.Add(meta);
                 }
             }

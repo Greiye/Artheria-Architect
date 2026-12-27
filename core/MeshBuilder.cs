@@ -180,6 +180,44 @@ public static class MeshBuilder
             _ = centre;
         }
 
+        /// <summary>Convex/concave polyhedron from world verts + faces.
+        /// Each face is re-wound so its normal points away from an interior
+        /// point — outward by construction, no hand-winding to get wrong.</summary>
+        public void Polyhedron(Vec3[] verts, int[][] faces, Vec3 interior,
+            (double r, double g, double b) col, int tile)
+        {
+            foreach (var face in faces)
+            {
+                var idx = (int[])face.Clone();
+                var a = verts[idx[0]]; var b = verts[idx[1]]; var c = verts[idx[2]];
+                var n = Cross(b - a, c - a);
+                var centre = new Vec3(0, 0, 0);
+                foreach (int i in idx) centre += verts[i];
+                centre = new Vec3(centre.X / idx.Length, centre.Y / idx.Length,
+                                  centre.Z / idx.Length);
+                var outDir = centre - interior;
+                if (n.X * outDir.X + n.Y * outDir.Y + n.Z * outDir.Z < 0)
+                    Array.Reverse(idx);
+                a = verts[idx[0]]; b = verts[idx[1]]; c = verts[idx[2]];
+                n = Cross(b - a, c - a);
+                double len = Math.Max(n.Length, 1e-9);
+                n = new Vec3(n.X / len, n.Y / len, n.Z / len);
+                int baseIdx = V.Count / 3;
+                foreach (int i in idx)
+                {
+                    var pt = verts[i];
+                    V.Add((float)pt.X); V.Add((float)pt.Y); V.Add((float)pt.Z);
+                    N.Add((float)n.X); N.Add((float)n.Y); N.Add((float)n.Z);
+                    C.Add((float)col.r); C.Add((float)col.g); C.Add((float)col.b);
+                    U.Add(tile); U.Add((float)BuilderCatalog.TileLum[tile]);
+                }
+                for (int i = 1; i + 1 < idx.Length; i++)
+                {
+                    I.Add(baseIdx); I.Add(baseIdx + i); I.Add(baseIdx + i + 1);
+                }
+            }
+        }
+
         private static Vec3 Cross(Vec3 a, Vec3 b) => new(
             a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 
@@ -337,8 +375,12 @@ public static class MeshBuilder
             if (ChunkOfPoint(p.Pos.X, p.Pos.Z) != chunk) continue;
             var d = Catalog.Pieces[p.DefId];
             if (Hidden(p.Pos.Y - d.Sy / 2)) continue;
-            var corners = BuildWorld.PieceCorners(p);
-            acc.OrientedBox(p.Pos, corners, ColorOf(p.Mat, null), TileOf(p.Mat, null));
+            var col = ColorOf(p.Mat, null);
+            int tile = TileOf(p.Mat, null);
+            if (d.Shape == "box")
+                acc.OrientedBox(p.Pos, BuildWorld.PieceCorners(p), col, tile);
+            else
+                ShapePiece(acc, p, d, col, tile);
         }
 
         // ---- decor bounds boxes
@@ -355,5 +397,126 @@ public static class MeshBuilder
         }
 
         return acc.Done();
+    }
+
+    /// <summary>Non-box piece geometry (gable/ridge/hip/valley/door/window),
+    /// defined in local piece space, transformed by the piece basis.</summary>
+    private static void ShapePiece(Acc acc, PieceNode p, PieceDef d,
+        (double r, double g, double b) col, int tile)
+    {
+        Vec3 W(double x, double y, double z) =>
+            BuildWorld.PieceTransform(p, new Vec3(x, y, z));
+        double hx = d.Sx / 2, hy = d.Sy / 2, hz = d.Sz / 2;
+        switch (d.Shape)
+        {
+            case "gable": // triangle in XY (span x rise), extruded in z
+            {
+                var v = new[]
+                {
+                    W(-hx, -hy, -hz), W(hx, -hy, -hz), W(0, hy, -hz),
+                    W(-hx, -hy, hz), W(hx, -hy, hz), W(0, hy, hz),
+                };
+                acc.Polyhedron(v, new[]
+                {
+                    new[] { 0, 1, 2 }, new[] { 3, 5, 4 },
+                    new[] { 0, 3, 4, 1 }, new[] { 1, 4, 5, 2 },
+                    new[] { 2, 5, 3, 0 },
+                }, W(0, -hy / 3, 0), col, tile);
+                break;
+            }
+            case "ridge": // triangle in ZY (cap across ridge), extruded in x
+            {
+                var v = new[]
+                {
+                    W(-hx, -hy, -hz), W(-hx, -hy, hz), W(-hx, hy, 0),
+                    W(hx, -hy, -hz), W(hx, -hy, hz), W(hx, hy, 0),
+                };
+                acc.Polyhedron(v, new[]
+                {
+                    new[] { 0, 1, 2 }, new[] { 3, 5, 4 },
+                    new[] { 0, 3, 4, 1 }, new[] { 1, 4, 5, 2 },
+                    new[] { 2, 5, 3, 0 },
+                }, W(0, -hy / 3, 0), col, tile);
+                break;
+            }
+            case "hip": // square base, apex over inner corner (-x,-z)
+            {
+                var v = new[]
+                {
+                    W(-hx, -hy, -hz), W(hx, -hy, -hz),
+                    W(hx, -hy, hz), W(-hx, -hy, hz),
+                    W(-hx, hy, -hz),
+                };
+                acc.Polyhedron(v, new[]
+                {
+                    new[] { 0, 1, 2, 3 },       // base
+                    new[] { 0, 4, 1 },          // vertical, -z
+                    new[] { 0, 3, 4 },          // vertical, -x
+                    new[] { 1, 4, 2 },          // slope, +x
+                    new[] { 3, 2, 4 },          // slope, +z
+                }, W(-hx / 2, -hy / 2, -hz / 2), col, tile);
+                break;
+            }
+            case "valley": // V channel: pentagon in ZY extruded in x
+            {
+                double top = hy, low = hy - (d.Sy - 0.2);
+                var prof = new[]
+                {
+                    (-hz, top), (0.0, low), (hz, top), (hz, -hy), (-hz, -hy),
+                };
+                var v = new Vec3[10];
+                for (int i = 0; i < 5; i++)
+                {
+                    v[i] = W(-hx, prof[i].Item2, prof[i].Item1);
+                    v[i + 5] = W(hx, prof[i].Item2, prof[i].Item1);
+                }
+                var faces = new List<int[]> { new[] { 0, 1, 2, 3, 4 },
+                                              new[] { 5, 9, 8, 7, 6 } };
+                for (int i = 0; i < 5; i++)
+                {
+                    int j = (i + 1) % 5;
+                    faces.Add(new[] { i, j, j + 5, i + 5 });
+                }
+                acc.Polyhedron(v, faces.ToArray(), W(0, -hy + 0.05, 0), col, tile);
+                break;
+            }
+            case "door":
+            case "window":
+            {
+                // Frame from sub-boxes in local space (jambs/lintel/sill/
+                // muntins; door adds a closed slab inset in the frame).
+                var boxes = new List<(Vec3 min, Vec3 max)>();
+                double j = 0.1; // jamb width
+                boxes.Add((new Vec3(-hx, -hy, -hz), new Vec3(-hx + j, hy, hz)));
+                boxes.Add((new Vec3(hx - j, -hy, -hz), new Vec3(hx, hy, hz)));
+                boxes.Add((new Vec3(-hx, hy - j, -hz), new Vec3(hx, hy, hz)));
+                if (d.Shape == "window")
+                {
+                    boxes.Add((new Vec3(-hx, -hy, -hz), new Vec3(hx, -hy + j, hz)));
+                    boxes.Add((new Vec3(-0.03, -hy, -0.03), new Vec3(0.03, hy, 0.03)));
+                    boxes.Add((new Vec3(-hx, -0.03, -0.03), new Vec3(hx, 0.03, 0.03)));
+                }
+                else
+                {
+                    boxes.Add((new Vec3(-hx + j, -hy, -0.03),
+                               new Vec3(hx - j, hy - j, 0.03))); // slab
+                    boxes.Add((new Vec3(hx - j - 0.16, -0.05, 0.03),
+                               new Vec3(hx - j - 0.08, 0.03, 0.09))); // handle
+                }
+                foreach (var (min, max) in boxes)
+                {
+                    var corners = new Vec3[8];
+                    for (int i = 0; i < 8; i++)
+                        corners[i] = W((i & 1) != 0 ? max.X : min.X,
+                                       (i & 2) != 0 ? max.Y : min.Y,
+                                       (i & 4) != 0 ? max.Z : min.Z);
+                    acc.OrientedBox(p.Pos, corners, col, tile);
+                }
+                break;
+            }
+            default:
+                acc.OrientedBox(p.Pos, BuildWorld.PieceCorners(p), col, tile);
+                break;
+        }
     }
 }
