@@ -759,6 +759,7 @@ public partial class Main : Node3D
         if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
 
         ProcessPawn(delta);
+        ProcessFlames(delta);
         if (_captureFrames > 0)
         {
             long now = (long)Time.GetTicksMsec();
