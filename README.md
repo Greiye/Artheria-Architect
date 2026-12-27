@@ -87,6 +87,15 @@ Known slice-1 simplifications vs the JS core:
   method as JS `deltaAtlas.js`). The atlas PNG ships in-project at
   `assets/textures/delta_atlas.png` and is loaded first; an equivalent
   32-tile atlas generated in code is the fallback. Textures toggle = flat-colour fallback.
+- Parkour kit includes square half-metre-grid tiles, landings, decks, walls,
+  and corner modules. Adjacent same-material blocks cull internal faces and
+  greedily merge coplanar faces; each rendered build chunk also has a static
+  trimesh collider so modules, stairs and beams can support traversal.
+- Small surface props (candle, mug, books, plant) export `pickupable` metadata
+  and retain it through saves. Click **Play** to enter the seed-house demo:
+  WASD moves, Shift sprints, Space jumps, and E picks up/drops a nearby prop.
+  Pickups work within 2 m; drop while standing. Esc returns to the builder
+  and restores the pre-play layout.
 - Performance design: one merged mesh per 32 m chunk, cell faces culled
   and greedy-merged, edge walls merged into runs, pieces/decor baked in.
   Edits rebuild only dirty chunks; ghost is one pooled mesh; camera/ghost

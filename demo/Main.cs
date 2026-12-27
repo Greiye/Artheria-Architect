@@ -78,6 +78,7 @@ public partial class Main : Node3D
             },
         });
         AddChild(MakeGround());
+        AddChild(MakeGroundCollision());
         AddChild(MakeTrees());
         _renderer = new ChunkRenderer();
         AddChild(_renderer);
@@ -85,6 +86,7 @@ public partial class Main : Node3D
         AddChild(_camera);
         BuildUi();
         BuildPawn();
+        BuildPlayer();
         BuildSegmentUi();
 
         string scene = "seed";
@@ -126,6 +128,7 @@ public partial class Main : Node3D
     // ---------- scenes ----------
     private void LoadSeed()
     {
+        if (_playMode) TogglePlayMode();
         _data = new BuildingFileData { Name = "Seed house", Front = "+z" };
         _world = _data.World;
         // 8x8 m house: roof45 tiles in two 2 m rows per side, gable45Wide
@@ -157,6 +160,9 @@ public partial class Main : Node3D
                     new Vec3(wx, 2.0, zz), zz > 0 ? 0 : Math.PI);
         _world.PlaceDecor(BuilderOps.DecorJson("table", new Vec3(-1.5, 0.5, 0), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("chair", new Vec3(-1.5, 0.5, 1.25), Math.PI));
+        // Two pickup props on the dining table for the Play-mode interaction demo.
+        _world.PlaceDecor(BuilderOps.DecorJson("candle", new Vec3(-1.75, 1.28, 0), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("mug", new Vec3(-1.25, 1.28, 0), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("hearth", new Vec3(-3, 0.5, -2.5), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("bed", new Vec3(2.5, 0.5, -2.5), 0));
         _world.PlaceDecor(BuilderOps.DecorJson("barrel", new Vec3(1.25, 0.5, 3.25), 0));
@@ -229,6 +235,7 @@ public partial class Main : Node3D
 
     private void LoadBuilding(string path)
     {
+        if (_playMode) TogglePlayMode();
         string json = path.StartsWith("res://")
             ? FileAccess.GetFileAsString(path)
             : System.IO.File.ReadAllText(path);
@@ -242,6 +249,7 @@ public partial class Main : Node3D
 
     private void LoadEmpty()
     {
+        if (_playMode) TogglePlayMode();
         _data = new BuildingFileData { Name = "Untitled" };
         _world = _data.World;
         _target = new Vector3(0, 1, 0);
@@ -583,6 +591,7 @@ public partial class Main : Node3D
 
     private void ClickTool(Vector2 screen, bool pressed)
     {
+        if (_playMode) return;
         var hit = Raycast(screen);
         if (!hit.Has) return;
         if (_tool is ToolKind.Wall or ToolKind.Room)
@@ -668,9 +677,19 @@ public partial class Main : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         NoteInput();
+        if (_playMode && e is InputEventKey { Pressed: true, Echo: false } playKey)
+        {
+            if (playKey.Keycode == Key.E) TogglePickupDrop();
+            else if (playKey.Keycode == Key.Space) _jumpRequested = true;
+            else if (playKey.Keycode == Key.Escape) TogglePlayMode();
+            return;
+        }
+        if (_playMode && e is InputEventKey) return;
         if (e is InputEventMouseButton mb)
         {
-            if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed && CopyPieceAt(mb.Position))
+            if (_playMode && mb.ButtonIndex == MouseButton.Left) return;
+            if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed
+                && !_playMode && CopyPieceAt(mb.Position))
             {
                 // eyedropper consumed the click; no orbit
             }
@@ -692,7 +711,7 @@ public partial class Main : Node3D
                 _pitch = Mathf.Clamp(_pitch + mm.Relative.Y * 0.005f, 0.05f, 1.45f);
                 UpdateCamera();
             }
-            else UpdateGhost(mm.Position);
+            else if (!_playMode) UpdateGhost(mm.Position);
         }
         else if (e is InputEventKey { Pressed: true } key)
         {
@@ -748,22 +767,25 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
-        Vector3 fwd = new(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
-        Vector3 right = new(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
-        Vector3 move = Vector3.Zero;
-        if (Input.IsKeyPressed(Key.W)) move += fwd;
-        if (Input.IsKeyPressed(Key.S)) move -= fwd;
-        if (Input.IsKeyPressed(Key.D)) move += right;
-        if (Input.IsKeyPressed(Key.A)) move -= right;
-        if (move != Vector3.Zero)
+        if (!_playMode)
         {
-            _idleSeconds = 0;
-            float speed = _dist * 0.55f * (Input.IsKeyPressed(Key.Shift) ? 2.5f : 1f);
-            _target += move.Normalized() * speed * (float)delta;
-            UpdateCamera();
+            Vector3 fwd = new(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
+            Vector3 right = new(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
+            Vector3 move = Vector3.Zero;
+            if (Input.IsKeyPressed(Key.W)) move += fwd;
+            if (Input.IsKeyPressed(Key.S)) move -= fwd;
+            if (Input.IsKeyPressed(Key.D)) move += right;
+            if (Input.IsKeyPressed(Key.A)) move -= right;
+            if (move != Vector3.Zero)
+            {
+                _idleSeconds = 0;
+                float speed = _dist * 0.55f * (Input.IsKeyPressed(Key.Shift) ? 2.5f : 1f);
+                _target += move.Normalized() * speed * (float)delta;
+                UpdateCamera();
+            }
+            if (Input.IsKeyPressed(Key.Q)) { _yaw += (float)delta * 1.2f; UpdateCamera(); }
+            if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
         }
-        if (Input.IsKeyPressed(Key.Q)) { _yaw += (float)delta * 1.2f; UpdateCamera(); }
-        if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
 
         ProcessPawn(delta);
         ProcessFlames(delta);
@@ -835,6 +857,18 @@ public partial class Main : Node3D
             MaterialOverride = mat,
             Position = new Vector3(0, -0.02f, 0),
         };
+    }
+
+    private static StaticBody3D MakeGroundCollision()
+    {
+        var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1 };
+        var shape = new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(240, 0.1f, 240) },
+            Position = new Vector3(0, -0.07f, 0),
+        };
+        body.AddChild(shape);
+        return body;
     }
 
     // One merged mesh of low-poly pines (trunk + 3 cones, vertex colours).

@@ -11,7 +11,8 @@ namespace ArtheriaCreate.Core;
 // the stand-here offset in metres in front (0 = footprint depth/2 + 0.5).
 public sealed record DecorDef(string Name, string Rule, int FpW, int FpD,
     double H, int Price, string Color,
-    string? Station = null, int[]? OpenSegments = null, double Approach = 0);
+    string? Station = null, int[]? OpenSegments = null, double Approach = 0,
+    bool Pickupable = false);
 
 public sealed record StampDef(string Name, int Sx, int Sy, int Sz,
     Func<int, int, int, bool>? Filter = null, string Group = "blocks");
@@ -43,10 +44,10 @@ public static class BuilderCatalog
         ["banner"]    = new("Banner", "wall", 1, 1, 1.4, 25, "#8a2f3a"),
         ["painting"]  = new("Painting", "wall", 1, 1, 0.6, 45, "#4a5a7a"),
         ["lantern"]   = new("Lantern", "ceiling", 1, 1, 0.55, 20, "#c9a44a"),
-        ["candle"]    = new("Candle", "surface", 1, 1, 0.2, 3, "#e8dcc0"),
-        ["mug"]       = new("Mug", "surface", 1, 1, 0.12, 2, "#9a5a3a"),
-        ["books"]     = new("Books", "surface", 1, 1, 0.15, 6, "#5a4a7a"),
-        ["pot"]       = new("Small plant", "surface", 1, 1, 0.3, 5, "#4a7a44"),
+        ["candle"]    = new("Candle", "surface", 1, 1, 0.2, 3, "#e8dcc0", Pickupable: true),
+        ["mug"]       = new("Mug", "surface", 1, 1, 0.12, 2, "#9a5a3a", Pickupable: true),
+        ["books"]     = new("Books", "surface", 1, 1, 0.15, 6, "#5a4a7a", Pickupable: true),
+        ["pot"]       = new("Small plant", "surface", 1, 1, 0.3, 5, "#4a7a44", Pickupable: true),
     };
 
     // Cell stamps from JS STAMPS + PARKOUR_STAMPS (sizes in 0.5 m cells).
@@ -74,6 +75,14 @@ public static class BuilderCatalog
         ["vaultWindow"] = new("Vault window", 6, 7, 1,
             (x, y, z) => y < 2 || y > 4 || x < 2 || x > 3, "parkour"),
         ["post"]        = new("Post 1m", 1, 2, 1, Group: "parkour"),
+        // Square 0.5 m-cell modules share edges exactly. MeshBuilder culls
+        // buried faces and greedily merges coplanar faces across modules.
+        ["moduleTile"] = new("Module tile 1x1", 2, 1, 2, Group: "parkour"),
+        ["moduleLanding"] = new("Module landing 2x2", 4, 1, 4, Group: "parkour"),
+        ["moduleDeck"] = new("Module deck 4x4", 8, 1, 8, Group: "parkour"),
+        ["moduleWall"] = new("Module wall 2x2", 4, 4, 1, Group: "parkour"),
+        ["moduleCorner"] = new("Module corner 2x2", 4, 1, 4,
+            (x, y, z) => x < 2 || z < 2, "parkour"),
     };
 
     // Delta atlas: 8x8 tiles of 64px, same order/luminance as deltaAtlas.js.

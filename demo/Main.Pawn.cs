@@ -5,6 +5,7 @@
 // segment's station; any input cancels an auto-seek. Movement is
 // straight-line to the approach point — no pathfinding in this demo.
 using System;
+using System.Text.Json.Nodes;
 using ArtheriaCreate.Core;
 using Godot;
 
@@ -22,6 +23,201 @@ public partial class Main
     private bool _autoMaintain = true;
     private double _idleSeconds;
     private double _pawnBob;
+    private CharacterBody3D _player = null!;
+    private CollisionShape3D _playerCollision = null!;
+    private MeshInstance3D _heldProp = null!;
+    private string? _heldPropType;
+    private JsonObject? _playSnapshot;
+    private Vector3 _playHomeTarget;
+    private float _playHomeDist, _playHomeYaw, _playHomePitch;
+    private string? _builderHintBeforePlay;
+    private bool _playMode;
+    private bool _jumpRequested;
+
+    private void BuildPlayer()
+    {
+        _player = new CharacterBody3D
+        {
+            Position = new Vector3(0, 0.5f, 0.6f),
+            CollisionLayer = 1,
+            CollisionMask = 1,
+            Visible = false,
+        };
+        _player.AddChild(new MeshInstance3D
+        {
+            Mesh = new CapsuleMesh { Radius = 0.3f, Height = 1.7f },
+            Position = new Vector3(0, 0.85f, 0),
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.15f, 0.72f, 0.68f),
+                Roughness = 0.8f,
+            },
+        });
+        _playerCollision = new CollisionShape3D
+        {
+            Name = "PlayerCollision",
+            Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.7f },
+            Position = new Vector3(0, 0.85f, 0),
+            Disabled = true,
+        };
+        _player.AddChild(_playerCollision);
+        _heldProp = new MeshInstance3D
+        {
+            Position = new Vector3(0, 1.2f, -0.65f),
+            Visible = false,
+        };
+        _player.AddChild(_heldProp);
+        AddChild(_player);
+    }
+
+    private void TogglePlayMode()
+    {
+        if (!_playMode)
+        {
+            _playSnapshot = _world.Serialize();
+            _playHomeTarget = _target;
+            _playHomeDist = _dist;
+            _playHomeYaw = _yaw;
+            _playHomePitch = _pitch;
+            _builderHintBeforePlay = _hintLabel.Text;
+            GetViewport().GuiReleaseFocus();
+            _playMode = true;
+            _player.Position = new Vector3(0, 0.5f, 0.6f);
+            _player.Velocity = Vector3.Zero;
+            _player.Visible = true;
+            _playerCollision.Disabled = false;
+            _heldProp.Visible = false;
+            _heldPropType = null;
+            _dist = 12;
+            _target = _player.Position + Vector3.Up;
+            _playButton.Text = "Stop";
+            _hintLabel.Text = "Play: WASD move · Shift sprint · Space jump · E pick/drop · Esc return to build";
+            _renderer.ClearGhost();
+            _ghostSig = "";
+            UpdateCamera();
+            return;
+        }
+
+        _playMode = false;
+        _player.Visible = false;
+        _playerCollision.Disabled = true;
+        _player.Velocity = Vector3.Zero;
+        _jumpRequested = false;
+        _heldProp.Visible = false;
+        _heldPropType = null;
+        if (_playSnapshot is { } snapshot)
+        {
+            _world.Load(snapshot);
+            _playSnapshot = null;
+            _renderer.RebuildAll(_world, HideCut());
+            RebuildHitBoxes();
+        }
+        _target = _playHomeTarget;
+        _dist = _playHomeDist;
+        _yaw = _playHomeYaw;
+        _pitch = _playHomePitch;
+        _playButton.Text = "Play";
+        _hintLabel.Text = _builderHintBeforePlay ?? "Drag between grid points to draw a wall. R rotates.";
+        _builderHintBeforePlay = null;
+        UpdateCamera();
+        RefreshStats();
+        SeekSegmentStation(auto: false);
+        RefreshGhost();
+    }
+
+    private void TogglePickupDrop()
+    {
+        if (_heldPropType is null)
+        {
+            var position = _player.Position;
+            var item = BuilderOps.NearestPickupableDecor(_world.Decor,
+                new Vec3(position.X, position.Y, position.Z), 2.0);
+            if (item is null)
+            {
+                _hintLabel.Text = "No pickupable prop within 2 m. Move near a candle, mug, book or plant and press E.";
+                return;
+            }
+            if (!_world.RemoveDecor(item.Id))
+            {
+                _hintLabel.Text = "That prop could not be picked up.";
+                return;
+            }
+            _heldPropType = item.Type;
+            var def = BuilderCatalog.Decor[item.Type];
+            _heldProp.Mesh = item.Type switch
+            {
+                "mug" => new CylinderMesh
+                    { TopRadius = 0.08f, BottomRadius = 0.1f, Height = 0.14f, RadialSegments = 8 },
+                "candle" => new CylinderMesh
+                    { TopRadius = 0.04f, BottomRadius = 0.04f, Height = 0.2f, RadialSegments = 8 },
+                "books" => new BoxMesh { Size = new Vector3(0.22f, 0.06f, 0.16f) },
+                "pot" => new CylinderMesh
+                    { TopRadius = 0.09f, BottomRadius = 0.07f, Height = 0.14f, RadialSegments = 8 },
+                _ => new BoxMesh { Size = new Vector3(0.2f, 0.15f, 0.2f) },
+            };
+            _heldProp.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = Color.FromHtml(def.Color),
+                Roughness = 0.8f,
+            };
+            _heldProp.Visible = true;
+            RebuildDecorAt(item.Position);
+            _hintLabel.Text = $"Picked up {def.Name}. Press E to drop it while standing.";
+            return;
+        }
+
+        if (!_player.IsOnFloor())
+        {
+            _hintLabel.Text = "Land before dropping the prop.";
+            return;
+        }
+        Vector3 forward = new(-Mathf.Sin(_player.Rotation.Y), 0,
+                             -Mathf.Cos(_player.Rotation.Y));
+        var drop = _player.Position + forward * 0.9f;
+        string type = _heldPropType;
+        _world.PlaceDecor(BuilderOps.DecorJson(type,
+            new Vec3(drop.X, _player.Position.Y, drop.Z), 0));
+        _heldPropType = null;
+        _heldProp.Visible = false;
+        RebuildDecorAt(new Vec3(drop.X, drop.Y, drop.Z));
+        _hintLabel.Text = "Dropped prop. Press E near another small prop to pick it up.";
+    }
+
+    private void RebuildDecorAt(Vec3 position)
+    {
+        _renderer.RebuildChunks(_world,
+            MeshBuilder.ChunksForBox(position - new Vec3(2, 0, 2),
+                                     position + new Vec3(2, 2, 2)), HideCut());
+        RebuildHitBoxes();
+        RefreshStats();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (!_playMode) return;
+        Vector3 forward = new(-Mathf.Sin(_yaw), 0, -Mathf.Cos(_yaw));
+        Vector3 right = new(Mathf.Cos(_yaw), 0, -Mathf.Sin(_yaw));
+        Vector3 move = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W)) move += forward;
+        if (Input.IsKeyPressed(Key.S)) move -= forward;
+        if (Input.IsKeyPressed(Key.D)) move += right;
+        if (Input.IsKeyPressed(Key.A)) move -= right;
+        if (move.LengthSquared() > 1) move = move.Normalized();
+
+        Vector3 velocity = _player.Velocity;
+        float speed = Input.IsKeyPressed(Key.Shift) ? 7.5f : 4.5f;
+        velocity.X = move.X * speed;
+        velocity.Z = move.Z * speed;
+        velocity.Y -= 18f * (float)delta;
+        if (_jumpRequested && _player.IsOnFloor()) velocity.Y = 5.5f;
+        _jumpRequested = false;
+        _player.Velocity = velocity;
+        _player.MoveAndSlide();
+        if (move.LengthSquared() > 0.001f)
+            _player.Rotation = new Vector3(0, Mathf.Atan2(-move.X, -move.Z), 0);
+        _target = _player.Position + Vector3.Up;
+        UpdateCamera();
+    }
 
     private void BuildPawn()
     {

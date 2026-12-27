@@ -13,6 +13,7 @@ namespace ArtheriaCreate.Demo;
 public sealed partial class ChunkRenderer : Node3D
 {
     private readonly Dictionary<ChunkKey, MeshInstance3D> _chunks = new();
+    private readonly Dictionary<ChunkKey, (StaticBody3D body, CollisionShape3D shape)> _colliders = new();
     private readonly ShaderMaterial _material;
     private readonly MeshInstance3D _ghost;
     private readonly ShaderMaterial _ghostMat;
@@ -96,7 +97,9 @@ public sealed partial class ChunkRenderer : Node3D
         _material.SetShaderParameter("cut_y", (float)(hideAboveY ?? 1e6));
         var sw = Stopwatch.StartNew();
         foreach (var inst in _chunks.Values) inst.QueueFree();
+        foreach (var (body, _) in _colliders.Values) body.QueueFree();
         _chunks.Clear();
+        _colliders.Clear();
         _chunkTris.Clear();
         Triangles = 0;
         foreach (var (chunk, mesh) in MeshBuilder.BuildAll(world, hideAboveY))
@@ -126,6 +129,8 @@ public sealed partial class ChunkRenderer : Node3D
                 dead.QueueFree();
                 _chunks.Remove(chunk);
             }
+            if (_colliders.Remove(chunk, out var removedCollider))
+                removedCollider.body.QueueFree();
             _chunkTris.Remove(chunk);
             return;
         }
@@ -136,6 +141,16 @@ public sealed partial class ChunkRenderer : Node3D
             AddChild(inst);
         }
         inst.Mesh = ToArrayMesh(mesh);
+        if (!_colliders.TryGetValue(chunk, out var collider))
+        {
+            var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1 };
+            var shape = new CollisionShape3D();
+            body.AddChild(shape);
+            AddChild(body);
+            collider = (body, shape);
+            _colliders[chunk] = collider;
+        }
+        collider.shape.Shape = inst.Mesh.CreateTrimeshShape();
         _chunkTris[chunk] = mesh.Triangles;
         Triangles += mesh.Triangles;
     }
