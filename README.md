@@ -54,7 +54,7 @@ building file; a new station type is one decor def row. Work stations: forge
 (`blacksmith`) and doctor's cot (`doctor`), open segments 2-5; the pawn works the
 forge at segment 3 and the cot at 4 when the building has them. The demo pawn lives in the seed house on a segment table
 (cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
-the nearest open station, and idle auto-maintain (toggle, default on)
+the open station in the best-rated room (the nearest among equals), and idle auto-maintain (toggle, default on)
 seeks after 8 s without input. The pawn takes the shortest walk
 (`core/NavGrid.cs`): through doorways, up stairs, ramps and single blocks, and
 around furniture. A blue line shows the way, edits re-route it, and the segment
@@ -65,6 +65,24 @@ block. Machine doors and portcullises block while shut
 open. It does not jump, climb or use ladders.
 Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
+
+## Rooms
+
+A closed, roofed space is a room, named and rated by its furniture. **Rooms** in the
+top bar tints the floors and lists them, best first; click one to see its bonus and
+what the next star takes. Below the list: why a station is not in a room.
+
+- Closed: openings up to 2 m wide with wall above them count as doorways, a sill with
+  wall above as a window, and a machine door or portcullis always closes its gap.
+  Wider or full-height gaps join two spaces. At least 2 m2 of floor, half of it built
+  floor, 90% under a roof. Every storey and cellar is looked at.
+- Stars: the right furniture, enough extras, then space and light. 2 stars give +10%,
+  3 stars +25%. The numbers and room types are the tables in `core/room_types.gd`.
+- The pawn walks to the best-rated room it can reach. Exports carry a `rooms` field
+  (see below); no game reads it yet.
+- `core/rooms.gd` copies what it needs (about 4 ms for the tavern) and searches on a
+  worker thread (about 0.1 s), 0.3 s after the last edit.
+- Other per-room tools add their controls to `RoomPanel.rows`. Capture arg: `--rooms`.
 
 ## Machines: logic gates and moving doors
 
@@ -189,7 +207,8 @@ renders the whole tavern (cells+walls+decor) in 6 chunk meshes.
 ```
 
 Optional wrapper fields (`power`, `fittings`, `decorDefs`) and optional world
-fields (`wires`, `wired`) pass through unchanged. `roofs` is written from the
+fields (`wires`, `wired`) pass through unchanged. `rooms` is worked
+out on export (type, name, stars, bonus, floor, area, cells, stations). `roofs` is written from the
 world's smooth roofs; `terrain` stays in saves and is left out of exports. Readers centre the footprint, ground the lowest point, and turn
 `front` toward the street.
 

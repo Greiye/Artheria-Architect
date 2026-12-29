@@ -30,6 +30,8 @@ var hint: Label
 var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
+var room_panel: RoomPanel
+var rooms_button: Button
 var dock: PanelContainer
 
 var _cost: Label
@@ -155,10 +157,12 @@ func _build_top(root: Control) -> void:
 	_redo = button("Redo", m.redo, "Ctrl+Y")
 	_play = button("Play", m.player.toggle,
 			"WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build")
+	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
 	for b: Button in [
 		_undo, _redo,
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
 		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
+		rooms_button,
 		button("New", m.open_empty),
 		button("Seed", m.open_scene.bind("seed"), "Key 0"),
 		button("Yard", m.open_scene.bind("yard"), "Key 1"),
@@ -193,6 +197,7 @@ func _build_top(root: Control) -> void:
 	root.add_child(panel)
 	segment_panel = VBoxContainer.new()
 	panel.add_child(segment_panel)
+	segment_panel.minimum_size_changed.connect(panel.reset_size)
 	_segment = label("", 15)
 	segment_panel.add_child(_segment)
 	_status = label("", 12)
@@ -203,6 +208,14 @@ func _build_top(root: Control) -> void:
 			"8 s idle: pawn seeks the current segment's station"))
 	row.add_child(toggle("Keep daylight", false, func(on: bool) -> void: m.day.keep_daylight = on,
 			"Build in daylight at any time. The clock goes on."))
+	room_panel = RoomPanel.new(m.rooms)
+	room_panel.visible = false
+	segment_panel.add_child(room_panel)
+
+
+func _show_rooms(on: bool) -> void:
+	m.rooms.shown = on
+	room_panel.visible = on
 
 
 static func _row(parent: Control, separation := 6) -> HBoxContainer:
