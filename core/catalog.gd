@@ -108,7 +108,12 @@ static func _pieces() -> Dictionary[String, PieceDef]:
 		# 2 m run at exactly 30 degrees, on the 15-degree grid.
 		"roof30": _p("Roof 30", "roof", 2, 2, T, 2 / cos(PI / 6), {pitch = -PI / 6}),
 		"roof45": _slope("Roof 45", "roof", 2, 2, 2),
+		# Rises of 2, 1 and 0.5 m, to add up to any floor height.
 		"stairs": _slope("Stairs", "stairs", 2, 2, 2),
+		"stairs1": _slope("Stairs 1m", "stairs", 1, 1, 1),
+		"stairsHalf": _slope("Stairs 0.5m", "stairs", 0.5, 0.5, 0.5),
+		"ladder": _p("Ladder 2m", "ladder", 1, 0.5, 2, 0.1, {shape = "ladder", tags = ["climbable"]}),
+		"ladder3": _p("Ladder 3m", "ladder", 1.5, 0.5, 3, 0.1, {shape = "ladder", tags = ["climbable"]}),
 		"balanceBeam": _p("Balance beam 4m", "beam", 2, 4, T, T),
 		"bar": _p("Swing bar 2m", "beam", 1, 2, 0.08, 0.08),
 		"pipe": _p("Pipe 4m", "beam", 2, 4, 0.12, 0.12, {tags = ["climbable"]}),

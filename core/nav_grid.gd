@@ -4,7 +4,8 @@
 ## at (ground, floors, stair treads, ramps), so storeys stack. A spot counts when a
 ## body of 0.28 m radius and 1.7 m tall fits; neighbours connect when the step between
 ## them is at most 0.55 m, one block. Doorways, stairs and ramps all follow from that.
-## Furniture blocks at any height and is never a floor.
+## Furniture blocks at any height and is never a floor. Upright ladders link the floors
+## they pass, where there is room to climb.
 ##
 ## new() copies what it needs from the world, so build() and the searches can run on
 ## another thread while the world is edited.
@@ -53,6 +54,7 @@ var _spans := PackedInt64Array()
 var _first := PackedInt32Array()  # first node of each column, plus an end mark
 var _y := PackedFloat32Array()  # node: height
 var _column := PackedInt32Array()  # node: column
+var _links := {}  # node: {node at the other end of a ladder: [length, where to climb]}
 
 
 ## closed: boxes nobody walks through, such as shut doors. reach: points the grid must
@@ -110,13 +112,19 @@ func build() -> void:
 	_d = ceili((_cover.end.y + MARGIN) / SPACING) - _z0 + 2
 	for box in boxes:
 		_add_box(box, INSIDE)
+	var ladders := Ladders.runs(_pieces)
 	for p: BuildWorld.PieceNode in _pieces:
-		if not Catalog.pieces[p.def_id].passable:
+		if Ladders.upright(p):
+			_add_turned(AABB(-Catalog.pieces[p.def_id].size / 2, Catalog.pieces[p.def_id].size), p.at, FURNITURE)
+		elif not Catalog.pieces[p.def_id].passable:
 			_add_piece(p)
 	for s: Array in _solids:
 		_add_turned(s[0], s[1], s[2])
 	_spans.sort()
 	_make_nodes()
+	for ladder in ladders:
+		_link_ladder(ladder, ladder.front)
+		_link_ladder(ladder, -ladder.front)
 	_cells = []
 	_walls = []
 	_pieces = []
@@ -304,6 +312,77 @@ func _fits(from: int, to: int, level: int) -> bool:
 	return true
 
 
+# ---------- ladders ----------
+## Link the floors one side of a ladder passes, each to the next one up.
+func _link_ladder(ladder: Ladders.Run, front: Vector3) -> void:
+	var foot := Vector3(ladder.x, ladder.lo, ladder.z)
+	var ideal := foot + front * Ladders.REACH
+	# The climber's column: the closest one on this side with nothing in the way.
+	var shafts := []
+	for column in _columns(AABB(ideal, Vector3.ZERO), 0.25):
+		var at := _over(column, ladder.lo)
+		if (at - foot).dot(front) >= 0.3:
+			shafts.append([at.distance_squared_to(ideal), column])
+	shafts.sort()
+	for shaft: Array in shafts:
+		if _link_shaft(ladder, shaft[1]):
+			return
+
+
+func _link_shaft(ladder: Ladders.Run, shaft: int) -> bool:
+	const NEAR_BY := 0.8
+	const SLACK := 0.3
+	var at := _over(shaft, 0)
+	var landings := []  # [height, distance, node]
+	for column in _columns(AABB(at, Vector3.ZERO), NEAR_BY):
+		var away := _over(column, 0).distance_to(at)
+		if away > NEAR_BY:
+			continue
+		for n in range(_first[column], _first[column + 1]):
+			if _y[n] >= ladder.lo - SLACK and _y[n] <= ladder.hi + SLACK:
+				landings.append([_y[n], away, n])
+	landings.sort()
+	var floors := []  # the closest landing of each floor
+	for landing: Array in landings:
+		if not _in_sight(point_of(landing[2]), Vector3(at.x, landing[0], at.z)):
+			continue
+		if floors.is_empty() or landing[0] - floors[-1][0] > STEP_UP:
+			floors.append(landing)
+		elif landing[1] < floors[-1][1]:
+			floors[-1] = landing
+	var linked := false
+	for i in range(1, floors.size()):
+		var low: Array = floors[i - 1]
+		var high: Array = floors[i]
+		if high[0] - low[0] <= STEP_UP or not _clear(shaft, low[0], high[0] + HEIGHT) \
+				or not _in_sight(Vector3(at.x, low[0], at.z), Vector3(ladder.x, low[0], ladder.z)):  # behind a wall
+			continue
+		var length: float = low[1] + high[1] + (high[0] - low[0]) * 2 + 1  # climbing is slow
+		for ends: Array in [[low[2], high[2]], [high[2], low[2]]]:
+			var ways: Dictionary = _links.get_or_add(ends[0], {})
+			if not ways.has(ends[1]) or ways[ends[1]][0] > length:
+				ways[ends[1]] = [length, at]
+		linked = true
+	return linked
+
+
+func _over(column: int, y: float) -> Vector3:
+	return Vector3((column % _w + _x0) * SPACING, y, (column / _w + _z0) * SPACING)
+
+
+## Is a column empty between two heights?
+func _clear(column: int, from: float, to: float) -> bool:
+	var low := roundi(from * 1000) + 20
+	var high := roundi(to * 1000)
+	var at := _spans.bsearch(column * COLUMN)
+	while at < _spans.size() and _spans[at] < (column + 1) * COLUMN:
+		var s := _spans[at]
+		if (s >> 20 & 262143) - ZERO > low and (s >> 2 & 262143) - ZERO < high:
+			return false
+		at += 1
+	return true
+
+
 # ---------- finding ways ----------
 func point_of(node: int) -> Vector3:
 	var column := _column[node]
@@ -377,6 +456,16 @@ func ways_from(start: int) -> Ways:
 						while queue.size() <= slot:
 							queue.append(PackedInt32Array())
 						queue[slot].append(m)
+			if not _links.is_empty() and _links.has(n):
+				for m: int in _links[n]:
+					var far: float = d + _links[n][m][0]
+					if far < distance[m]:
+						distance[m] = far
+						previous[m] = n
+						var slot := int(far * 4 + 1e-6)
+						while queue.size() <= slot:
+							queue.append(PackedInt32Array())
+						queue[slot].append(m)
 		level += 1
 	var ways := Ways.new()
 	ways.from = start
@@ -423,19 +512,24 @@ func _in_sight(from: Vector3, to: Vector3) -> bool:
 
 
 ## Corner points from the start to a reached node, straightened where the ground
-## between them is clear and even.
+## between them is clear and even. Straight up or down is a ladder.
 func path_to(node: int, ways: Ways) -> PackedVector3Array:
 	var raw := PackedVector3Array()
 	var n := node
 	while n >= 0:
 		raw.append(point_of(n))
-		n = ways.previous[n]
+		var before := ways.previous[n]
+		if before >= 0 and absf(_y[n] - _y[before]) > STEP_UP:  # only a ladder does that
+			var climb: Vector3 = _links[before][n][1]
+			raw.append(Vector3(climb.x, _y[n], climb.z))
+			raw.append(Vector3(climb.x, _y[before], climb.z))
+		n = before
 	raw.reverse()
 	var path := PackedVector3Array([raw[0]])
 	var i := 0
 	while i < raw.size() - 1:
 		var j := i + 1
-		while j + 1 < raw.size() and _walkable(raw[i], raw[j + 1]):
+		while j + 1 < raw.size() and absf(raw[j + 1].y - raw[j].y) <= STEP_UP and _walkable(raw[i], raw[j + 1]):
 			j += 1
 		path.append(raw[j])
 		i = j

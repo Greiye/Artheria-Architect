@@ -40,10 +40,15 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> Mes
 	var pz := PackedInt64Array()
 	var nz := PackedInt64Array()
 	var runs := PackedInt64Array()
+	var stairs := []  # their steps go last: drawn, but not solid
 	for k: int in world.chunks.get(chunk, {}):
 		if k >= NodeKey.PIECE:
 			var p := world.pieces[k - NodeKey.PIECE]
-			if p.pos.y - Catalog.pieces[p.def_id].size.y / 2 < hide_above:
+			if p.pos.y - Catalog.pieces[p.def_id].size.y / 2 >= hide_above:
+				continue
+			if Catalog.pieces[p.def_id].kind == "stairs":
+				stairs.append(p)
+			else:
 				_add_piece(m, p, pal.colors[mats[k]], pal.uvs[mats[k]])
 			continue
 		if k < 0:
@@ -126,6 +131,11 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> Mes
 				m.face([o, o + du, o + du + dv, o + dv], normal, pal.colors[tint], pal.uvs[tint])
 			else:
 				m.face([o, o + dv, o + du + dv, o + du], normal, pal.colors[tint], pal.uvs[tint])
+	if not stairs.is_empty():
+		m.solid_end = m.indices.size()
+		m.ramps = MeshData.new()
+		for p: BuildWorld.PieceNode in stairs:
+			_add_stairs(m, p, pal.colors[Catalog.MATERIAL_ORDER.find(p.mat)], pal.uvs[Catalog.MATERIAL_ORDER.find(p.mat)])
 	return m
 
 
@@ -179,8 +189,19 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 		"door", "window":
 			for b in frame_boxes(p.def_id):
 				m.hexahedron(b, p.at, color, uv)
+		"ladder":
+			for b in Ladders.ladder_boxes(size):
+				m.hexahedron(b, p.at, color, uv)
 		_:
 			m.hexahedron(AABB(-h, size), p.at, color, uv)
+
+
+static func _add_stairs(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2) -> void:
+	var def := Catalog.pieces[p.def_id]
+	m.ramps.hexahedron(AABB(-def.size / 2, def.size), p.at, color, uv)
+	var level := p.at * Transform3D(Basis(Vector3.RIGHT, -def.pitch), Vector3.ZERO)
+	for step in Ladders.stair_steps(def.size, def.pitch):
+		m.hexahedron(step, level, color, uv)
 
 
 ## Jambs and lintel, then a sill and glazing bars or a door leaf and its handle.

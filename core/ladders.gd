@@ -33,29 +33,35 @@ static func ladder_boxes(size: Vector3) -> Array[AABB]:
 	return out
 
 
-## Steps of a stairs piece: 8 corners each (bit 1 = x, 2 = y, 4 = z), in piece space, which
-## is tilted by the def's pitch. `size` is the tilted board. The board's top is the line feet
-## follow and runs through the middle of every step, so walkers never float or sink far.
-static func stair_steps(size: Vector3, pitch: float) -> Array[PackedVector3Array]:
-	var out: Array[PackedVector3Array] = []
+## Steps of a stairs piece as level boxes, rising towards +z around the piece's
+## middle. The top of the tilted board is the line feet follow and runs through the middle
+## of every step, so walkers never float or sink far.
+static func stair_steps(size: Vector3, pitch: float) -> Array[AABB]:
+	var out: Array[AABB] = []
 	var run := size.z * cos(pitch)
 	var rise := size.z * -sin(pitch)
-	var top := size.y * 0.5 / cos(pitch)
 	var count := maxi(1, roundi(rise / _STEP))
 	var up := rise / count
 	var along := run / count
+	var foot := size.y * 0.5 / cos(pitch) - rise * 0.5
 	for i in count:
-		var y1 := top - rise * 0.5 + (i + 0.5) * up
-		var y0 := y1 - up * 1.2
-		var z0 := -run * 0.5 + i * along
-		var corners := PackedVector3Array()
-		for c in 8:
-			var y := y1 if c & 2 else y0
-			var z := z0 + along if c & 4 else z0
-			corners.append(Vector3(size.x * (0.5 if c & 1 else -0.5),
-				cos(pitch) * y + sin(pitch) * z, cos(pitch) * z - sin(pitch) * y))
-		out.append(corners)
+		var top := foot + (i + 0.5) * up
+		var bottom := maxf(foot, top - up * 1.2)
+		out.append(AABB(Vector3(-size.x * 0.5, bottom, -run * 0.5 + i * along), Vector3(size.x, top - bottom, along)))
 	return out
+
+
+static func upright(p: SupportGraph.PieceNode) -> bool:
+	return Catalog.pieces[p.def_id].shape == "ladder" and absf(p.at.basis.y.y) > 0.999
+
+
+## The ladders among some pieces. Tilted ones are boards, not ladders.
+static func runs(pieces: Array) -> Array[Run]:
+	var found := []
+	for p: SupportGraph.PieceNode in pieces:
+		if upright(p):
+			found.append([p.pos, p.yaw, Catalog.pieces[p.def_id].size])
+	return join(found)
 
 
 ## Join ladders given as [position, yaw, size] into runs.
