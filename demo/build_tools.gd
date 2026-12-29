@@ -8,6 +8,7 @@ enum Kind {
 	WALL, ROOM, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
 	ROOF, COPY, BLUEPRINT, TERRAIN, FOUNDATION, CELLAR,  # SiteTools
 	PART, LINK, ADJUST, USE,  # Machines
+	WEATHER,  # WeatherTools
 }
 
 const NUDGES := {
@@ -67,6 +68,7 @@ func cancel() -> void:
 	_drag_from = null
 	m.sites.cancel()
 	m.machines.cancel()
+	m.weather.cancel()
 	forget_ghost()
 
 
@@ -134,7 +136,7 @@ func copy_piece(screen: Vector2) -> bool:
 
 func _click(pressed: bool) -> void:
 	var hit := hit_at(mouse)
-	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed):
+	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed):
 		pass
 	elif hit == null:
 		return
@@ -296,11 +298,11 @@ func show_ghost() -> void:
 		forget_ghost()
 		return
 	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, hit.point.snappedf(0.1),
-			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state()]
+			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), m.weather.size]
 	if now == _shown:
 		return
 	_shown = now
-	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit):
+	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:

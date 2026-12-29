@@ -30,6 +30,7 @@ var machines := Machines.new(self)
 var pawn := Pawn.new(self)
 var player := Player.new(self)
 var sites := SiteTools.new(self)
+var weather := WeatherTools.new(self)
 var tools := BuildTools.new(self)
 var ui := BuilderUi.new(self)
 
@@ -40,7 +41,7 @@ var _links: Array = []
 
 func _ready() -> void:
 	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, weather, tools, ui]:
 		add_child(node)
 	picker.sync(world)
 
@@ -94,6 +95,7 @@ func _add_daylight() -> void:
 func changed() -> void:
 	blocks.sync(world, cut())
 	roofs.sync(world, walls_down)
+	weather.view.sync(world.weathering)
 	ground.sync(world.terrain)
 	ground.settle_trees()
 	if not _same(world.decor, _decor) or not _same(world.links, _links):

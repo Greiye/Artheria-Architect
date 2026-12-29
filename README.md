@@ -93,6 +93,22 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
   `time`), links are the optional world field `links`: `[from, to]` or
   `[from, to, "reset"]`, by decor id. The games do not run machines yet.
 
+## Decay and overgrowth brushes
+
+**Edit > Decay, Overgrowth, Clean.** Hold and drag over built surfaces; Shift
+cleans. Size is small, medium or large (0.6, 1.25, 2.5 m). One drag is one undo
+step. Blueprints, saves and exports carry it.
+
+- Only the look changes: no mesh, collider or support. Decay adds grime, cracks
+  and worn patches (plaster to brick, iron to rust, planks to dark wood);
+  overgrowth adds a green stain, then moss, thickest on top faces.
+- `core/weathering.gd` keeps two levels per 0.5 m cell of air beside a surface,
+  so the two sides of a thin wall age apart. `demo/weather_view.gd` uploads them
+  as a small texture array and `demo/shaders/weather.gdshaderinc` draws them.
+- Saved as the optional world field `weather`: rows of `[x, y, z, "dgdg..."]`
+  along x, one hex digit each of decay and growth per cell. Neither game draws it
+  yet. Furniture models and terrain don't age.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**

@@ -7,6 +7,8 @@ extends RefCounted
 const PAD := 8       # spare cells around the box, so strokes rarely outgrow it
 const MAX_SIDE := 512 # 256 m
 
+static var _noise: ImageTexture # made when something is first painted
+
 var _material: ShaderMaterial
 var _tex: Texture2DArray
 var _layers: Array[PackedByteArray] = []
@@ -18,7 +20,6 @@ var _of: Weathering
 
 func _init(material: ShaderMaterial) -> void:
 	_material = material
-	_material.set_shader_parameter("weather_noise", _make_noise())
 	_material.set_shader_parameter("weather_size", Vector3.ZERO)
 
 
@@ -89,6 +90,9 @@ func _rebuild(w: Weathering) -> void:
 	var images: Array[Image] = []
 	for y in _size.y:
 		images.append(_image(y))
+	if _noise == null:
+		_noise = _make_noise()
+		_material.set_shader_parameter("weather_noise", _noise)
 	_tex = Texture2DArray.new()
 	_tex.create_from_images(images)
 	_material.set_shader_parameter("weather_map", _tex)
