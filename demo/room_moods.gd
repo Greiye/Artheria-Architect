@@ -12,7 +12,8 @@ var sound := RoomSound.new()
 var panel := RoomMoodPanel.new()
 
 var _settings: RoomSettings
-var _by_column := {}
+var _rooms: Array[Rooms.Room] = []
+var _by_column := {} # made when someone walks, not on every edit
 var _selected: Rooms.Room
 var _wait := 0.0
 
@@ -28,7 +29,8 @@ func _init() -> void:
 ## selection has to be made again with select().
 func sync(rooms: Array[Rooms.Room], settings: RoomSettings, near := Vector3.ZERO) -> void:
 	_settings = settings
-	_by_column = RoomMood.index(rooms)
+	_rooms = rooms
+	_by_column = {}
 	_selected = null
 	view.sync(rooms, settings, near)
 
@@ -51,6 +53,8 @@ func walk(ears: Vector3, delta: float) -> void:
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = LOOK_EVERY
+		if _by_column.is_empty() and not _rooms.is_empty():
+			_by_column = RoomMood.index(_rooms)
 		sound.play(mood_of(RoomMood.room_at(_by_column, ears)))
 
 
