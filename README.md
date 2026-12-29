@@ -18,8 +18,8 @@ through the shared building-file contract.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
-  Edit (paint/replace/carve), Furnish; Terrain/Power/Generate are present
-  but disabled (parked slice, after 2026-12-29). Wall/room drag between grid points; stamps,
+  Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
+  present but disabled. Wall/room drag between grid points; stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
   walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
@@ -113,11 +113,9 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
   and GLB props come with the builder UI.
 
 Known slice-1 simplifications vs the JS core:
-- Flat ground at y=0 for grounding (terrain heightfield not ported yet;
-  terrain data in saves round-trips untouched).
 - Piece contact via fattened AABBs, not OBB separating-axis tests.
 - Load does not settle/collapse (files load as authored); edits do settle.
-- No decor host-fall, wiring, piece snapping, or smooth-roof editing yet.
+- No decor host-fall, wiring or piece snapping yet.
 
 **Rotation slice — 15-degree pieces, Roof 30, climbable tags.**
 - Pieces carry pitch/roll as exact 15-degree step counts (Euler YXZ);
@@ -173,8 +171,7 @@ sandbox rendered the tavern shell as ~120 boxes / ~1.4k tris at
 25 draw calls (one mesh per colour) before decor/pieces; slice 2
 renders the whole tavern (cells+walls+decor) in 6 chunk meshes.
 
-**Next:** slice 3 roofs (smooth prism), blueprints, terrain, electrical,
-pawn builder; slice 4 walk mode.
+**Next:** electrical, pawn builder; slice 4 walk mode.
 
 ## Export contract
 
@@ -191,10 +188,38 @@ pawn builder; slice 4 walk mode.
 }
 ```
 
-Optional wrapper fields (`power`, `fittings`, `decorDefs`, `roofs`) and
-optional world fields (`roofs`, `wires`, `wired`, `terrain`) pass through
-unchanged. Readers centre the footprint, ground the lowest point, and turn
+Optional wrapper fields (`power`, `fittings`, `decorDefs`) and optional world
+fields (`wires`, `wired`) pass through unchanged. `roofs` is written from the
+world's smooth roofs; `terrain` stays in saves and is left out of exports. Readers centre the footprint, ground the lowest point, and turn
 `front` toward the street.
+
+## Blueprints, terrain, smooth roofs
+
+`-- --scene=features` shows all three.
+
+- **Blueprints tab.** Copy: click a building for all of it, or drag a
+  rectangle for one room. Furniture, markers, smooth roofs and cellars come
+  along. Click to place, R turns by 90 degrees; the ghost is red where it
+  overlaps something or has nothing to stand on. Rooms may share a wall.
+  Blueprints are kept as files in `user://blueprints` (Open folder), in the web
+  version's `building-blueprint` v1 format plus optional `ground`, `dug` and `links` (signals between machine parts inside it).
+- **Terrain tab.** Raise, lower, flatten, smooth and six ground paints over an
+  80 x 80 m area (0.5 m lattice, the web version's `terrain` field). One stroke
+  is one undo step; buildings that lose their footing collapse, loose furniture
+  follows the ground. Foundation fills blocks up to a level top. Cellar digs a
+  room and lines it with blocks; Height sets the depth, and it refuses if the
+  building above would fall.
+- **Build > Roofs.** Gable and hip roofs at 30/45/60 degrees. Click a building
+  or drag over part of it; R turns the ridge, material picks the covering,
+  Paint recolours, Carve removes. A new roof replaces the roof or roof tiles
+  under it in one undo step.
+- **Exports.** Neither game reads smooth roofs yet, so an export also holds
+  each roof as a shell of thatch blocks in its colour. Those cell rows end in
+  the shape `"roof"`: opening the file here drops them again, and a game that
+  learns to draw `roofs` should skip them. The games stand a building on its
+  lowest point, so one with a cellar ends up raised by the cellar's depth.
+- New meshes (`core/Roof.cs`, `core/TerrainMesh.cs`) wind clockwise seen from
+  outside, Godot's front face.
 
 ## Gables, roof kit, openings, flames
 

@@ -94,7 +94,8 @@ public partial class Main
             _builderHintBeforePlay = _hintLabel.Text;
             GetViewport().GuiReleaseFocus();
             _playMode = true;
-            _player.Position = _playStart;
+            _player.Position = _playStart with { Y = Math.Max(_playStart.Y,
+                (float)_world.Terrain.HeightAt(_playStart.X, _playStart.Z) + 0.05f) };
             _player.Velocity = Vector3.Zero;
             _player.Visible = true;
             _playerCollision.Disabled = false;
@@ -331,7 +332,8 @@ public partial class Main
         if (_nav is null)
         {
             var shut = _sim?.ShutDoors().ToList() ?? new();
-            _nav = new NavGrid(_world, new[] { at }, shut.Select(d => (d.min, d.max)));
+            _nav = new NavGrid(_world, new[] { at }, shut.Select(d => (d.min, d.max)),
+                _world.Terrain.IsLevel ? null : _world.Terrain.HeightAt);
             _navShut = shut.Select(d => d.id).ToHashSet();
         }
         int start = _nav.Nearest(at, 1);

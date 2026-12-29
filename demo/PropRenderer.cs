@@ -133,6 +133,30 @@ public sealed partial class PropRenderer : Node3D
             });
     }
 
+    /// <summary>Add every decor's model to one mesh, for the ghost of a whole building.</summary>
+    public void AppendModels(BuildWorld world, ArrayMesh into)
+    {
+        var tool = new SurfaceTool();
+        bool any = false;
+        foreach (var n in world.Decor)
+        {
+            if (MachineCatalog.DefOf(n) is not null && MeshBuilder.DecorBounds(n) is { } m)
+            {
+                Vector3 min = V(m.min), max = V(m.max);
+                tool.AppendFrom(new BoxMesh { Size = max - min }, 0, new Transform3D(Basis.Identity, (min + max) / 2));
+                any = true;
+                continue;
+            }
+            if (DecorShape.DefOf(n) is not { Model: not null }) continue;
+            var decor = (JsonObject)n!;
+            var at = Place(DecorShape.PosOf(decor), DecorShape.YawOf(decor));
+            foreach (var part in PartsOf(decor["type"]!.GetValue<string>()))
+                for (int s = 0; s < part.Mesh.GetSurfaceCount(); s++, any = true)
+                    tool.AppendFrom(part.Mesh, s, at * part.At);
+        }
+        if (any) tool.Commit(into);
+    }
+
     // ---- models ----
     private Part[] PartsOf(string type)
     {
