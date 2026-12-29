@@ -2,7 +2,7 @@
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
 ## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift back), T/G pitch, V roll,
-## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
+## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
 ## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
@@ -31,6 +31,7 @@ var pawn := Pawn.new(self)
 var player := Player.new(self)
 var sites := SiteTools.new(self)
 var tools := BuildTools.new(self)
+var reactions := ReactionView.new(self)
 var ui := BuilderUi.new(self)
 
 # What the decor nodes were made for; entries are replaced, never changed.
@@ -40,7 +41,7 @@ var _links: Array = []
 
 func _ready() -> void:
 	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, reactions, ui]:
 		add_child(node)
 	picker.sync(world)
 
@@ -104,6 +105,7 @@ func changed() -> void:
 		flames.sync(world)
 		machines.sync()
 	picker.use(world)
+	reactions.sync()
 	if player.playing:
 		make_solid()
 	sites.forget_structure()
@@ -131,6 +133,12 @@ func make_solid() -> void:
 
 func say(text: String) -> void:
 	ui.hint.text = text
+
+
+## A path calls for a doorway and there is none: tell the reason.
+func say_why_not() -> void:
+	if not world.react_notes.is_empty():
+		say("No doorway here: %s." % world.react_notes[0].to_lower())
 
 
 func undo() -> void:
@@ -180,6 +188,7 @@ func open(building: BuildingExport.BuildingFile, view := {}) -> void:
 	player.stop(false)
 	player.start = Player.START
 	file = building
+	file.world.react = world.react
 	world = file.world
 	for key: String in view:
 		camera.set(key, view[key])

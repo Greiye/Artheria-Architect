@@ -221,6 +221,24 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - New meshes (`core/Roof.cs`, `core/TerrainMesh.cs`) wind clockwise seen from
   outside, Godot's front face.
 
+## Reacting doorways
+
+Paint a path (Terrain tab) up to a building and a doorway opens where it meets the
+wall; paint it through a wall and you get an open way, 2 m wide for a wide path. An
+outline shows it while you paint. Erase the path and the wall comes back.
+
+- **X** on an automatic doorway puts the wall back, paint included, and that spot then
+  stays plain; X again lets it react. **React** in the top bar turns new ones off.
+  Undo takes back the path and its doorway in one step.
+- Nothing opens where part of the building would fall, where something hangs or stands
+  in the way, or onto a floor more than one step up; the hint line says why. A doorway
+  you change by hand is yours from then on. Blueprints and loading never open anything.
+- `core/doorway_finder.gd` decides where, `core/reactions.gd` remembers what stood there,
+  `BuildWorld._react` changes the blocks inside the edit's own undo step. Only blocks
+  near the edit are looked at: 0.6 ms for a 5 m path in the tests.
+- Saves carry an optional world field `reactions`; exports leave it out and keep the
+  doorways as ordinary openings with a `doorOpen` or `doorOpenWide` piece.
+
 ## Gables, roof kit, openings, flames
 
 - Gable walls complement roof30/roof45 (span 2/4/8 m, thin 0.15 / block

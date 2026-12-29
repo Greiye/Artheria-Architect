@@ -93,6 +93,7 @@ func take(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		mouse = e.position
 		show_ghost()
+		m.reactions.point(mouse)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		mouse = e.position
 		_click(e.pressed)
@@ -108,6 +109,9 @@ func _key(e: InputEventKey) -> void:
 		KEY_G: pitch_steps = posmod(pitch_steps - 1, 24)
 		KEY_V: roll_steps = posmod(roll_steps + step, 24)
 		KEY_F: pitch_steps = posmod(pitch_steps + 12, 24)
+		KEY_X:
+			m.reactions.toggle_plain(mouse)
+			return
 		KEY_ESCAPE: cancel()
 		_ when NUDGES.has(e.keycode): nudge += NUDGES[e.keycode]
 		_: return
@@ -158,6 +162,7 @@ func place(keys: Array[int]) -> void:
 	if not keys.is_empty():
 		m.world.place(keys, mat)
 		m.changed()
+		m.say_why_not()
 
 
 func _use(hit: Picker.Hit) -> void:

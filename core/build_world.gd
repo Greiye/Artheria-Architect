@@ -427,6 +427,16 @@ func _react(r: EditRecord) -> void:
 		_react_in(area)
 
 
+## Openings the stroke in progress would make if it ended now.
+func coming() -> Array[DoorwayFinder.Site]:
+	if _stroke == null or not react or terrain.is_unpainted() or absf(terrain.res - Catalog.CELL) > 1e-9:
+		return []
+	var so_far := EditRecord.new()
+	so_far.ground = _stroke
+	var area := _edited_area(so_far)
+	return Reactions.plan(reactions, _path_view(), area).open if area.has_area() else []
+
+
 func _react_in(area: Rect2i) -> void:
 	var plan := Reactions.plan(reactions, _path_view(), area)
 	for old in plan.forget + plan.close:

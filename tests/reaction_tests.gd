@@ -267,6 +267,11 @@ static func _world_cases(t: TestRun) -> void:
 	_stroke(w, -5, -0.5)
 	t.check(w.reactions.is_empty() and w.react_notes.size() == 1, "react: a torch in the way is left alone, with a reason")
 
+	w = BuildWorld.new()
+	w.place(BuilderOps.room_keys(-6, 0, 6, 12, 0, 6, true), "stone")  # as the Room tool builds it
+	_stroke(w, -5, -0.5)
+	t.check(w.reactions.size() == 1 and w.reactions[0].site.base == 0, "react: a room with its floor level with the ground")
+
 	# A ledge the wall can just carry, but not over a doorway.
 	w = _house()
 	var ledge := [NodeKey.cell(0, 6, -1), NodeKey.cell(0, 6, -2), NodeKey.cell(0, 6, -3)]

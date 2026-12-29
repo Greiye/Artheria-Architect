@@ -178,6 +178,7 @@ func _end_sculpt() -> void:
 	_sculpting = false
 	var fell := m.world.end_terrain_stroke().size()
 	m.changed()
+	m.say_why_not()
 	if fell > 0:
 		m.say("%d parts lost their footing and fell. Undo brings them back." % fell)
 

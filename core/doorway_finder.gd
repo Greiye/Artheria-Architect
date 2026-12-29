@@ -231,6 +231,8 @@ static func _fit(view: View, axis: int, dir: int, line: int, start: int, width: 
 			s.refused = "The floor inside is more than one step above the path"
 			return s
 		s.base = row + 1
+	else:
+		floored = view.solid(_cell(axis, mid, row - 1, behind))  # level with the ground
 
 	# A doorway next to a doorway, or past the end of the wall, is no doorway.
 	for lane: int in range(start - 1, start + width + 1):
