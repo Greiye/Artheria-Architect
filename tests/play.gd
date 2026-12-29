@@ -19,9 +19,9 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _reacts, _roofs_and_blueprints,
-			_machines, _rotating, _traps, _works, _vault, _castle, _pawn, _rooms, _hidden_rooms, _moods, _plays,
-			_saves]:
+	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _reacts, _hangs_windows,
+			_roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle, _pawn, _rooms,
+			_hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -230,6 +230,40 @@ func _shapes_ground() -> void:
 
 
 ## Paint a path up to a house by hand, then X, undo and the switch.
+func _hangs_windows() -> void:
+	_empty({"yaw": 0.0, "pitch": 0.35})
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-3, 0, -4), Vector3(3, 0, -1))
+	var walls := m.world.walls.size()
+	m.tools.pick(Kind.PIECE, "windowFrame")
+	m.tools.mat = "wood"
+	var left := Vector3(-0.5, 1.75, -0.95)
+	var right := Vector3(0.6, 1.75, -0.95)
+	await _move(_at(left))
+	t.check(m.ghost._boxes.visible and m.world.walls.size() == walls, "windows: the ghost shows it in the wall")
+	await _click(left)
+	t.check(m.world.walls.size() == walls - 4 and m.world.pieces.size() == 1, "windows: a click cuts and hangs it")
+	t.check(m.reactions.get_child_count() == 3, "windows: the wall slides open")
+	await _click(right)
+	t.check(m.world.joined.size() == 2, "windows: a second one beside it joins")
+	await _frames(40)
+	m.tools.pick(Kind.PAINT, "paint")
+	await _move(_at(left))
+	t.check(m.ui.hint.text.contains("became one"), "windows: pointing tells about X")
+	await _key(KEY_X)
+	t.check(m.world.joined.is_empty() and m.world.pieces.size() == 2 and m.reactions.get_child_count() == 1,
+			"windows: X parts them, and no wall moves")
+	await _key(KEY_X)
+	t.check(m.world.joined.size() == 2, "windows: X joins them again")
+	m.tools.pick(Kind.PIECE, "windowFrame")
+	await _click(Vector3(-2, 0.4, -0.95))
+	t.check(m.world.pieces.values().any(func(p: BuildWorld.PieceNode) -> bool: return p.def_id == "doorOpen"),
+			"windows: one at the floor becomes a door")
+	for i in 3:
+		await _key(KEY_Z, true)
+	t.check(m.world.joined.size() == 2 and m.world.pieces.size() == 2, "windows: undo steps back through it")
+
+
 func _reacts() -> void:
 	_empty()
 	m.tools.pick(Kind.ROOM, "room")

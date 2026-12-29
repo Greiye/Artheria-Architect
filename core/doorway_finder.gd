@@ -13,7 +13,8 @@ const MAX_RUN := 14 ## A path touching more wall than this runs beside it, not i
 const MAX_THICK := 2
 const MAX_REACH := 40
 
-enum Kind { DOOR, ARCH, GAP }
+## A FRAME is a window or door the player hung; FrameFitter finds those.
+enum Kind { DOOR, ARCH, GAP, FRAME }
 
 
 ## What the finder reads. `ghost` holds keys to treat as standing, so an opening that is

@@ -137,10 +137,10 @@ func say(text: String) -> void:
 	ui.hint.text = text
 
 
-## A path calls for a doorway and there is none: tell the reason.
+## A path or a window calls for an opening and there is none: tell the reason.
 func say_why_not() -> void:
 	if not world.react_notes.is_empty():
-		say("No doorway here: %s." % world.react_notes[0].to_lower())
+		say("No opening here: %s." % world.react_notes[0].to_lower())
 
 
 func undo() -> void:
