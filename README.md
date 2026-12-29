@@ -15,7 +15,7 @@ through the shared building-file contract.
   V roll (Shift+V reverse), F flip 180. Arrows/PgUp/PgDn nudge the ghost
   0.25 m; middle-click copies a placed piece (def/material/rotation);
   ghost corners snap to placed-piece corners within 0.25 m.
-  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `-- --building=<path>` loads
+  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
@@ -160,6 +160,26 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
   `time`), links are the optional world field `links`: `[from, to]` or
   `[from, to, "reset"]`, by decor id. The games do not run machines yet.
+
+## Liquids: water, lava, acid
+
+**Build > Liquids** (key 8 opens an example).
+
+- **Fill basin:** click inside a basin and it fills to that level; each click on
+  the surface adds half a metre. Blocks, walls, wall pieces and ground hold it. If
+  it would run out, nothing is placed. **Liquid block** places single blocks or a
+  dragged rectangle. **Change liquid** turns a whole pool into another one.
+  **Drain** empties it, Carve takes one block. Every click is one undo step.
+- Liquid is still: it never flows, carries nothing and needs no support. A block
+  placed in it pushes it out. Blueprints take it along.
+- The pawn wades through 1 m of water, and keeps out of deeper water, lava and
+  acid. In Play, lava costs 40 health a second and acid 15, out of 100; Space swims.
+- Skins are rows in `Liquids.SKINS` (`core/liquids.gd`): colours, damage, speed.
+- Cost: one mesh per 32 m chunk with merged faces, rebuilt only after an edit; the
+  shaders move it. At most 8 shadowless lamps for lava and acid together.
+- Saves: the optional world field `liquids`, rows `[id, x, y, z, sx, sy, sz]` in
+  cells. Building files also get `hazards`: boxes in metres with `kind`, `harm`,
+  `damage` (health a second), `min`, `max`. The games don't read either yet.
 
 ## Decay and overgrowth brushes
 

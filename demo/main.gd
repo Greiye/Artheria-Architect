@@ -4,7 +4,7 @@
 ## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
 ## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|castle|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -12,7 +12,7 @@ extends Node3D
 
 const WALLS_DOWN := 1.6  ## height of the cut, metres
 const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse", KEY_4: "mill", KEY_5: "traps",
-		KEY_6: "works", KEY_7: "vault", KEY_9: "castle"}
+		KEY_6: "works", KEY_7: "vault", KEY_8: "pools", KEY_9: "castle"}
 
 var file := BuildingExport.BuildingFile.new()
 var world := file.world
@@ -24,6 +24,7 @@ var blocks := ChunkRenderer.new()
 var props := PropRenderer.new()
 var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
+var liquids := LiquidRenderer.new()
 var ghost := Ghost.new()
 var flames := Flames.new()
 var day := DayRig.new()
@@ -33,6 +34,7 @@ var machines := Machines.new(self)
 var pawn := Pawn.new(self)
 var player := Player.new(self)
 var sites := SiteTools.new(self)
+var liquid_tools := LiquidTools.new(self)
 var weather := WeatherTools.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
@@ -46,8 +48,8 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player,
-			sites, weather, tools, reactions, ui]:
+	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, player,
+			sites, weather, liquid_tools, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -93,6 +95,7 @@ func _ready() -> void:
 ## Bring everything drawn or worked out in line with the world. Each part only
 ## redoes what changed. Call after every edit, undo and load.
 func changed() -> void:
+	liquids.sync(world)
 	blocks.sync(world, cut())
 	roofs.sync(world, walls_down)
 	weather.view.sync(world.weathering)

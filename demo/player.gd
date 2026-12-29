@@ -4,6 +4,7 @@ class_name Player
 extends CharacterBody3D
 
 const START := Vector3(0, 0.5, 0.6)
+const HEALTH := 100.0
 
 const CLIMB := 2.2
 
@@ -17,6 +18,7 @@ var _view := {}
 var _hint := ""
 var _hand := Node3D.new()
 var _jump := false
+var _health := HEALTH
 var _ladders: Array[Ladders.Run] = []
 
 
@@ -56,6 +58,7 @@ func play() -> void:
 	position = start
 	position.y = maxf(start.y, m.world.terrain.height_at(start.x, start.z) + 0.05)
 	velocity = Vector3.ZERO
+	_health = HEALTH
 	visible = true
 	_hold("")
 	m.camera.dist = 12
@@ -131,7 +134,12 @@ func _physics_process(delta: float) -> void:
 		return
 	var move := m.camera.walk_direction()
 	var speed := 7.5 if Input.is_key_pressed(KEY_SHIFT) else 4.5
+	var wet := m.world.liquids.touching(position, 1.7)
+	if not wet.is_empty():
+		speed *= Liquids.SKINS[wet.skin].slow
 	velocity = Vector3(move.x * speed, velocity.y - 18 * delta, move.z * speed)
+	if wet.get("depth", 0.0) > 1.0:  # deep enough to swim: sink slowly, Space rises
+		velocity.y = 2.5 if Input.is_key_pressed(KEY_SPACE) else maxf(velocity.y, -1.5)
 	if _jump and is_on_floor():
 		velocity.y = 5.5
 	_jump = false
@@ -141,7 +149,28 @@ func _physics_process(delta: float) -> void:
 		velocity.y = CLIMB if move.dot(to) > 0.5 else maxf(velocity.y, -CLIMB)
 	move_and_slide()
 	m.hidden.enter(position)
+	_hurt(wet, delta)
 	if move != Vector3.ZERO:
 		rotation.y = atan2(-move.x, -move.z)
 	m.camera.target = position + Vector3.UP
 	m.camera.look()
+
+
+## Harmful liquid costs health for as long as the player stands in it.
+func _hurt(wet: Dictionary, delta: float) -> void:
+	var skin: Dictionary = {} if wet.is_empty() else Liquids.SKINS[wet.skin]
+	if skin.get("harm", "") == "":
+		if _health < HEALTH:
+			_health = minf(HEALTH, _health + 25 * delta)
+			if _health == HEALTH:
+				m.say("Health is back to full.")
+		return
+	_health -= skin.damage * delta
+	if _health > 0:
+		m.say("%s! Health %d. Get out." % [skin.name, ceili(_health)])
+		return
+	_health = HEALTH
+	velocity = Vector3.ZERO
+	position = start
+	position.y = maxf(start.y, m.world.terrain.height_at(start.x, start.z) + 0.05)
+	m.say("The %s got you. Back to the start." % skin.name.to_lower())

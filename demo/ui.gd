@@ -11,7 +11,7 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
-	"Build": ["Structure", "Roofs", "Blocks", "Parkour"],
+	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
 	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
 }
@@ -35,6 +35,7 @@ const EXAMPLES := {
 	"traps": "Trap hall: a corridor to walk in Play",
 	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
+	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
 }
 
@@ -311,6 +312,10 @@ func _build_dock(root: Control) -> void:
 	var s := m.sites
 	_options(right, "Height", {"1 m": 1, "2 m": 2, "3 m": 3, "4 m": 4}, t, "height")
 	_options(right, "Thickness", {"Thin 0.15 m": true, "Block 0.5 m": false}, t, "thin")
+	var skins := {}
+	for i in Liquids.SKINS.size():
+		skins[Liquids.SKINS[i].name] = i
+	_options(right, "Liquid", skins, m.liquid_tools, "skin")
 	_options(right, "Pitch", {"30°": 30, "45°": 45, "60°": 60}, s, "roof_pitch")
 	_options(right, "Brush", {"1.5 m": 1.5, "3 m": 3.0, "5 m": 5.0, "8 m": 8.0}, s, "brush_size")
 	_options(right, "Strength", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, s, "brush_strength")
@@ -363,6 +368,13 @@ func _tools() -> Array:
 			]
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
+		["Build", "Liquids"]:
+			tools = [
+				[Kind.FILL, "fill", "Fill basin", "Click inside a basin: it fills up to that level. Each click on the surface adds half a metre."],
+				[Kind.POUR, "pour", "Liquid block", "Click for one block, or drag a rectangle. Liquid stays where you put it."],
+				[Kind.RESKIN, "reskin", "Change liquid", "Click a pool to turn all of it into the liquid chosen here."],
+				[Kind.DRAIN, "drain", "Drain", "Click a pool to empty it. Carve takes one block."],
+			]
 		["Build", "Parkour"]:
 			tools = _stamps("parkour", func(id: String) -> String:
 				return "Square 0.5 m-grid module. Adjacent modules merge faces; static collision supports traversal. R rotates." \
@@ -484,7 +496,8 @@ func refresh_buttons() -> void:
 	m.tools.forget_ghost()
 	var kind := m.tools.kind
 	var brush := kind == Kind.TERRAIN
-	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
+	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
+	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
 			Kind.WEATHER]
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF

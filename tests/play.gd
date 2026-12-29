@@ -20,8 +20,8 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle,
-			_pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
+			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
+			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -104,8 +104,8 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "features", "roofkit", "rotation",
-			"fourstory"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle",
+			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -432,6 +432,47 @@ func _machines() -> void:
 	m.tools.pick(Kind.ADJUST, "adjust")
 	await _click(b)
 	t.check(m.world.decor[1].get("inv") == true, "adjust: a gate is inverted")
+
+
+func _liquids() -> void:
+	_empty()
+	m.tools.thin = false
+	m.tools.height = 1
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var wet := m.world.liquids.cells
+	m.tools.pick(Kind.FILL, "fill")
+	await _click(Vector3(0, 0, 0))
+	var layer := wet.size()
+	t.check(layer > 40 and m.liquids.triangles() == 8,
+			"fill: one layer, one quad in each of the four chunks it touches")
+	await _click(Vector3(0, Liquids.SURFACE, 0))
+	t.check(wet.size() == 2 * layer, "fill: a click on the surface adds a layer")
+	await _click(Vector3(4, 0, 0))
+	t.check(wet.size() == 2 * layer and m.ui.hint.text.contains("run out"), "fill: none on open ground")
+	m.liquid_tools.skin = 1
+	m.tools.pick(Kind.RESKIN, "reskin")
+	await _click(Vector3(0, 0.5 + Liquids.SURFACE, 0))
+	t.check(wet.values().all(func(s: int) -> bool: return s == 1), "change liquid: water to lava in one click")
+	t.check(m.liquids._lights.filter(func(l: OmniLight3D) -> bool: return l.visible).size() == 1, "lava: lights its room")
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(Vector3(0.2, 0.5 + Liquids.SURFACE, 0.2))
+	t.check(wet.size() == 2 * layer - 1, "carve: takes one liquid block")
+	m.player.start = Vector3(1, 0.55, 0.8)
+	m.player.toggle()
+	await _frames(30)
+	t.check(m.player._health < 100 and m.ui.hint.text.begins_with("Lava!"), "play: lava hurts")
+	m.player.toggle()
+	wet = m.world.liquids.cells  # leaving Play loads the building again
+	m.player.start = Player.START
+	m.tools.pick(Kind.DRAIN, "drain")
+	await _click(Vector3(0, 0.5 + Liquids.SURFACE, 0.8))
+	t.check(wet.is_empty() and m.liquids.triangles() == 0, "drain: empties the pool")
+	m.tools.pick(Kind.POUR, "pour")
+	await _drag(Vector3(3.2, 0, 0.2), Vector3(4.2, 0, 0.7))
+	t.check(wet.size() == 6, "liquid block: a drag places a rectangle")
+	await _key(KEY_Z, true)
+	t.check(wet.is_empty(), "liquid block: one undo step")
 
 
 func _rotating() -> void:

@@ -83,7 +83,7 @@ func _init(world: BuildWorld, reach: Array = [], closed: Array = []) -> void:
 		_cover_box(p.box)
 	for p: Vector3 in reach:
 		_cover_box(AABB(p, Vector3.ZERO))
-	for box: AABB in closed:
+	for box: AABB in closed + world.liquids.no_walk_boxes():
 		_solids.append([box, Transform3D.IDENTITY, FURNITURE])
 
 
