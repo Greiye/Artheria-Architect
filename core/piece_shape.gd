@@ -21,13 +21,19 @@ class Part:
 			offsets.append(face[1])
 
 
-static var _cache := {}
+# All made at once: NavGrid reads them on another thread.
+static var _parts := _make_all()
 
 
 static func parts(def_id: String) -> Array:
-	if not _cache.has(def_id):
-		_cache[def_id] = _make(Catalog.pieces[def_id])
-	return _cache[def_id]
+	return _parts[def_id]
+
+
+static func _make_all() -> Dictionary[String, Array]:
+	var all: Dictionary[String, Array] = {}
+	for id in Catalog.pieces:
+		all[id] = _make(Catalog.pieces[id])
+	return all
 
 
 static func _make(d: Catalog.PieceDef) -> Array:

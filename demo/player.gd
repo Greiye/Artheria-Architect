@@ -1,0 +1,132 @@
+## Play mode: walk through the building, work levers, pick up small props. Leaving
+## puts the building back as it was.
+class_name Player
+extends CharacterBody3D
+
+const START := Vector3(0, 0.5, 0.6)
+
+var m: Main
+var playing := false
+var start := START
+var held := ""  ## decor type in hand
+
+var _before := {}  # the building as saved when Play started
+var _view := {}
+var _hint := ""
+var _hand := Node3D.new()
+var _jump := false
+
+
+func _init(main: Main) -> void:
+	m = main
+	visible = false
+	add_child(Pawn.body(Color(0.15, 0.72, 0.68)))
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.3
+	capsule.height = 1.7
+	shape.shape = capsule
+	shape.position.y = 0.85
+	add_child(shape)
+	_hand.position = Vector3(0, 1.2, -0.65)
+	add_child(_hand)
+
+
+func toggle() -> void:
+	if playing:
+		stop()
+	else:
+		play()
+
+
+func play() -> void:
+	_before = m.world.serialize()
+	_hint = m.ui.hint.text
+	for key: String in ["target", "dist", "yaw", "pitch"]:
+		_view[key] = m.camera.get(key)
+	get_viewport().gui_release_focus()
+	playing = true
+	m.make_solid()
+	position = start
+	position.y = maxf(start.y, m.world.terrain.height_at(start.x, start.z) + 0.05)
+	velocity = Vector3.ZERO
+	visible = true
+	_hold("")
+	m.camera.dist = 12
+	m.camera.target = position + Vector3.UP
+	m.camera.look()
+	m.tools.cancel()
+	m.ui.refresh_buttons()
+	m.say("Play: WASD move · Shift sprint · Space jump · E use or pick/drop · Esc return to build")
+
+
+## Back to building. Without restore, for when another building takes its place.
+func stop(restore := true) -> void:
+	if not playing:
+		return
+	playing = false
+	visible = false
+	_jump = false
+	_hold("")
+	m.ui.refresh_buttons()
+	if not restore:
+		return
+	m.world.load_save(_before)
+	for key: String in _view:
+		m.camera.set(key, _view[key])
+	m.camera.look()
+	m.say(_hint)
+	m.changed()
+	m.pawn.seek()
+	m.tools.show_ghost()
+
+
+func take(e: InputEventKey) -> void:
+	if not e.pressed or e.echo:
+		return
+	match e.keycode:
+		KEY_E when held != "" or not m.machines.use_nearest(position + Vector3.UP * 1.2): _pick_or_drop()
+		KEY_SPACE: _jump = true
+		KEY_ESCAPE: stop()
+
+
+func _hold(type: String) -> void:
+	held = type
+	_hand.visible = type != ""
+	if type != "":
+		PropRenderer.fill(_hand, type)
+
+
+func _pick_or_drop() -> void:
+	if held == "":
+		var item: Variant = BuilderOps.nearest_pickup(m.world.decor, position, 2)
+		if item == null:
+			m.say("No pickupable prop within 2 m. Move near a candle, mug, book or plant and press E.")
+			return
+		_hold(item.type)
+		m.world.remove_decor(DecorShape.id_of(item))
+		m.say("Picked up %s. Press E to drop it while standing." % BuilderCatalog.decor[held].name)
+	elif not is_on_floor():
+		m.say("Land before dropping the prop.")
+		return
+	else:
+		m.world.place_decor(BuilderOps.decor_json(held, position - basis.z * 0.9, 0))
+		_hold("")
+		m.say("Dropped prop. Press E near another small prop to pick it up.")
+	m.changed()
+
+
+func _physics_process(delta: float) -> void:
+	if not playing:
+		return
+	var move := m.camera.walk_direction()
+	var speed := 7.5 if Input.is_key_pressed(KEY_SHIFT) else 4.5
+	velocity = Vector3(move.x * speed, velocity.y - 18 * delta, move.z * speed)
+	if _jump and is_on_floor():
+		velocity.y = 5.5
+	_jump = false
+	move_and_slide()
+	if move != Vector3.ZERO:
+		rotation.y = atan2(-move.x, -move.z)
+	m.camera.target = position + Vector3.UP
+	m.camera.look()
