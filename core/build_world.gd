@@ -1,0 +1,861 @@
+## A building: the support graph plus decor, markers, roofs and signal links, with
+## collapse, undo and the web version's build-world v3 save format. Every edit is
+## exactly one undo step: nothing merges with the edit before it.
+class_name BuildWorld
+extends SupportGraph
+
+## Cell shape that marks an exported roof shell (see BuildingExport).
+const BAKED_ROOF_SHAPE := "roof"
+const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
+const UNDO_LIMIT := 200
+## Lists an undo step puts back when the edit changed them.
+const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links"]
+const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
+	"decor", "markers", "roofs", "stations", "links"]
+
+
+## Output of one machine part feeds another. Port is "" except "reset" on a latch.
+class LogicLink:
+	var from: int
+	var to: int
+	var port: String
+
+	func _init(p_from: int, p_to: int, p_port := "") -> void:
+		from = p_from
+		to = p_to
+		port = p_port
+
+
+class EditRecord:
+	var before: Dictionary[int, RefCounted] = {}
+	var after: Dictionary[int, RefCounted] = {}
+	var collapsed: Array[int] = []
+	var lists_before: Dictionary[StringName, Array] = {}
+	var lists_after: Dictionary[StringName, Array] = {}
+	var ground := {}
+	## Machine parts that had something to hold on to before the ground moved.
+	var mounted: Array[int] = []
+
+
+# Undo shares list entries with the live lists. So an edit replaces a decor entry,
+# it never changes one in place; only running state (a lever's "on") does that.
+var decor: Array = []
+var markers: Array = []
+## Smooth roofs as saved. Records this version can't read stay in here.
+var roofs: Array = []:
+	set(value):
+		roofs = value
+		_roof_versions += 1
+		roof_version = _roof_versions
+		_roof_defs.clear()
+		for i in roofs.size():
+			var r := RoofDef.from_json(roofs[i])
+			if r != null:
+				_roof_defs[i] = r
+## Signal links between machine parts (decor ids), see LogicSim.
+var links: Array = []
+## Save fields this version doesn't know, kept as they are.
+var extra_fields := {}
+## Changes whenever the roof list does; unique across worlds.
+var roof_version := 0
+
+static var _roof_versions := 0
+var _roof_defs: Dictionary[int, RoofDef] = {}
+var _undo: Array[EditRecord] = []
+var _redo: Array[EditRecord] = []
+var _rec: EditRecord = null
+
+
+func can_undo() -> bool:
+	return not _undo.is_empty()
+
+
+func can_redo() -> bool:
+	return not _redo.is_empty()
+
+
+# ---------- one edit ----------
+func _begin() -> void:
+	end_terrain_stroke()  # an open brush stroke is its own undo step
+	_rec = EditRecord.new()
+	for list in TRACKED:
+		_rec.lists_before[list] = get(list).duplicate()
+
+
+func _set_node(k: int, v: RefCounted) -> void:
+	if not _rec.before.has(k):
+		_rec.before[k] = node_of(k)
+	_rec.after[k] = v
+	raw_set(k, v)
+
+
+## Close the edit. Returns the nodes that collapsed.
+func _commit() -> Array[int]:
+	var r := _rec
+	_drop_fallen_machines(r)
+	_rec = null
+	for list in TRACKED:
+		if get(list) == r.lists_before[list]:
+			r.lists_before.erase(list)
+		else:
+			r.lists_after[list] = get(list).duplicate()
+	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty()):
+		_undo.append(r)
+		if _undo.size() > UNDO_LIMIT:
+			_undo.pop_front()
+		_redo.clear()
+	return r.collapsed
+
+
+## Throw the open edit away and put everything back.
+func _rollback() -> void:
+	var r := _rec
+	_rec = null
+	_restore(r, false)
+
+
+func _restore(r: EditRecord, forward: bool) -> void:
+	var nodes := r.after if forward else r.before
+	for k in nodes:
+		raw_set(k, nodes[k])
+	var lists := r.lists_after if forward else r.lists_before
+	for list in lists:
+		if list == &"decor":
+			_restore_decor(lists[list])
+		else:
+			set(list, lists[list].duplicate())
+	if r.ground.is_empty():
+		update_support()
+	else:
+		terrain.apply(r.ground, forward)
+		ground_moved(terrain.area_of(r.ground))
+		update_support()
+
+
+## Swap in a decor list, but leave levers and latches as they stand now: pulling a
+## lever is not an edit, so undo must not undo it.
+func _restore_decor(list: Array) -> void:
+	var live := {}
+	for d: Variant in decor:
+		if MachineCatalog.def_of(d) != null:
+			live[DecorShape.id_of(d)] = d
+	decor = list.duplicate()
+	for i in decor.size():
+		var now: Variant = live.get(DecorShape.id_of(decor[i]))
+		if now == null or is_same(now, decor[i]) or now.type != DecorShape.type_of(decor[i]):
+			continue
+		if now.get("on") != decor[i].get("on"):
+			decor[i] = _with_field(decor[i], "on", now.get("on"))
+
+
+func undo() -> bool:
+	end_terrain_stroke()
+	if _undo.is_empty():
+		return false
+	var r: EditRecord = _undo.pop_back()
+	_restore(r, false)
+	_redo.append(r)
+	return true
+
+
+func redo() -> bool:
+	end_terrain_stroke()
+	if _redo.is_empty():
+		return false
+	var r: EditRecord = _redo.pop_back()
+	_restore(r, true)
+	_undo.append(r)
+	return true
+
+
+## Let everything fall that isn't held up well enough, and what stood on that.
+func _settle() -> void:
+	for guard in 64:
+		update_support()
+		if _weak.is_empty():
+			return
+		var weak: Array = _weak.keys()
+		weak.sort_custom(func(a: int, b: int) -> bool: return support.get(a, -1.0) > support.get(b, -1.0))
+		for k: int in weak:
+			_rec.collapsed.append(k)
+			_set_node(k, null)
+
+
+# ---------- blocks, walls and pieces ----------
+static func _new_node(k: int, mat: String) -> RefCounted:
+	return WallNode.new(mat) if k < 0 else CellNode.new(mat)
+
+
+## Fill the empty cells and walls among these keys. What nothing holds up falls at
+## once. Returns what collapsed.
+func place(keys: Array, mat: String) -> Array[int]:
+	_begin()
+	for k: int in keys:
+		if k < NodeKey.PIECE and not has(k):
+			_set_node(k, _new_node(k, mat))
+	_settle()
+	return _commit()
+
+
+func carve(keys: Array) -> Array[int]:
+	_begin()
+	for k: int in keys:
+		if has(k):
+			_set_node(k, null)
+	_settle()
+	return _commit()
+
+
+## Returns the piece id, or -1 when nothing held it up.
+func place_piece(def_id: String, mat: String, pos: Vector3, yaw := 0.0, pitch_steps := 0, roll_steps := 0) -> int:
+	var id := next_piece_id
+	_begin()
+	_set_node(NodeKey.piece(id), PieceNode.new(Catalog.resolve_piece_id(def_id), mat, pos, yaw, pitch_steps, roll_steps))
+	next_piece_id = id + 1
+	_settle()
+	_commit()
+	return id if pieces.has(id) else -1
+
+
+## Paint cells and walls a hex colour; null clears.
+func paint(keys: Array, hex: Variant) -> void:
+	_begin()
+	for k: int in keys:
+		if walls.has(k):
+			_set_node(k, WallNode.new(walls[k].mat, hex, hex))
+		elif cells.has(k):
+			_set_node(k, CellNode.new(cells[k].mat, hex, cells[k].shape))
+	_commit()
+
+
+func replace_material(keys: Array, mat: String) -> void:
+	_begin()
+	for k: int in keys:
+		if not has(k):
+			continue
+		if NodeKey.is_piece(k):
+			var p := pieces[NodeKey.piece_id(k)]
+			_set_node(k, PieceNode.new(p.def_id, mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps))
+		elif k < 0:
+			_set_node(k, WallNode.new(mat, walls[k].paint0, walls[k].paint1))
+		else:
+			_set_node(k, CellNode.new(mat, cells[k].paint, cells[k].shape))
+	_settle()
+	_commit()
+
+
+# ---------- decor ----------
+func _next_decor_id() -> int:
+	var id := 1
+	for d: Variant in decor:
+		id = maxi(id, DecorShape.id_of(d) + 1)
+	return id
+
+
+func decor_index(id: int) -> int:
+	return decor.find_custom(func(d: Variant) -> bool: return DecorShape.id_of(d) == id)
+
+
+## Null when there is no decor with this id.
+func decor_by_id(id: int) -> Variant:
+	var i := decor_index(id)
+	return decor[i] if i >= 0 else null
+
+
+static func _with_field(d: Dictionary, key: String, value: Variant) -> Dictionary:
+	var changed := d.duplicate()
+	if value == null:
+		changed.erase(key)
+	else:
+		changed[key] = value
+	return changed
+
+
+## Add a decor entry (the save's own shape). Returns its new id.
+func place_decor(entry: Dictionary) -> int:
+	var id := _next_decor_id()
+	entry["id"] = id
+	_begin()
+	decor.append(entry)
+	_commit()
+	return id
+
+
+func remove_decor(id: int) -> bool:
+	var i := decor_index(id)
+	if i < 0:
+		return false
+	_begin()
+	_drop_decor(i)
+	_commit()
+	return true
+
+
+func _drop_decor(i: int) -> void:
+	var id := DecorShape.id_of(decor[i])
+	decor.remove_at(i)
+	links = links.filter(func(l: LogicLink) -> bool: return l.from != id and l.to != id)
+
+
+## Set one field of a decor entry; null removes it.
+func set_decor_field(id: int, key: String, value: Variant) -> bool:
+	var i := decor_index(id)
+	if i < 0:
+		return false
+	_begin()
+	decor[i] = _with_field(decor[i], key, value)
+	_commit()
+	return true
+
+
+# ---------- machine parts and their links ----------
+## Is this part on the ground or against a block, wall or piece?
+func mounted(part: Variant) -> bool:
+	var box := DecorShape.bounds(part)
+	return DecorShape.has_bounds(box) and (box.position.y <= terrain.highest_under(box) + 0.05
+			or touches_anything(box))
+
+
+func _mounted_parts() -> Array[int]:
+	var ids: Array[int] = []
+	for d: Variant in decor:
+		if MachineCatalog.def_of(d) != null and mounted(d):
+			ids.append(DecorShape.id_of(d))
+	return ids
+
+
+## Parts whose wall, floor or ground just went go with it, links included.
+func _drop_fallen_machines(r: EditRecord) -> void:
+	var gone: Array[AABB] = []
+	for k in r.before:
+		if r.before[k] != null and not has(k):
+			gone.append(r.before[k].box if NodeKey.is_piece(k) else box_of(k))
+	if gone.is_empty() and r.mounted.is_empty():
+		return
+	var around := gone[0] if not gone.is_empty() else AABB()
+	for box in gone:
+		around = around.merge(box)
+	for i in range(decor.size() - 1, -1, -1):
+		if MachineCatalog.def_of(decor[i]) == null:
+			continue
+		var held := r.mounted.has(DecorShape.id_of(decor[i]))
+		if not held:
+			var box := DecorShape.bounds(decor[i]).grow(PAD)
+			held = box.intersects(around) and gone.any(func(b: AABB) -> bool: return box.intersects(b))
+		if held and not mounted(decor[i]):
+			_drop_decor(i)
+
+
+## Can one part's signal feed another? "" = yes, else the reason.
+func link_problem(from: int, to: int) -> String:
+	return _link_problem(from, to, decor_by_id(from), decor_by_id(to))
+
+
+static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
+	if from == to:
+		return "A part can't feed itself"
+	if a == null or b == null:
+		return "Part not found"
+	var sender := MachineCatalog.def_of(a)
+	if sender == null or not sender.has_output:
+		return "Start from a part that sends a signal"
+	var taker := MachineCatalog.def_of(b)
+	if not (taker.has_input if taker != null else MachineCatalog.is_light(DecorShape.type_of(b))):
+		return "That part takes no signal"
+	return ""
+
+
+## Link two parts, or step an existing link on: on a latch set, reset, none;
+## anywhere else on, none. Returns the new port ("" is plain or set), or null when
+## the link is gone. Ask link_problem first.
+func cycle_link(from: int, to: int) -> Variant:
+	var at := links.find_custom(func(l: LogicLink) -> bool: return l.from == from and l.to == to)
+	var taker := MachineCatalog.def_of(decor_by_id(to))
+	var latch := taker != null and taker.kind == MachineCatalog.Kind.LATCH
+	var port: Variant = "" if at < 0 else "reset" if latch and links[at].port == "" else null
+	_begin()
+	if at >= 0:
+		links.remove_at(at)
+	if port != null:
+		links.append(LogicLink.new(from, to, port))
+	_commit()
+	return port
+
+
+## Add links between parts that are both here, by their new ids if given.
+func add_links(more: Array, ids: Variant = null) -> void:
+	if more.is_empty():
+		return
+	var by_id := {}
+	for d: Variant in decor:
+		by_id[DecorShape.id_of(d)] = d
+	var there := {}
+	for l: LogicLink in links:
+		there[Vector2i(l.from, l.to)] = true
+	for l: LogicLink in more:
+		var from: int = l.from if ids == null else ids.get(l.from, -1)
+		var to: int = l.to if ids == null else ids.get(l.to, -1)
+		var pair := Vector2i(from, to)
+		if not there.has(pair) and _link_problem(from, to, by_id.get(from), by_id.get(to)) == "":
+			there[pair] = true
+			links.append(LogicLink.new(from, to, l.port))
+
+
+# ---------- terrain ----------
+var _stroke: Variant = null  # vertex edits of the open stroke
+var _stroke_decor: Array[int] = []
+var _stroke_mounted: Array[int] = []
+
+
+func in_terrain_stroke() -> bool:
+	return _stroke != null
+
+
+## One brush dab. Dabs collect until end_terrain_stroke, so a whole drag is one
+## undo step and support is worked out once.
+func brush_terrain(op: Terrain.BrushOp, x: float, z: float, radius: float, strength: float, target := 0.0,
+		layer := 0) -> bool:
+	if _stroke == null:
+		_stroke = {}
+		_stroke_decor = _ground_decor()
+		_stroke_mounted = _mounted_parts()
+	return terrain.brush(op, x, z, radius, strength, target, layer, _stroke)
+
+
+## Close the stroke: loose furniture follows the ground, and anything that lost its
+## footing collapses. Returns what fell.
+func end_terrain_stroke() -> Array[int]:
+	if _stroke == null:
+		return []
+	var edits: Dictionary = _stroke
+	_stroke = null  # first: _begin closes an open stroke
+	if edits.is_empty():
+		return []
+	_begin()
+	_rec.ground = edits
+	_rec.mounted = _stroke_mounted  # the ground has already moved under them
+	_drop_to_ground(_stroke_decor)
+	if edits.values().any(func(e: Vector4) -> bool: return e.x != e.z):
+		ground_moved(terrain.area_of(edits))
+		_settle()
+	return _commit()
+
+
+## Indices of decor that stands straight on the ground right now.
+func _ground_decor() -> Array[int]:
+	var found: Array[int] = []
+	for i in decor.size():
+		if decor[i] is Dictionary and decor[i].get("pos") is Dictionary:
+			var p := DecorShape.pos_of(decor[i])
+			if absf(p.y - terrain.height_at(p.x, p.z)) < 0.03:
+				found.append(i)
+	return found
+
+
+func _drop_to_ground(indices: Array[int]) -> void:
+	for i in indices:
+		var p := DecorShape.pos_of(decor[i])
+		var y := JsonText.num(decor[i].pos.get("y"))
+		var to := terrain.height_at(p.x, p.z)
+		if absf(to - y) < 1e-6:
+			continue
+		var d: Dictionary = decor[i].duplicate(true)
+		d.pos["y"] = JsonText.r4(to)
+		if d.get("bounds") is Dictionary and JsonText.is_num(d.bounds.get("top")):
+			d.bounds["top"] = JsonText.r4(d.bounds.top + to - y)
+		decor[i] = d
+
+
+## Solid blocks from the ground up to a level top, for a grid rectangle: the top
+## clears the highest ground inside it.
+func foundation_keys(xa: int, za: int, xb: int, zb: int) -> Array[int]:
+	var x0 := mini(xa, xb)
+	var x1 := maxi(xa, xb)
+	var z0 := mini(za, zb)
+	var z1 := maxi(za, zb)
+	var top := floori(terrain.range_over_cells(x0, z0, x1, z1).y / Catalog.CELL + 1e-6) + 1
+	var keys: Array[int] = []
+	for x in range(x0, x1):
+		for z in range(z0, z1):
+			var low := terrain.range_over_cells(x, z, x + 1, z + 1).x
+			for y in range(floori(low / Catalog.CELL + 1e-6), top):
+				var k := NodeKey.cell(x, y, z)
+				if not has(k):
+					keys.append(k)
+	return keys
+
+
+## Dig a cellar under a grid rectangle and line it with block walls and a floor. The
+## slope of the hole falls inside the wall blocks, so it never shows. Whatever stands
+## above is left alone: if any of it would fall, nothing is dug. Returns "" when dug,
+## otherwise the reason it was not.
+func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: String) -> String:
+	const C := Catalog.CELL
+	var x0 := mini(xa, xb)
+	var x1 := maxi(xa, xb)
+	var z0 := mini(za, zb)
+	var z1 := maxi(za, zb)
+	var w := x1 - x0
+	var d := z1 - z0
+	if w < MIN_CELLAR or d < MIN_CELLAR:
+		return "A cellar needs at least 2 x 2 m."
+	if absf(terrain.res - C) > 1e-9:
+		return "This ground is too coarse to dig a cellar."
+	var vi := roundi((x0 * C - terrain.ox) / C)
+	var vj := roundi((z0 * C - terrain.oz) / C)
+	if vi < 0 or vj < 0 or vi + w > terrain.n - 1 or vj + d > terrain.n - 1:
+		return "That is outside the ground you can dig."
+	# Level with the highest ground around it, so soil never spills in.
+	var top := ceili(terrain.range_over_cells(x0, z0, x1, z1).y / C - 1e-6)
+	var bottom := top - depth_cells - 1
+	var dug := bottom * C + C / 2  # inside the floor slab
+	if dug < Terrain.MIN_HEIGHT:
+		return "That is too deep."
+
+	_begin()
+	update_support()
+	var weak := _weak.duplicate()  # what would fall anyway
+	_rec.mounted = _mounted_parts()
+	var loose := _ground_decor()
+	for j in range(1, d):
+		for i in range(1, w):
+			var id := terrain.index(vi + i, vj + j)
+			terrain.edit(id, minf(terrain.h[id], dug), terrain.layer[id], _rec.ground)
+	for x in range(x0, x1):
+		for z in range(z0, z1):
+			var wall := x == x0 or x == x1 - 1 or z == z0 or z == z1 - 1
+			for y in range(bottom, top if wall else bottom + 1):
+				var k := NodeKey.cell(x, y, z)
+				if not has(k):
+					_set_node(k, CellNode.new(mat))
+	_drop_to_ground(loose)
+	ground_moved(terrain.area_of(_rec.ground))
+	_settle()
+	if _rec.collapsed.any(func(k: int) -> bool: return not weak.has(k)):
+		_rollback()
+		return "The building above would fall in. Try a smaller cellar, or a stronger floor above it."
+	_commit()
+	return ""
+
+
+# ---------- smooth roofs ----------
+## Readable roofs. They are shared: copy one before changing it.
+func roof_defs() -> Array[RoofDef]:
+	return _roof_defs.values()
+
+
+## The same by index in roofs.
+func roofs_by_index() -> Dictionary[int, RoofDef]:
+	return _roof_defs
+
+
+## Exported roof shells go when the smooth roof they stand for is here.
+func drop_baked_roofs() -> void:
+	if _roof_defs.is_empty():
+		return
+	for k: int in cells.keys():
+		if cells[k].shape is String and cells[k].shape == BAKED_ROOF_SHAPE:
+			raw_set(k, null)
+	update_support()
+
+
+## A roof for the walls and blocks among the given nodes, or null when there are
+## none. Roof tiles don't count toward the footprint.
+func roof_over(keys: Array, hip: bool, pitch: float, mat: String, ridge := "") -> RoofDef:
+	const C := Catalog.CELL
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	var top := -INF
+	var colors := {}
+	for k: int in keys:
+		if NodeKey.is_piece(k) or not has(k):
+			continue
+		var a: Vector2
+		var b: Vector2
+		var own: Variant
+		if k < 0:
+			var w := NodeKey.wall_of(k)  # the wall's line, not its thickness
+			a = Vector2(w.x, w.z) * C
+			b = a + (Vector2(C, 0) if w.w == 0 else Vector2(0, C))
+			top = maxf(top, (w.y + 1) * C)
+			own = walls[k].paint0
+		else:
+			var c := NodeKey.cell_of(k)
+			a = Vector2(c.x, c.z) * C
+			b = a + Vector2(C, C)
+			top = maxf(top, (c.y + 1) * C)
+			own = cells[k].paint
+		lo = lo.min(a)
+		hi = hi.max(b)
+		var color: String = own if own is String else Catalog.materials[Catalog.MATERIAL_ORDER[mats[k]]].color
+		colors[color] = colors.get(color, 0) + (4 if k < 0 else 1)  # a floor has many cells, walls decide
+	if colors.is_empty():
+		return null
+	var r := RoofDef.make(hip, Rect2(lo, hi - lo), top, pitch, "" if hip else ridge)
+	r.color = RoofDef.color_for(mat)
+	r.wall_color = colors.keys().reduce(func(a: String, b: String) -> String: return b if colors[b] > colors[a] else a)
+	return r
+
+
+## Put a roof on. A smooth roof already on that spot is replaced, and so are roof
+## tiles, gables and trim in its way. Returns how many roof pieces it replaced.
+func place_roof(roof: RoofDef) -> int:
+	_begin()
+	var keep := []
+	for i in roofs.size():
+		var o: RoofDef = _roof_defs.get(i)
+		if o == null or absf(o.y - roof.y) >= 0.6 or not _overlap(o.x0, o.x1, roof.x0, roof.x1) \
+				or not _overlap(o.z0, o.z1, roof.z0, roof.z1):
+			keep.append(roofs[i])
+	keep.append(roof.to_json())
+	roofs = keep
+	var replaced := 0
+	for id: int in pieces.keys():
+		var p := pieces[id]
+		if not Catalog.pieces[p.def_id].kind in ["roof", "gable"]:
+			continue
+		if p.pos.x < roof.a - 0.3 or p.pos.x > roof.b + 0.3 or p.pos.z < roof.c - 0.3 or p.pos.z > roof.d + 0.3 \
+				or p.pos.y < roof.y - 0.3 or p.pos.y > roof.y + roof.rise + 1:
+			continue
+		_set_node(NodeKey.piece(id), null)
+		replaced += 1
+	if replaced > 0:
+		_settle()
+	_commit()
+	return replaced
+
+
+static func _overlap(a0: float, a1: float, b0: float, b1: float) -> bool:
+	return minf(a1, b1) - maxf(a0, b0) > 0.05
+
+
+func remove_roof(index: int) -> bool:
+	if index < 0 or index >= roofs.size():
+		return false
+	_begin()
+	var keep := roofs.duplicate()
+	keep.remove_at(index)
+	roofs = keep
+	_commit()
+	return true
+
+
+func paint_roof(index: int, color: String) -> bool:
+	if index < 0 or index >= roofs.size() or not roofs[index] is Dictionary:
+		return false
+	_begin()
+	var next := roofs.duplicate()
+	next[index] = _with_field(next[index], "color", color)
+	roofs = next
+	_commit()
+	return true
+
+
+# ---------- blueprints ----------
+## Why a turned blueprint can't go here, shifted by whole cells, or "" when it can.
+## Walls may land on walls: two rooms share one.
+func stamp_problem(part: Blueprint.Turned, by: Vector3i) -> String:
+	var footing := false
+	var any := false
+	var shift := NodeKey.cell(by.x, by.y, by.z) - NodeKey.cell(0, 0, 0)
+	for k in part.world.cells:
+		var t := k + shift
+		if has(t):
+			return "Something is in the way."
+		any = true
+		footing = footing or has_footing(t)
+	for k in part.world.walls:
+		var t := k - 2 * shift
+		if has(t):
+			footing = true
+			continue
+		any = true
+		footing = footing or has_footing(t)
+	for p: PieceNode in part.world.pieces.values():
+		var at := p.moved(Vector3(by) * Catalog.CELL)
+		for q: PieceNode in pieces.values():
+			if q.def_id == at.def_id and q.pos.distance_to(at.pos) < 0.05:
+				return "Something is in the way."
+		any = true
+		footing = footing or at.box.position.y <= terrain.highest_under(at.box) + 0.05 \
+				or Array(places_touching(at.box)).any(has)
+	if not any:
+		return "It is already there."
+	return "" if footing else "It has nothing to stand on here."
+
+
+## Stamp a turned blueprint, shifted by whole cells, as one undo step. Returns what
+## collapsed. Ask stamp_problem first.
+func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
+	const C := Catalog.CELL
+	var shift := NodeKey.cell(by.x, by.y, by.z) - NodeKey.cell(0, 0, 0)
+	var move := Vector3(by) * C
+	_begin()
+	if not part.dug.is_empty():
+		_rec.mounted = _mounted_parts()
+		var loose := _ground_decor()
+		for v: Vector3 in part.dug:
+			# Dug vertices sit on the 0.5 m lattice; skip any off this ground.
+			var fi := ((v.x + by.x) * C - terrain.ox) / terrain.res
+			var fj := ((v.y + by.z) * C - terrain.oz) / terrain.res
+			var i := roundi(fi)
+			var j := roundi(fj)
+			if absf(fi - i) > 1e-6 or absf(fj - j) > 1e-6 or i < 1 or j < 1 or i > terrain.n - 2 or j > terrain.n - 2:
+				continue
+			var id := terrain.index(i, j)
+			var h := maxf(Terrain.MIN_HEIGHT, (part.ground + by.y) * C - v.z)
+			terrain.edit(id, minf(terrain.h[id], h), terrain.layer[id], _rec.ground)
+		_drop_to_ground(loose)
+	for k in part.world.cells:
+		_set_node(k + shift, part.world.cells[k])
+	for k in part.world.walls:
+		if not has(k - 2 * shift):
+			_set_node(k - 2 * shift, part.world.walls[k])
+	for p: PieceNode in part.world.pieces.values():
+		_set_node(NodeKey.piece(next_piece_id), p.moved(move))
+	var ids := {}
+	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
+	add_links(part.world.links, ids)
+	markers.append_array(Blueprint.move_markers(part.world.markers, 0, by))
+	if not part.world.roof_defs().is_empty():
+		roofs = roofs + part.world.roof_defs().map(
+				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
+	if not _rec.ground.is_empty():
+		ground_moved(terrain.area_of(_rec.ground))
+	_settle()
+	return _commit()
+
+
+# ---------- saving: build-world v3, the web version's fields ----------
+func serialize(include_extra := true) -> Dictionary:
+	var cell_rows := []
+	for k in cells:
+		var c := cells[k]
+		var at := NodeKey.cell_of(k)
+		var row := [at.x, at.y, at.z, mats[k]]
+		if c.paint or c.shape:
+			row.append(c.paint if c.paint else 0)
+		if c.shape:
+			row.append(c.shape)
+		cell_rows.append(row)
+	var wall_rows := []
+	for k in walls:
+		var w := walls[k]
+		var at := NodeKey.wall_of(k)
+		var row := [at.x, at.y, at.z, at.w, mats[k]]
+		if w.paint0 or w.paint1:
+			row.append(w.paint0 if w.paint0 else 0)
+			row.append(w.paint1 if w.paint1 else 0)
+		wall_rows.append(row)
+	var piece_rows := []
+	for id in pieces:
+		var p := pieces[id]
+		var def := Catalog.pieces[p.def_id]
+		var row := [id, p.def_id, mat_index[p.mat], JsonText.r4(p.pos.x), JsonText.r4(p.pos.y),
+				JsonText.r4(p.pos.z), JsonText.r4(p.yaw)]
+		# Optional: 15-degree steps, then what a reader that doesn't know the id
+		# needs to rebuild it. Old readers stop at the yaw.
+		var special := not def.tags.is_empty() or def.shape != "box"
+		if p.pitch_steps != 0 or p.roll_steps != 0 or special:
+			row.append(p.pitch_steps)
+			row.append(p.roll_steps)
+		if special:
+			var meta := {"tags": def.tags.duplicate() if not def.tags.is_empty() else [def.kind]}
+			if def.grip_radius > 0:
+				meta["grip"] = def.grip_radius
+			if def.shape != "box":
+				meta["shape"] = def.shape
+				meta["size"] = [JsonText.r4(def.size.x), JsonText.r4(def.size.y), JsonText.r4(def.size.z)]
+			row.append(meta)
+		piece_rows.append(row)
+
+	var save := {
+		"format": "build-world", "version": 3, "cell": Catalog.CELL, "thin": thin,
+		"mats": Array(Catalog.MATERIAL_ORDER), "cells": cell_rows, "walls": wall_rows, "pieces": piece_rows,
+		"decor": decor.duplicate(true), "markers": markers.duplicate(true),
+	}
+	if not roofs.is_empty():
+		save["roofs"] = roofs.duplicate(true)
+	if not terrain.is_untouched():
+		save["terrain"] = terrain.to_json()
+	# Derived from the decor and ignored on load, so the two can't disagree.
+	var stations := Stations.derive(self)
+	if not stations.is_empty():
+		save["stations"] = Stations.to_json(stations)
+	if not links.is_empty():
+		save["links"] = links.map(func(l: LogicLink) -> Array:
+			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	if include_extra:
+		save.merge(extra_fields.duplicate(true), true)
+	return save
+
+
+## Read a save into this world. Files load as authored: nothing collapses. Returns
+## "" or what is wrong with it; the world is then only part-filled.
+func load_save(data: Dictionary) -> String:
+	const DAMAGED := "This save is damaged"
+	clear_nodes()
+	_undo.clear()
+	_redo.clear()
+	_rec = null
+	_stroke = null
+	thin = JsonText.num(data.get("thin"), Catalog.DEFAULT_THIN)
+	var names := JsonText.list(data.get("mats", Array(Catalog.MATERIAL_ORDER)))
+	var mat_at := func(i: Variant) -> String:  # "" for a material this version doesn't have
+		return names[i] if i >= 0 and i < names.size() and mat_index.has(names[i]) else ""
+
+	for e: Variant in JsonText.list(data.get("cells")):
+		if not _is_row(e, 0, 4):
+			return DAMAGED
+		var mat: String = mat_at.call(e[3])
+		if mat != "":
+			raw_set(NodeKey.cell(e[0], e[1], e[2]),
+					CellNode.new(mat, _truthy(e, 4), _truthy(e, 5)))
+	for e: Variant in JsonText.list(data.get("walls")):
+		if not _is_row(e, 0, 5):
+			return DAMAGED
+		var mat: String = mat_at.call(e[4])
+		if mat != "":
+			raw_set(NodeKey.wall(e[0], e[1], e[2], e[3]),
+					WallNode.new(mat, _truthy(e, 5), _truthy(e, 6)))
+	for e: Variant in JsonText.list(data.get("pieces")):
+		if not _is_row(e, 2, 6) or not JsonText.is_num(e[0]) or not e[1] is String:
+			return DAMAGED
+		var mat: String = mat_at.call(e[2])
+		var def_id := Catalog.resolve_piece_id(e[1])
+		if mat != "" and Catalog.pieces.has(def_id):
+			raw_set(NodeKey.piece(e[0]), PieceNode.new(def_id, mat, Vector3(e[3], e[4], e[5]),
+					JsonText.num(e[6]) if e.size() > 6 else 0.0,
+					int(JsonText.num(e[7])) if e.size() > 7 else 0,
+					int(JsonText.num(e[8])) if e.size() > 8 else 0))
+	decor = JsonText.list(data.get("decor")).duplicate(true)
+	markers = JsonText.list(data.get("markers")).duplicate(true)
+	roofs = JsonText.list(data.get("roofs")).duplicate(true)
+	var ground := Terrain.from_json(data.get("terrain"))
+	terrain = ground if ground != null else Terrain.new()
+	links = []
+	var rows := []
+	for e: Variant in JsonText.list(data.get("links")):
+		if _is_row(e, 0, 2):
+			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
+	add_links(rows)
+	extra_fields = {}
+	for key: String in data:
+		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):
+			extra_fields[key] = data[key].duplicate(true) if data[key] is Array or data[key] is Dictionary else data[key]
+	recompute()
+	return ""
+
+
+## Numbers from one index up to another?
+static func _is_row(e: Variant, from: int, to: int) -> bool:
+	if not e is Array or e.size() < to:
+		return false
+	for i in range(from, to):
+		if not JsonText.is_num(e[i]):
+			return false
+	return true
+
+
+static func _truthy(e: Array, i: int) -> Variant:
+	return e[i] if e.size() > i and e[i] else null
