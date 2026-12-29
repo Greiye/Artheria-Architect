@@ -6,6 +6,7 @@ extends Node3D
 const C := 0.5
 const INSET := 0.12 ## sides stand back from the wall's middle, clear of a shut door
 const FADE := 0.5
+const OPEN_SKY := 3.0 ## cover height where there is no ceiling
 
 var _material := ShaderMaterial.new()
 var _covers := {} # Rooms.Room -> MeshInstance3D
@@ -19,8 +20,8 @@ func set_cut(hide_above_y: float) -> void:
 	_material.set_shader_parameter("cut_y", hide_above_y)
 
 
-## heights: room -> metres from its floor to its ceiling.
-func sync(hidden: HiddenRooms, heights: Dictionary) -> void:
+## all: every room found, hidden or not.
+func sync(hidden: HiddenRooms, all: Array[Rooms.Room]) -> void:
 	for old: MeshInstance3D in _covers.values():
 		old.queue_free()
 	_covers.clear()
@@ -28,7 +29,7 @@ func sync(hidden: HiddenRooms, heights: Dictionary) -> void:
 		if hidden.is_revealed(room):
 			continue
 		var cover := MeshInstance3D.new()
-		cover.mesh = mesh_of(room, heights.get(room, 2.5))
+		cover.mesh = mesh_of(room, all)
 		cover.material_override = _material
 		cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(cover)
@@ -45,32 +46,45 @@ func reveal(room: Rooms.Room) -> void:
 	fade.tween_callback(cover.queue_free)
 
 
-## Top and outer sides; the floor is never seen from below. Clockwise, as Godot wants.
-static func mesh_of(room: Rooms.Room, height: float) -> ArrayMesh:
+## Reaches the ceiling over every column, so nothing shows above it under a sloped roof.
+## Tops and sides only: the floor is never seen from below. Clockwise, as Godot wants.
+## all: the rooms it must not reach into, up a stair hole.
+static func mesh_of(room: Rooms.Room, all: Array[Rooms.Room] = []) -> ArrayMesh:
 	var low := room.floor_y + 0.01
-	var top := room.floor_y + height
-	var inside := {}
-	for c in room.cells:
-		inside[c] = true
+	var tops := {}
+	for i in room.space.size():
+		var ceiling := room.ceilings[i]
+		tops[room.space[i]] = ceiling if is_finite(ceiling) else room.floor_y + OPEN_SKY
+	for other in all:
+		if other.floor_y > room.floor_y:
+			for c in other.space:
+				if tops.get(c, -INF) > other.floor_y:
+					tops[c] = other.floor_y
 	var points := PackedVector3Array()
-	for c in room.cells:
+	for c: Vector2i in tops:
+		var top: float = tops[c]
 		var x0 := c.x * C
 		var z0 := c.y * C
 		var x1 := x0 + C
 		var z1 := z0 + C
-		if not inside.has(c + Vector2i.LEFT): # one strip per row of cells
+		if tops.get(c + Vector2i.LEFT) != top: # one strip per row of equal height
 			var end := c
-			while inside.has(end + Vector2i.RIGHT):
+			while tops.get(end + Vector2i.RIGHT) == top:
 				end += Vector2i.RIGHT
 			var far := (end.x + 1) * C
 			_quad(points, Vector3(x0, top, z0), Vector3(far, top, z0), Vector3(far, top, z1), Vector3(x0, top, z1))
-			_side(points, Vector2(x0 + INSET, z0), Vector2(x0 + INSET, z1), low, top)
-		if not inside.has(c + Vector2i.RIGHT):
-			_side(points, Vector2(x1 - INSET, z1), Vector2(x1 - INSET, z0), low, top)
-		if not inside.has(c + Vector2i.UP):
-			_side(points, Vector2(x1, z0 + INSET), Vector2(x0, z0 + INSET), low, top)
-		if not inside.has(c + Vector2i.DOWN):
-			_side(points, Vector2(x0, z1 - INSET), Vector2(x1, z1 - INSET), low, top)
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var beside: float = tops.get(c + way, -INF)
+			if beside >= top:
+				continue
+			# A step down to a lower part of the room, or the edge of it.
+			var inset := INSET if beside == -INF else 0.0
+			var from := maxf(low, beside)
+			match way:
+				Vector2i.LEFT: _side(points, Vector2(x0 + inset, z0), Vector2(x0 + inset, z1), from, top)
+				Vector2i.RIGHT: _side(points, Vector2(x1 - inset, z1), Vector2(x1 - inset, z0), from, top)
+				Vector2i.UP: _side(points, Vector2(x1, z0 + inset), Vector2(x0, z0 + inset), from, top)
+				Vector2i.DOWN: _side(points, Vector2(x0, z1 - inset), Vector2(x1, z1 - inset), from, top)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points

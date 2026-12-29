@@ -9,6 +9,8 @@ static func _room(x0: int, z0: int, x1: int, z1: int, level := 1) -> Rooms.Room:
 	for x in range(x0, x1):
 		for z in range(z0, z1):
 			r.cells.append(Vector2i(x, z))
+			r.space.append(Vector2i(x, z))
+			r.ceilings.append(r.floor_y + 2.5)
 	return r
 
 static func _door(id: int, x: float, z: float, yaw := 0.0, y := 0.5) -> Dictionary:
@@ -129,8 +131,11 @@ static func _hidden(t: TestRun) -> void:
 static func _mesh(t: TestRun) -> void:
 	# An L: 4 x 4 cells and 2 x 2 more. Outline 24 cell edges, 6 rows.
 	var l := _room(0, 0, 4, 4)
-	l.cells.append_array(_room(4, 0, 6, 2).cells)
-	var mesh := HiddenRoomView.mesh_of(l, 2.5)
+	var more := _room(4, 0, 6, 2)
+	l.cells.append_array(more.cells)
+	l.space.append_array(more.space)
+	l.ceilings.append_array(more.ceilings)
+	var mesh := HiddenRoomView.mesh_of(l)
 	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	t.check(points.size() == (4 + 20) * 6, "hidden: cover has strips on top and sides round the edge (%d)" % points.size())
 	var facing := true
@@ -146,3 +151,22 @@ static func _mesh(t: TestRun) -> void:
 					or not l.cells.has(Vector2i(floori(back.x * 2), floori(back.z * 2))):
 				facing = false
 	t.check(facing, "hidden: cover faces outwards")
+
+	# Two cells side by side, one lower: two tops, six outer sides and the step between.
+	var step := _room(0, 0, 2, 1)
+	step.ceilings[1] = 2.0
+	points = HiddenRoomView.mesh_of(step).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	t.check(points.size() == 9 * 6, "hidden: cover follows a ceiling that drops (%d)" % points.size())
+	step.ceilings[1] = INF
+	points = HiddenRoomView.mesh_of(step).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	t.check(points.size() == 9 * 6 and points[0].is_finite(), "hidden: cover has a top under open sky")
+
+	# A stair hole: the ceiling there is the upper storey's.
+	var below := _room(0, 0, 2, 1)
+	below.ceilings[1] = 6.0
+	var above := _room(0, 0, 2, 1, 7)
+	points = HiddenRoomView.mesh_of(below, _list([below, above])).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var highest := 0.0
+	for p in points:
+		highest = maxf(highest, p.y)
+	t.check(highest == 3.5, "hidden: cover stops at the storey above (%s)" % highest)
