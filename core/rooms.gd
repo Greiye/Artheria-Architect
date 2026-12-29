@@ -40,7 +40,7 @@ class Room:
 	var area := 0.0
 	var cells: Array[Vector2i] = [] ## floor cells, half-metre grid
 	var space: Array[Vector2i] = [] ## every column inside, also over stairs and low blocks
-	var ceiling_y := 0.0 ## lowest thing overhead, at least chest height above the floor
+	var ceilings := PackedFloat32Array() ## underside of what is above each of space, or INF
 	var stations: Array[int] = [] ## decor ids
 	var name: String:
 		get: return type.get("name", "Room")
@@ -508,10 +508,9 @@ func _furnish(regions: Array[Dictionary]) -> void:
 		room.area = r.floor.size() * C * C
 		for c: int in r.floor:
 			room.cells.append(Vector2i(_col_x(c), _col_z(c)))
-		room.ceiling_y = INF
 		for c: int in r.columns:
 			room.space.append(Vector2i(_col_x(c), _col_z(c)))
-			room.ceiling_y = minf(room.ceiling_y, r.ceil[c])
+			room.ceilings.append(r.ceil[c])
 		var verdict := RoomTypes.judge(types, room.area)
 		room.type = verdict.type
 		room.stars = verdict.stars

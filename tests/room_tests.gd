@@ -105,8 +105,8 @@ static func run(t: TestRun) -> void:
 	var r := Rooms.new(w)
 	r.find()
 	t.check(r.list.size() == 2 and r.list.all(func(q: Rooms.Room) -> bool: return q.space.size() == 80)
-		and r.list.any(func(q: Rooms.Room) -> bool: return q.floor_y == 0.5 and q.ceiling_y == 3.5),
-		"rooms: space covers the stair hole and low blocks, and the ceiling is known")
+		and r.list.any(func(q: Rooms.Room) -> bool: return q.floor_y == 0.5 and q.ceilings.size() == 80 and q.ceilings.count(3.5) == 72 and q.ceilings.count(7.0) == 8),
+		"rooms: space covers the stair hole and low blocks, and each has its ceiling")
 	w.undo()
 	_put(w, "bed", 4, 4, 2)
 	is_like.call(w, "Bedroom 1 @4.0 18.0m2; Room 0 @0.5 20.0m2|", "two storeys and a stair hole")
