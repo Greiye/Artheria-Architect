@@ -145,7 +145,7 @@ static func has_reset(kind: Kind) -> bool:
 
 ## Null when the decor is not a machine part.
 static func def_of(decor: Variant) -> MachineDef:
-	return parts.get(DecorShape.type_of(decor))
+	return parts.get(PartShape.type_of(decor))
 
 
 ## Decor entry for a part. on_wall: pos is the point on the wall face and the part

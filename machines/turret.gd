@@ -16,21 +16,21 @@ var shots := 0
 
 
 func _init(decor: Dictionary) -> void:
-	yaw = DecorShape.yaw_of(decor)
+	yaw = PartShape.yaw_of(decor)
 	front = Vector3(sin(yaw), 0, cos(yaw))
-	var box := DecorShape.bounds(decor)
+	var box := PartShape.saved_bounds(decor)
 	at = Vector3(box.get_center().x, box.position.y + MUZZLE, box.get_center().z)
 
 
 ## The way from the turret to a body's chest, or ZERO when it is out of reach, behind
 ## the turret or behind something.
-func sight(world: BuildWorld, feet: Vector3) -> Vector3:
+func sight(world: MachineSite, feet: Vector3) -> Vector3:
 	var way := feet + Vector3.UP * CHEST - at
 	var far := way.length()
 	if far > Traps.ELECTRICAL.trap_turret.reach or far < 0.1 or way.dot(front) < 0:
 		return Vector3.ZERO
 	var dir := way / far
-	return way if Traps.clear_way(world, at + dir * 0.35, dir, far - 0.35) >= far - 0.4 else Vector3.ZERO
+	return way if world.clear_way(at + dir * 0.35, dir, far - 0.35) >= far - 0.4 else Vector3.ZERO
 
 
 ## way: from sight(). True on the frame it fires.

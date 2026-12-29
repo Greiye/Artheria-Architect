@@ -28,7 +28,7 @@ class Trap:
 	var armed := false
 	var rolling := false
 	var strikes := 0
-	var danger := DecorShape.NONE  ## where it hurts at this moment
+	var danger := PartShape.NONE  ## where it hurts at this moment
 
 
 var traps: Array[Trap] = []
@@ -40,7 +40,7 @@ static func is_trap(kind: int) -> bool:
 
 
 ## world: what stops the heads; null = nothing does.
-func _init(turning: RotationSim, world: BuildWorld = null, previous: MechTraps = null) -> void:
+func _init(turning: RotationSim, world: MachineSite = null, previous: MechTraps = null) -> void:
 	_turning = turning
 	var before := {}
 	if previous != null:
@@ -56,9 +56,9 @@ func _init(turning: RotationSim, world: BuildWorld = null, previous: MechTraps =
 		t.shape = s
 		t.rotor = turning.first[part]
 		var most: float = Traps.MECHANICAL[s.type].get("reach", 0.0)
-		t.reach = most if world == null else _reach(world, s, most)
+		t.reach = most if world == null else world.reaches[t.id] if world.reaches.has(t.id) else _reach(world, s, most)
 		if s.kind == Kind.BLADE and world != null:
-			t.swing = _room(world, s, t.reach)
+			t.swing = world.swings[t.id] if world.swings.has(t.id) else _room(world, s, t.reach)
 		t.blocked = t.reach < most - 0.01
 		var was: Trap = before.get(t.id)
 		if was != null and was.type == t.type:
@@ -70,7 +70,7 @@ func _init(turning: RotationSim, world: BuildWorld = null, previous: MechTraps =
 	_meet(traps.filter(func(t: Trap) -> bool: return t.shape.kind == Kind.RAM))
 
 
-static func _reach(world: BuildWorld, s: RotationParts.Shape, most: float) -> float:
+static func _reach(world: MachineSite, s: RotationParts.Shape, most: float) -> float:
 	match s.kind:
 		Kind.BLADE:
 			return clampf(_down(world, s.centre + Vector3.DOWN * 0.3, most + 1) - 0.25, 1, most)
@@ -82,22 +82,22 @@ static func _reach(world: BuildWorld, s: RotationParts.Shape, most: float) -> fl
 			var ahead := 0.3 if s.kind == Kind.RAM else BOULDER_RADIUS + 0.12
 			var least := most
 			for k: float in [-spread, 0, spread]:
-				least = minf(least, Traps.clear_way(world, s.centre + s.dir * ahead + side * k, s.dir, most))
+				least = minf(least, world.clear_way(s.centre + s.dir * ahead + side * k, s.dir, most))
 			return least
 	return 0.0
 
 
 ## How far a blade can swing before its head meets a wall.
-static func _room(world: BuildWorld, s: RotationParts.Shape, arm: float) -> float:
+static func _room(world: MachineSite, s: RotationParts.Shape, arm: float) -> float:
 	var least := INF
 	for side: Vector3 in [across(s), -across(s)]:
-		least = minf(least, Traps.clear_way(world, s.centre + Vector3.DOWN * arm * 0.6, side, arm))
+		least = minf(least, world.clear_way(s.centre + Vector3.DOWN * arm * 0.6, side, arm))
 	return clampf(asin(clampf((least - 0.45) / arm, 0, 1)), 0.2, SWING) if least < arm - 0.01 else SWING
 
 
 ## The way down to a floor or the ground.
-static func _down(world: BuildWorld, from: Vector3, most: float) -> float:
-	return minf(Traps.clear_way(world, from, Vector3.DOWN, most), maxf(0, from.y - world.terrain.height_at(from.x, from.z)))
+static func _down(world: MachineSite, from: Vector3, most: float) -> float:
+	return minf(world.clear_way(from, Vector3.DOWN, most), maxf(0, from.y - world.ground_at(from.x, from.z)))
 
 
 ## Two walls that face each other meet in the middle.
@@ -116,10 +116,10 @@ func update(dt: float) -> void:
 	for t in traps:
 		var rpm := _turning.rpm[t.rotor]
 		if rpm == 0 and not t.armed and not t.rolling:
-			t.danger = DecorShape.NONE
+			t.danger = PartShape.NONE
 			continue
 		match t.shape.kind:
-			Kind.SAW: t.danger = Traps.mech_zone(t.shape, 0) if absf(rpm) >= SAW_RPM else DecorShape.NONE
+			Kind.SAW: t.danger = Traps.mech_zone(t.shape, 0) if absf(rpm) >= SAW_RPM else PartShape.NONE
 			Kind.BLADE: _swing(t)
 			Kind.CRUSHER: _press(t)
 			Kind.RAM: _push(t, rpm, dt)
@@ -135,7 +135,7 @@ func _swing(t: Trap) -> void:
 	var at := head_of(t)
 	var side := across(t.shape)
 	var half := (side * BLADE.x + Vector3.UP * BLADE.y + RotationParts.axis_vector(t.shape.axis) * BLADE.z) / 2
-	t.danger = AABB(at - half, half * 2) if absf(cos(angle)) > 0.3 else DecorShape.NONE  # not at the turn
+	t.danger = AABB(at - half, half * 2) if absf(cos(angle)) > 0.3 else PartShape.NONE  # not at the turn
 
 
 ## Down fast, a moment on the floor, up slowly.
@@ -147,22 +147,22 @@ static func press_at(angle: float) -> float:
 func _press(t: Trap) -> void:
 	var way := signf(_turning.rpm[t.rotor])
 	if way == 0:
-		t.danger = DecorShape.NONE
+		t.danger = PartShape.NONE
 		return
 	var now := press_at(_turning.angle(t.rotor) * way)  # the same whichever way it is driven
 	var falling := now > t.pos
-	if falling and t.danger == DecorShape.NONE:
+	if falling and t.danger == PartShape.NONE:
 		t.strikes += 1
 	t.pos = now
 	var at := head_of(t)
-	t.danger = AABB(at - Vector3(PRESS / 2, 0, PRESS / 2), Vector3(PRESS, 0.3, PRESS)) if falling else DecorShape.NONE
+	t.danger = AABB(at - Vector3(PRESS / 2, 0, PRESS / 2), Vector3(PRESS, 0.3, PRESS)) if falling else PartShape.NONE
 
 
 ## Out while its shaft turns clockwise seen from behind, back when it is reversed.
 func _push(t: Trap, rpm: float, dt: float) -> void:
 	var step := rpm * t.shape.dir[t.shape.axis] / 60 * RAM_PER_TURN * dt
 	t.pos = clampf(t.pos + step, 0, t.reach)
-	t.danger = DecorShape.NONE
+	t.danger = PartShape.NONE
 	if step > 0 and t.blocked and t.reach - t.pos < 2 * Traps.BODY_RADIUS + 0.1:
 		var face := head_of(t)
 		var half := (across(t.shape) + Vector3.UP) * SLAB / 2
@@ -171,7 +171,7 @@ func _push(t: Trap, rpm: float, dt: float) -> void:
 
 ## Hauled back and held while its shaft turns; let go when the shaft stops.
 func _roll(t: Trap, rpm: float, dt: float) -> void:
-	t.danger = DecorShape.NONE
+	t.danger = PartShape.NONE
 	if rpm != 0:
 		t.rolling = false
 		t.pos = maxf(0, t.pos - absf(rpm) / 60 * HAUL_PER_TURN * dt)

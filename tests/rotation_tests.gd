@@ -252,7 +252,7 @@ func belts() -> void:
 	var c := add("pulley", Vector3(1, 6, 0), X)
 	check(RotationParts.belt_problem(decor[a - 1], decor[b - 1]) == "", "a belt can run at a slant")
 	check(RotationParts.belt_problem(decor[a - 1], decor[c - 1]) != "", "pulleys out of line can't share a belt")
-	links = [BuildWorld.LogicLink.new(a, b, "belt"), BuildWorld.LogicLink.new(a, c)]
+	links = [MachineSite.LogicLink.new(a, b, "belt"), MachineSite.LogicLink.new(a, c)]
 	var s := sim()
 	check(s.speed_of(b) == -12 and s.speed_of(c) == 0, "a belt keeps speed and direction")
 

@@ -38,6 +38,10 @@ through the shared building-file contract.
 - `core/`: the building data and its rules, with no nodes or scenes. `BuildWorld`
   (edits, undo, saves) extends `SupportGraph`; meshes, export, pathfinding and
   logic each have their own file.
+- `machines/`: machine parts, their sims, and the nodes that show and run them
+  (`MachineWorks`). It uses nothing from `core/` or `demo/`, so a Godot game can take
+  the folder as it is; Artheria: Delver has it as `addons/machines`. Change it here,
+  then copy it over.
 - `demo/`: the builder. `main.gd` holds the open building; tools (`build_tools.gd`,
   `site_tools.gd`), renderers, `machines.gd`, `pawn.gd`, `player.gd` and `ui.gd` are
   nodes under it. After an edit `Main.changed()` redraws what the edit touched.
@@ -154,7 +158,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 - **Use:** click a lever or button. In Play, E works the nearest one.
 - Parts need a wall, floor or piece to hold on to and go when it goes. Doors
   never shut on the player or the pawn.
-- `core/logic_sim.gd` runs 20 steps a second with one step of delay
+- `machines/logic_sim.gd` runs 20 steps a second with one step of delay
   per gate, so feedback loops become clocks. Only parts whose inputs changed
   are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
@@ -216,10 +220,10 @@ to the chest at the far end.
   other way round: a turning shaft holds it back, and it rolls when the shaft stops.
 - Red boxes show the danger zones while building. In Play they and the lamps are
   hidden, and hits on the player are counted. Nothing is ever hurt.
-- `core/traps.gd` holds harm, strength, warning and reach as plain numbers.
-  `core/mech_traps.gd` works out where the driven ones are.
-  `Traps.hazards(world)` lists them in the format liquids use, plus timing. They are not in
-  exported files yet, because the games can't run the triggers and would take a trap
+- `machines/traps.gd` holds harm, strength, warning and reach as plain numbers.
+  `machines/mech_traps.gd` works out where the driven ones are.
+  `Traps.hazards(world)` lists them in the format liquids use, plus timing. Exports carry the
+  traps in `machines` instead: a reader that can't run triggers would take a listed trap
   for one that is always on.
 
 ## Rotating machines: shafts, cogs and belts
@@ -245,8 +249,8 @@ a windmill and a treadwheel that grind grain.
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
   `[from, to, "belt"]`. The games do not run machines yet.
-- `core/rotation_parts.gd` has the part table and placement, `core/rotation_sim.gd`
-  solves a network only when something in it changes, and `demo/rotation_view.gd`
+- `machines/rotation_parts.gd` has the part table and placement, `machines/rotation_sim.gd`
+  solves a network only when something in it changes, and `machines/rotation_view.gd`
   spins everything on the GPU.
 
 ## Electricity: dynamo, cables, shock floors and turrets
@@ -268,8 +272,8 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 - Point at a part with **Use** to read what its network makes, uses and stores.
 - Saves: decor `elec_*`, `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
   `[from, to, "cable"]`. The games do not run electricity yet.
-- `core/electric_sim.gd` solves networks only when parts, links or switches change,
-  `core/turret.gd` aims, `demo/electric_view.gd` draws.
+- `machines/electric_sim.gd` solves networks only when parts, links or switches change,
+  `machines/turret.gd` aims, `machines/electric_view.gd` draws.
 
 ## Moving structures: winch, drawbridge and lift
 
@@ -288,7 +292,7 @@ levers call a lift up the tower.
   carries the player in Play. The pawn does not plan its way over bridges or lifts yet.
 - Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
-- `core/movers.gd` moves them, `demo/mover_view.gd` draws.
+- `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 
 ## Slice status
 
@@ -380,6 +384,24 @@ fields (`wires`, `wired`) pass through unchanged. `rooms` is worked
 out on export (type, name, stars, bonus, floor, area, cells, stations). `roofs` is written from the
 world's smooth roofs; `terrain` stays in saves and is left out of exports. Readers centre the footprint, ground the lowest point, and turn
 `front` toward the street.
+
+`machines` is there when the building has machine parts:
+
+```json
+"machines": { "version": 1,
+  "parts": [{ "id": 4, "type": "trap_darts", "pos": {}, "yaw": 0, "bounds": {},
+              "time": 2, "reach": 6.5 }],
+  "links": [[1, 4], [2, 4, "reset"], [7, 8, "belt"]] }
+```
+
+- A part is its decor entry plus what the blocks around it decide: `reach` (metres a
+  dart, flame, wire, trap head or lift can go), `swing` (radians, blades) and `floor`
+  (the colour a hidden part blends into). Coordinates are those of `world`.
+- Link ports: none = signal, `reset`, `belt`, `cable`, `rope`.
+- In Godot, `MachineWorks.load_table(table)` builds and `step` runs it; `harmed` says who
+  a trap hurt and how much. What that does to them is up to the game.
+- Files without `machines` load as before, and readers that don't know it can skip it.
+- Torches switched by a link keep that link only in `world.links`.
 
 ## Stairs, ladders and templates
 

@@ -107,7 +107,7 @@ static func axis_basis(axis: int) -> Basis:
 
 
 static func bounds_of(decor: Dictionary) -> AABB:
-	return DecorShape.bounds(decor)
+	return PartShape.saved_bounds(decor)
 
 
 static func shape_of(decor: Dictionary) -> Shape:
@@ -118,7 +118,7 @@ static func shape_of(decor: Dictionary) -> Shape:
 	var box := bounds_of(decor)
 	s.centre = box.get_center()
 	s.size = box.size
-	var yaw := DecorShape.yaw_of(decor)
+	var yaw := PartShape.yaw_of(decor)
 	s.dir = Vector3.UP if decor.get("up", false) else Vector3(roundf(sin(yaw)), 0, roundf(cos(yaw)))
 	s.axis = 1 if s.dir.y != 0 else 0 if s.dir.x != 0 else 2
 	var a := axis_vector(s.axis)
@@ -286,7 +286,7 @@ static func clash(a: Dictionary, b: Dictionary) -> bool:
 	if other:
 		theirs = _solids(sb)
 	else:
-		theirs.append(DecorShape.bounds(b))
+		theirs.append(PartShape.saved_bounds(b))
 	for p in _solids(sa):
 		for q in theirs:
 			if p.grow(-0.01).intersects(q.grow(-0.01)): return true

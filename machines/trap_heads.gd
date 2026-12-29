@@ -47,7 +47,7 @@ func rebuild(mech: MechTraps, solid := false) -> void:
 				rod = _part(self, Vector3(0.2, 1, 0.2), Vector3.ZERO, IRON)
 			Kind.RAM:
 				var size := Vector3(MechTraps.SLAB, MechTraps.SLAB, 0.2)
-				head = Machines._leaf(size, Vector3(0, 0, -0.1)) if solid else Node3D.new()
+				head = MachineWorks._leaf(size, Vector3(0, 0, -0.1)) if solid else Node3D.new()
 				head.basis = turned
 				_part(head, size, Vector3(0, 0, -0.1), STONE)
 				for x: float in [-0.8, 0, 0.8]:
@@ -69,7 +69,7 @@ func rebuild(mech: MechTraps, solid := false) -> void:
 
 
 static func _part(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
-	return Machines._block(parent, size, at, color)
+	return MachineWorks._block(parent, size, at, color)
 
 
 ## A rough stone: a sphere of few faces with dents, flat shaded.

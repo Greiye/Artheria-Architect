@@ -63,7 +63,7 @@ static func cable_problem(a: Dictionary, b: Dictionary) -> String:
 
 ## Where cables join a part.
 static func terminal(decor: Dictionary) -> Vector3:
-	var box := DecorShape.bounds(decor)
+	var box := PartShape.saved_bounds(decor)
 	return Vector3(box.get_center().x, box.end.y - 0.03, box.get_center().z)
 
 
@@ -73,10 +73,10 @@ func _init(decor: Array, links: Array = [], previous: ElectricSim = null) -> voi
 		time = previous.time
 		previous._bank()
 	for d: Variant in decor:
-		var type := DecorShape.type_of(d)
+		var type := PartShape.type_of(d)
 		if not is_part(type):
 			continue
-		var id := DecorShape.id_of(d)
+		var id := PartShape.id_of(d)
 		var was: int = previous._index.get(id, -1) if previous != null else -1
 		if was >= 0 and previous.types[was] != type:
 			was = -1
@@ -87,7 +87,7 @@ func _init(decor: Array, links: Array = [], previous: ElectricSim = null) -> voi
 		_on.append(previous._on[was] if was >= 0 else 1)
 		_supply.append(previous._supply[was] if was >= 0 else 0.0)
 		_charge.append(previous._charge[was] if was >= 0 else CAPACITY if type == "elec_battery" else 0.0)
-	for l: BuildWorld.LogicLink in links:
+	for l: MachineSite.LogicLink in links:
 		if l.port == "cable" and _index.has(l.from) and _index.has(l.to):
 			_wires[_index[l.from]].append(_index[l.to])
 			_wires[_index[l.to]].append(_index[l.from])

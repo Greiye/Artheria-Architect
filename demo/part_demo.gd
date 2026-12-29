@@ -191,7 +191,7 @@ static func scene_of(type: String) -> Dictionary:
 				"lines": ["A gearbox takes rotation round a corner.", "The far side turns the other way.", "R chooses which two faces stay closed."], "act": wind}
 		RotationParts.Kind.PULLEY:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, Vector3(1, 3, 3), X), _part(4, "mech_shaft", Vector3(2, 3, 3), X)],
-				"links": [BuildWorld.LogicLink.new(2, 3, "belt")],
+				"links": [MachineSite.LogicLink.new(2, 3, "belt")],
 				"lines": ["Drag with Link from one pulley to another to stretch a belt.",
 					"Both turn the same way at the same speed, up to %d m apart." % int(RotationParts.MAX_BELT)], "act": wind}
 		RotationParts.Kind.CLUTCH:
@@ -219,7 +219,7 @@ static func scene_of(type: String) -> Dictionary:
 			var gate := MachineCatalog.part_json("mech_portcullis", Vector3(1, -3.5, 0), 0)
 			gate.id = 3
 			return {"parts": [crank, _part(2, "mech_gearshift", X, X), _part(4, type, X * 2, X, {"inv": true}), gate],
-				"links": [BuildWorld.LogicLink.new(4, 3, "rope")],
+				"links": [MachineSite.LogicLink.new(4, 3, "rope")],
 				"lines": ["Drag a rope with Link from a winch to a portcullis.", "One metre a turn, and it stays where the shaft stops.",
 					"Turned the other way it comes down, but never on someone."], "act": there_and_back}
 		RotationParts.Kind.BRIDGE:

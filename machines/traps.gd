@@ -42,7 +42,7 @@ static func row_of(type: String) -> Dictionary:
 
 ## A shock floor's box, or all a turret can reach: half a disc in front of it.
 static func electric_zone(decor: Dictionary) -> AABB:
-	var at := DecorShape.place(DecorShape.pos_of(decor), DecorShape.yaw_of(decor))
+	var at := PartShape.place(PartShape.pos_of(decor), PartShape.yaw_of(decor))
 	if decor.type == "trap_shock":
 		return at * (ELECTRICAL.trap_shock.box as AABB)
 	var far: float = ELECTRICAL.trap_turret.reach
@@ -77,38 +77,24 @@ static func mech_zone(s: RotationParts.Shape, reach: float, swing := MechTraps.S
 
 ## Where the part hurts, or where a tripwire's wire runs, in the world. Meant for
 ## parts turned by quarters. NONE for any other part.
-static func zone(world: BuildWorld, decor: Dictionary) -> AABB:
+static func zone(world: MachineSite, decor: Dictionary) -> AABB:
 	var wire: bool = decor.type == "logic_tripwire"
 	if not wire and not TABLE.has(decor.type):
-		return DecorShape.NONE
+		return PartShape.NONE
 	var box: AABB = WIRE if wire else TABLE[decor.type].box
 	var reach: float = WIRE_REACH if wire else TABLE[decor.type].get("reach", 0.0)
-	var at := DecorShape.place(DecorShape.pos_of(decor), DecorShape.yaw_of(decor))
+	var at := PartShape.place(PartShape.pos_of(decor), PartShape.yaw_of(decor))
 	if reach > 0:
 		var from := at * Vector3(box.get_center().x, box.get_center().y, box.position.z)
-		box.size.z = clear_way(world, from, at.basis.z, reach)
+		box.size.z = world.reaches.get(PartShape.id_of(decor), -1.0)
+		if box.size.z < 0:
+			box.size.z = world.clear_way(from, at.basis.z, reach)
 	return at * box
-
-
-## Metres from a point to the first block, wall or piece, up to reach.
-static func clear_way(world: BuildWorld, from: Vector3, dir: Vector3, reach: float) -> float:
-	const LONG := 0.5
-	const SHORT := 0.05
-	var free := 0.0
-	while free < reach and not _hits(world, from, dir, free, LONG):
-		free += LONG
-	while free < reach and not _hits(world, from, dir, free, SHORT):
-		free += SHORT
-	return minf(free, reach)
-
-
-static func _hits(world: BuildWorld, from: Vector3, dir: Vector3, at: float, length: float) -> bool:
-	return world.touches_anything(AABB(from + dir * at, dir * length).abs().grow(0.01))
 
 
 ## Does a body standing at feet touch this zone?
 static func touches(box: AABB, feet: Vector3) -> bool:
-	return DecorShape.has_bounds(box) \
+	return PartShape.has_bounds(box) \
 			and feet.y < box.end.y and feet.y + BODY_HEIGHT > box.position.y \
 			and feet.x > box.position.x - BODY_RADIUS and feet.x < box.end.x + BODY_RADIUS \
 			and feet.z > box.position.z - BODY_RADIUS and feet.z < box.end.z + BODY_RADIUS
@@ -118,25 +104,25 @@ static func touches(box: AABB, feet: Vector3) -> bool:
 ## {id, kind, harm, hit or damage, warn, hold, rearm (0 = once), min, max}. A
 ## mechanical trap has driven = true in place of the times, and the box is all its
 ## head can reach. An electrical one has powered = true.
-static func hazards(world: BuildWorld) -> Array:
+static func hazards(world: MachineSite) -> Array:
 	var out := []
 	for d: Variant in world.decor:
-		var type := DecorShape.type_of(d)
+		var type := PartShape.type_of(d)
 		if not TABLE.has(type):
 			continue
 		var row: Dictionary = TABLE[type]
 		var box := zone(world, d)
-		var h := {"id": DecorShape.id_of(d), "kind": type, "harm": row.harm, "warn": row.warn, "hold": row.hold,
+		var h := {"id": PartShape.id_of(d), "kind": type, "harm": row.harm, "warn": row.warn, "hold": row.hold,
 				"rearm": rearm_of(d), "min": _row(box.position), "max": _row(box.end)}
 		var how := "hit" if row.has("hit") else "damage"
 		h[how] = row[how]
 		out.append(h)
 	for d: Variant in world.decor:
-		var row: Dictionary = ELECTRICAL.get(DecorShape.type_of(d), {})
+		var row: Dictionary = ELECTRICAL.get(PartShape.type_of(d), {})
 		if row.is_empty():
 			continue
 		var box := electric_zone(d)
-		var h := {"id": DecorShape.id_of(d), "kind": d.type, "harm": row.harm, "powered": true, "min": _row(box.position), "max": _row(box.end)}
+		var h := {"id": PartShape.id_of(d), "kind": d.type, "harm": row.harm, "powered": true, "min": _row(box.position), "max": _row(box.end)}
 		var how := "hit" if row.has("hit") else "damage"
 		h[how] = row[how]
 		out.append(h)
@@ -159,28 +145,3 @@ static func _row(v: Vector3) -> Array:
 static func rearm_of(decor: Dictionary) -> float:
 	var time := JsonText.num(decor.get("time"))
 	return maxf(time, 0) if time != 0 else MachineCatalog.parts[decor.type].time
-
-
-## Cells a trapdoor takes the place of, with its top at floor height.
-static func trapdoor_cells(decor: Dictionary) -> Array[int]:
-	var box := DecorShape.bounds(decor)
-	var keys: Array[int] = []
-	for x in range(roundi(box.position.x * 2), roundi(box.end.x * 2)):
-		for z in range(roundi(box.position.z * 2), roundi(box.end.z * 2)):
-			keys.append(NodeKey.cell(x, roundi(box.end.y * 2) - 1, z))
-	return keys
-
-
-## "" when a trapdoor can go here, else the reason.
-static func trapdoor_problem(world: BuildWorld, decor: Dictionary) -> String:
-	var box := DecorShape.bounds(decor)
-	if absf(box.end.y * 2 - roundf(box.end.y * 2)) > 0.01:
-		return "A trapdoor goes in a block floor."
-	var keys := trapdoor_cells(decor)
-	if not keys.all(func(k: int) -> bool: return world.cells.has(k)):
-		return "A trapdoor takes the place of 1 x 1 m of block floor."
-	var low := box.end.y - 1.0
-	if keys.any(func(k: int) -> bool: return world.cells.has(k - 1)) \
-			or world.terrain.highest_under(box) > low + 0.01:
-		return "A trapdoor needs room to fall below it."
-	return ""

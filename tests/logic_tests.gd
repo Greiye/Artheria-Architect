@@ -32,7 +32,7 @@ static func _copy(w: BuildWorld, change := {}) -> BuildWorld:
 
 
 static func _links(w: BuildWorld) -> Array:
-	return w.links.map(func(l: BuildWorld.LogicLink) -> Array: return [l.from, l.to, l.port])
+	return w.links.map(func(l: MachineSite.LogicLink) -> Array: return [l.from, l.to, l.port])
 
 
 static func _gates(t: TestRun) -> void:

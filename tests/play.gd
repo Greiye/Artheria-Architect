@@ -585,7 +585,7 @@ func _traps() -> void:
 	await _hold(KEY_D, true)
 	await _frames(110)
 	t.check(sim.call().openness(gate) == 0, "trap hall: it falls behind the player")
-	t.check(m.machines.traps.hits >= 1 and m.machines.traps.lost >= 35, "trap hall: the spikes hit and are counted")
+	t.check(m.machines.hits >= 1 and m.machines.lost >= 35, "trap hall: the spikes hit and are counted")
 	t.check(m.ui.hint.text.contains("health lost"), "trap hall: and shown")
 	await _frames(140)
 	await _hold(KEY_D, false)
@@ -636,7 +636,7 @@ func _works() -> void:
 	await _frames(5)
 	m.player.position = Vector3(-3.5, 0.05, 0.25)
 	await _frames(60)
-	t.check(m.machines.traps.hits >= 1 and m.ui.hint.text.contains("Boulder"), "machine hall: the plate lets the boulder roll over the player")
+	t.check(m.machines.hits >= 1 and m.ui.hint.text.contains("Boulder"), "machine hall: the plate lets the boulder roll over the player")
 	m.player.position = Vector3(3, 0.05, 0.25)
 	await _frames(60)
 	t.check(of.call("mech_ram").pos > 0, "machine hall: the second plate sets the wall going")
@@ -668,19 +668,19 @@ func _vault() -> void:
 	await _frames(5)
 	m.player.position = Vector3(0.5, 0.05, 0.5)
 	await _frames(30)
-	t.check(m.machines.traps.hits >= 1 and m.machines.traps.lost > 5, "vault: the shock floor hurts")
+	t.check(m.machines.hits >= 1 and m.machines.lost > 5, "vault: the shock floor hurts")
 	m.player.position = Vector3(5.2, 0.05, 1.3)
 	await _frames(5)
-	var before: int = m.machines.traps.hits
+	var before: int = m.machines.hits
 	await _frames(240)
-	t.check(m.machines.traps.hits > before and m.ui.hint.text.contains("Turret"), "vault: a turret shoots the player")
+	t.check(m.machines.hits > before and m.ui.hint.text.contains("Turret"), "vault: a turret shoots the player")
 	m.machines.use(of.call("logic_lever"))
 	await _frames(20)
 	t.check(not m.machines.power.live(plate) and not m.machines.power.live(gun), "vault: the lever cuts the power")
-	before = m.machines.traps.hits
+	before = m.machines.hits
 	m.player.position = Vector3(0.5, 0.05, 0.5)
 	await _frames(120)
-	t.check(m.machines.traps.hits == before, "vault: nothing hurts without power")
+	t.check(m.machines.hits == before, "vault: nothing hurts without power")
 	await _key(KEY_ESCAPE)
 
 	_empty({"pitch": 0.8, "yaw": 0.5, "dist": 12.0})

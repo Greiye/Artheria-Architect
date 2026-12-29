@@ -15,20 +15,6 @@ const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats",
 	"decor", "markers", "roofs", "stations", "links", "reactions", "roomSettings", "weather", "liquids"]
 
 
-## Output of one machine part feeds another. Port is "", "reset" on a latch or trap,
-## "belt" between two pulleys, which carries rotation instead of a signal, or "cable"
-## between two electrical parts.
-class LogicLink:
-	var from: int
-	var to: int
-	var port: String
-
-	func _init(p_from: int, p_to: int, p_port := "") -> void:
-		from = p_from
-		to = p_to
-		port = p_port
-
-
 class EditRecord:
 	var before: Dictionary[int, RefCounted] = {}
 	var after: Dictionary[int, RefCounted] = {}
@@ -46,9 +32,6 @@ class EditRecord:
 	var reacted := false
 
 
-# Undo shares list entries with the live lists. So an edit replaces a decor entry,
-# it never changes one in place; only running state (a lever's "on") does that.
-var decor: Array = []
 var markers: Array = []
 ## Smooth roofs as saved. Records this version can't read stay in here.
 var roofs: Array = []:
@@ -61,8 +44,6 @@ var roofs: Array = []:
 			var r := RoofDef.from_json(roofs[i])
 			if r != null:
 				_roof_defs[i] = r
-## Signal links between machine parts (decor ids), see LogicSim.
-var links: Array = []
 ## Still liquid. It bears nothing, so it is not part of the support graph.
 var liquids := Liquids.new()
 ## Decay and overgrowth on the surfaces.
@@ -397,12 +378,12 @@ func place_decor(entry: Dictionary) -> int:
 	return id
 
 
-## A trapdoor and the hole it covers, as one edit. Ask Traps.trapdoor_problem first.
+## A trapdoor and the hole it covers, as one edit. Ask Trapdoors.problem first.
 func place_trapdoor(entry: Dictionary) -> int:
 	var id := _next_decor_id()
 	entry["id"] = id
 	_begin()
-	for k in Traps.trapdoor_cells(entry):
+	for k in Trapdoors.cells(entry):
 		_set_node(k, null)
 	decor.append(entry)
 	_settle()

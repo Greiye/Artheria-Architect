@@ -104,7 +104,7 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	for d: Variant in decor:
 		if d is Dictionary and d.get("type") == "mech_pulley": by_id[int(d.id)] = d
 	var belts: Array = []
-	for l: BuildWorld.LogicLink in links:
+	for l: MachineSite.LogicLink in links:
 		if l.port == "belt" and by_id.has(l.from) and by_id.has(l.to):
 			belts.append([RotationParts.shape_of(by_id[l.from]), RotationParts.shape_of(by_id[l.to]),
 				sim.first[sim._index[l.from]]])
@@ -147,7 +147,7 @@ static func still_mesh(part: Dictionary) -> ArrayMesh:
 	for piece: String in pieces:
 		for p: Array in pieces[piece]: tool.append_from(mesh_of(piece), 0, p[0])
 	var rest := Movers.rest_box(RotationParts.shape_of(part))
-	if DecorShape.has_bounds(rest):
+	if PartShape.has_bounds(rest):
 		var box := BoxMesh.new()
 		box.size = rest.size
 		tool.append_from(box, 0, Transform3D(Basis.IDENTITY, rest.get_center()))

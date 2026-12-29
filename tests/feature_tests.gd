@@ -362,10 +362,10 @@ static func _machines(t: TestRun) -> void:
 		var decor := w.decor.size()
 		w.stamp(part, Vector3i(30 + 12 * r - part.footprint.position.x, 0, 20 - part.footprint.position.y))
 		var added := w.links.slice(links)
-		var names := added.map(func(l: BuildWorld.LogicLink) -> String:
+		var names := added.map(func(l: MachineSite.LogicLink) -> String:
 			return "%s>%s:%s" % [w.decor_by_id(l.from).type, w.decor_by_id(l.to).type, l.port])
 		ok = ok and names == ["logic_lever>logic_latch:", "logic_button>logic_latch:reset", "logic_latch>mech_door:"]
-		ok = ok and added.all(func(l: BuildWorld.LogicLink) -> bool: return l.from > far and l.to > far)
+		ok = ok and added.all(func(l: MachineSite.LogicLink) -> bool: return l.from > far and l.to > far)
 		ok = ok and w.decor.slice(decor).all(w.mounted)
 		var sim := LogicSim.new(w)
 		sim.use(added[0].from)

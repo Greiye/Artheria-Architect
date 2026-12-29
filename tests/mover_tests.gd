@@ -87,7 +87,7 @@ static func _winch(t: TestRun) -> void:
 	var copy := BuildWorld.new()
 	r.w.cycle_link(r.id, r.gate)
 	copy.load_save(r.w.serialize())
-	t.check(copy.links.any(func(l: BuildWorld.LogicLink) -> bool: return l.port == "rope"), "rope: is saved")
+	t.check(copy.links.any(func(l: MachineSite.LogicLink) -> bool: return l.port == "rope"), "rope: is saved")
 
 
 static func _bridge(t: TestRun) -> void:
