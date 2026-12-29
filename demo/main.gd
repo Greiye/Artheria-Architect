@@ -1,17 +1,17 @@
 ## Artheria: Architect. Ties the parts together: the building (file, world), what
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
-## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift back), T/G pitch, V roll,
+## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, 4 mill, R yaw15 (Shift back), T/G pitch, V roll,
 ## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|
 ## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
 const WALLS_DOWN := 1.6  ## height of the cut, metres
-const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse"}
+const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse", KEY_4: "mill"}
 
 var file := BuildingExport.BuildingFile.new()
 var world := file.world
@@ -195,6 +195,9 @@ func open_scene(name: String) -> void:
 		return
 	if name == "gatehouse":
 		pawn.put(Vector3(-4, 0, 3))
+	elif name == "mill":
+		segment = 2  # the pawn's turn in the treadwheel
+		pawn.put(Vector3(9, 0, 4))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
 		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
@@ -202,6 +205,12 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Click both levers to raise the gate. Or press Play and use E.")
+	elif name == "mill":
+		player.start = Vector3(4.5, 0.1, 4)
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Click the lever to stop the millstone. Point at any part to read its speed and power.")
 
 
 func open_empty() -> void:

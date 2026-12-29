@@ -11,6 +11,7 @@ const VIEWS := {
 	"roofkit": {target = Vector3(0, 0.8, 0), dist = 20.0, yaw = 0.55},
 	"rotation": {target = Vector3(0, 1.2, 0), dist = 13.0, yaw = 0.55},
 	"features": {target = Vector3(0, 1.5, -1), dist = 34.0, yaw = 0.35, pitch = 0.7},
+	"mill": {target = Vector3(2, 2.4, 0), dist = 15.0, yaw = 0.95, pitch = 0.3},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -21,6 +22,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
+		"mill": ["Mill", _mill],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -154,3 +156,38 @@ static func _gatehouse(w: BuildWorld) -> void:
 	for l: Array in [[left, both], [right, both], [both, either], [plate, either], [either, gate], [press, door],
 			[night, torches[0]], [night, torches[1]]]:
 		w.cycle_link(l[0], l[1])
+
+
+## A windmill turns a millstone through a gearbox, with a clutch on a lever and a
+## torch that burns while the stone turns. Outside, a treadwheel for the pawn drives
+## a second stone.
+static func _mill(w: BuildWorld) -> void:
+	w.place(BuilderOps.room_keys(-6, -6, 6, 6, 1, 11, true), "plaster")
+	w.carve(BuilderOps.wall_run_keys(6, -4, 6, 5, 1, 9, true))  # open side, to see in
+	w.place_roof(w.roof_over(w.nodes_in_rect(-6, -6, 6, 6).keys().filter(NodeKey.is_wall), false, 45, "thatch"))
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, z: int, dir: Vector3) -> int:
+		return w.place_decor(RotationParts.json(type, Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25, dir))
+	w.place_decor(RotationParts.place("mech_windmill", Vector3(0.25, 4.25, 3.075), Z))
+	for z: int in [4, 3, 2]:
+		put.call("mech_shaft", 0, 8, z, Z)
+	put.call("mech_gearbox", 0, 8, 1, X)
+	var clutch: int = put.call("mech_clutch", 0, 7, 1, Y)
+	for y: int in [6, 5]:
+		put.call("mech_shaft", 0, y, 1, Y)
+	var sensor: int = put.call("mech_sensor", 0, 4, 1, Y)
+	put.call("mech_shaft", 0, 3, 1, Y)
+	w.place_decor(RotationParts.json("mech_millstone", Vector3(0.25, 1, 0.75), Y))
+
+	w.place_decor(RotationParts.json("mech_treadwheel", Vector3(6.25, 1.25, 1), Z))
+	for z: int in [0, -1]:
+		put.call("mech_shaft", 12, 2, z, Z)
+	put.call("mech_gearbox", 12, 2, -2, X)
+	w.place_decor(RotationParts.json("mech_millstone", Vector3(6.25, 0.5, -0.75), Y))
+
+	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(3.075, 1.5, 2.75), PI / 2, true))
+	var torch := w.place_decor(BuilderOps.decor_json("torch", Vector3(3.075, 2, -2.5), PI / 2))
+	w.cycle_link(lever, clutch)
+	w.cycle_link(sensor, torch)

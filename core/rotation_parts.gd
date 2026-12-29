@@ -62,15 +62,15 @@ static func is_part(type: Variant) -> bool:
 	return type is String and PARTS.has(type)
 
 
-static func takes_signal(kind: Kind) -> bool:
+static func takes_signal(kind: int) -> bool:
 	return kind == Kind.CLUTCH or kind == Kind.GEARSHIFT
 
 
-static func is_source(kind: Kind) -> bool:
+static func is_source(kind: int) -> bool:
 	return kind == Kind.CRANK or kind == Kind.TREADWHEEL or kind == Kind.WINDMILL
 
 
-static func is_cog(kind: Kind) -> bool:
+static func is_cog(kind: int) -> bool:
 	return kind == Kind.COG or kind == Kind.LARGE_COG
 
 
@@ -149,6 +149,15 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 	var n := axis_vector(n_axis) * signf(normal[n_axis])
 	var target: Shape = shape_of(on) if not on.is_empty() else null
 	var dir: Vector3
+	var click := point
+	var end: Variant = null # the axle end this face carries on
+	if target:
+		# Clicks land on the part itself; build from the edge of the space it takes.
+		var space := hold_box(on)
+		point[n_axis] = space.end[n_axis] if normal[n_axis] > 0 else space.position[n_axis]
+		for e: Array in target.ends:
+			if e[1] == n_axis and (e[0] - target.centre).dot(n) > 0.0: end = e[0]
+		if end != null: point = end
 	match kind:
 		Kind.MILLSTONE: dir = Vector3.UP
 		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK:
@@ -159,8 +168,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 			dir = [Vector3.RIGHT, Vector3.BACK, Vector3.UP][posmod(turn, 3)]
 			if target and kind != Kind.GEARBOX:
 				# Off the end of an axle, carry it on. Off the rim of a cog, mesh with it.
-				if target.ends.any(func(e: Array) -> bool: return e[1] == n_axis \
-						and (e[0] - target.centre).dot(n) > 0.0):
+				if end != null:
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind):
 					dir = axis_vector(target.axis)
@@ -170,7 +178,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		if kind == target.kind: c += n * (0.5 if kind == Kind.COG else 1.0)
 		else: # large and small mesh on the diagonal, on the side nearest the click
 			var side := axis_vector(3 - axis - n_axis)
-			c += (n + side * (1.0 if (point - c).dot(side) >= 0 else -1.0)) * 0.5
+			c += (n + side * (1.0 if (click - c).dot(side) >= 0 else -1.0)) * 0.5
 		return json(type, c, dir)
 	var half := reach(kind, axis)
 	var centre := Vector3.ZERO
@@ -211,6 +219,11 @@ static func hold_box(decor: Dictionary) -> AABB:
 	return box
 
 
+## The boxes a part fills, for clicking and for keeping others out.
+static func boxes(decor: Dictionary) -> Array[AABB]:
+	return _solids(shape_of(decor))
+
+
 static func _solids(s: Shape) -> Array[AABB]:
 	var at := func(centre: Vector3, half: Vector3) -> AABB: return AABB(centre - half, half * 2)
 	var thin := Vector3.ONE * 0.1
@@ -236,7 +249,11 @@ static func clash(a: Dictionary, b: Dictionary) -> bool:
 			and absf(sa.centre[sa.axis] - sb.centre[sa.axis]) < 0.1:
 		var radii := (0.25 if sa.kind == Kind.COG else 0.5) + (0.25 if sb.kind == Kind.COG else 0.5)
 		return sa.centre.distance_to(sb.centre) < radii - 0.1
-	var theirs: Array[AABB] = _solids(sb) if other else [bounds_of(b)] as Array[AABB]
+	var theirs: Array[AABB] = []
+	if other:
+		theirs = _solids(sb)
+	else:
+		theirs.append(DecorShape.bounds(b))
 	for p in _solids(sa):
 		for q in theirs:
 			if p.grow(-0.01).intersects(q.grow(-0.01)): return true

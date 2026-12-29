@@ -31,14 +31,19 @@ func sync(world: BuildWorld) -> void:
 	_decor_ids.clear()
 	for d: Variant in world.decor:
 		var box := DecorShape.bounds(d)
-		if DecorShape.has_bounds(box):
-			_decor.append(box)
+		if not DecorShape.has_bounds(box):
+			continue
+		# Between the corners of a large cog and around a shaft there is room for other parts.
+		var boxes: Array[AABB] = [box]
+		if RotationParts.is_part(d.type):
+			boxes = RotationParts.boxes(d)
+		for b in boxes:
+			_decor.append(b)
 			_decor_ids.append(DecorShape.id_of(d))
 
 
 func box_of_decor(id: int) -> AABB:
-	var i := _decor_ids.find(id)
-	return _decor[i] if i >= 0 else DecorShape.NONE
+	return DecorShape.bounds(_world.decor_by_id(id))
 
 
 ## The nearest thing along a ray, or null. Nothing above the cut is hit but the

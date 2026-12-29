@@ -139,6 +139,16 @@ func _batch(piece: String, mesh: Mesh, material: Material, count: int) -> MultiM
 	return mm
 
 
+## One part as a single still mesh, in world space, for ghosts.
+static func still_mesh(part: Dictionary) -> ArrayMesh:
+	var pieces := {}
+	_pieces(RotationParts.shape_of(part), 0, pieces)
+	var tool := SurfaceTool.new()
+	for piece: String in pieces:
+		for p: Array in pieces[piece]: tool.append_from(mesh_of(piece), 0, p[0])
+	return tool.commit()
+
+
 ## Which pieces a part is drawn with: [transform, rotor, speed factor] each.
 static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> void:
 	var K := RotationParts.Kind

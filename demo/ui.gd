@@ -66,6 +66,13 @@ func _ready() -> void:
 	_build_top(root)
 	_build_dock(root)
 	_build_export(root)
+	var demo := m.machines.demo
+	demo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	demo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	demo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	demo.offset_right = -10
+	demo.offset_bottom = -202
+	root.add_child(demo)
 	_files.access = FileDialog.ACCESS_FILESYSTEM
 	_files.file_selected.connect(func(path: String) -> void: _on_file.call(path))
 	add_child(_files)
@@ -164,6 +171,7 @@ func _build_top(root: Control) -> void:
 		button("Yard", m.open_scene.bind("yard"), "Key 1"),
 		button("Tavern", m.open_scene.bind("tavern"), "Key 2"),
 		button("Gatehouse", m.open_scene.bind("gatehouse"), "Key 3: levers, gates and a portcullis"),
+		button("Mill", m.open_scene.bind("mill"), "Key 4: a windmill and a treadwheel grind grain"),
 		_play,
 	]:
 		top_left.add_child(b)
@@ -328,13 +336,14 @@ func _tools() -> Array:
 					tools.append([Kind.DECOR, id, def.name, _decor_hint(def)])
 		["Machines", _]:
 			tools = [
-				[Kind.USE, "use", "Use", "Click a lever or button to work it."],
-				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it)."],
+				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
+				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill."],
 			]
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				tools.append([Kind.PART, id, def.name, def.hint + (" Click the floor to place. R rotates."
+				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
+						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
 						if def.floor_only else " Click a wall or floor to place.")])
 		["Blueprints", _]:
 			tools = [[Kind.COPY, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room."]]

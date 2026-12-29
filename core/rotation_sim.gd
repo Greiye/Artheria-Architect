@@ -336,6 +336,11 @@ func set_worked(id: int, on: bool) -> void:
 
 
 # ---------- questions ----------
+## A RotationParts.Kind, or -1 for anything that doesn't turn.
+func kind_of(id: int) -> int:
+	return shapes[_index[id]].kind if _index.has(id) else -1
+
+
 func angle(rotor: int) -> float:
 	return phase[rotor] + rpm[rotor] * RATE * time
 

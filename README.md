@@ -93,6 +93,33 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
   `time`), links are the optional world field `links`: `[from, to]` or
   `[from, to, "reset"]`, by decor id. The games do not run machines yet.
 
+## Rotating machines: shafts, cogs and belts
+
+Also in the **Machines** tab, with rules close to Create's. Press **Mill** (key 4) for
+a windmill and a treadwheel that grind grain.
+
+| Group | Parts |
+|---|---|
+| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub) |
+| Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
+| Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
+| Use power | Millstone |
+
+- **Place:** parts sit on a 0.5 m grid and hold on to each other, so click the end
+  of a shaft to extend it in mid-air. R turns a part.
+- **Hold H** over a part, or with one in hand, for a moving demo of how it works.
+- **Speed and power:** a small cog driven by a large one turns twice as fast. What
+  a part costs rises with its speed; a network that asks for more than its sources
+  give stops and shows amber. Sources that fight, impossible loops and anything over
+  256 rpm jam and show red. Point at a part with **Use** to read its numbers.
+- **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
+  steps a sensor through its speeds.
+- Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
+  `[from, to, "belt"]`. The games do not run machines yet.
+- `core/rotation_parts.gd` has the part table and placement, `core/rotation_sim.gd`
+  solves a network only when something in it changes, and `demo/rotation_view.gd`
+  spins everything on the GPU.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**
