@@ -19,7 +19,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
 			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
 		await part.call()
@@ -117,6 +117,26 @@ func _opens() -> void:
 	t.check(m.tools.hit_at(_at(Vector3(1, 0.5, 1))).key == NodeKey.cell(2, 0, 2), "walls down: the floor can be clicked")
 	m.set_walls_down(false)
 	t.check(m.tools.hit_at(_at(Vector3(1, 0.5, 1))).key != NodeKey.cell(2, 0, 2), "walls up: the roof is in the way")
+
+
+func _fits_the_window() -> void:
+	var ui := m.ui
+	var wide := []
+	for tab: String in BuilderUi.TABS:
+		if tab in BuilderUi.NOT_YET:
+			continue
+		ui.tab = tab
+		for group: String in BuilderUi.GROUPS.get(tab, [""]):
+			ui.group[tab] = group
+			ui.rebuild_tools()
+			await _frames(2)
+			if ui.dock.size.x > root.size.x:
+				wide.append([tab, group])
+	t.check(wide.is_empty(), "panels: every tab fits a 1280 px window %s" % [wide])
+	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
+	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
+	ui.tab = "Build"
+	ui.rebuild_tools()
 
 
 func _builds() -> void:
