@@ -10,6 +10,7 @@ const SUITES := {
 	"logic": preload("logic_tests.gd"),
 	"reactions": preload("reaction_tests.gd"),
 	"frames": preload("frame_tests.gd"),
+	"trims": preload("trim_tests.gd"),
 	"rotation": preload("rotation_tests.gd"),
 	"traps": preload("trap_tests.gd"),
 	"mechtraps": preload("mech_trap_tests.gd"),
