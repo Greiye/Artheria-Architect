@@ -56,6 +56,7 @@ func play() -> void:
 	m.camera.target = position + Vector3.UP
 	m.camera.look()
 	m.hidden.playing = true
+	m.moods.playing = true
 	m.tools.cancel()
 	m.ui.refresh_buttons()
 	m.say("Play: WASD move · Shift sprint · Space jump · E use or pick/drop · Esc return to build")
@@ -68,6 +69,7 @@ func stop(restore := true) -> void:
 	playing = false
 	visible = false
 	m.hidden.playing = false
+	m.moods.playing = false
 	_jump = false
 	_hold("")
 	m.ui.refresh_buttons()

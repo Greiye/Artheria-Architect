@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines,
-			_pawn, _rooms, _hidden_rooms, _plays, _saves]:
+			_pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -415,6 +415,62 @@ func _hidden_rooms() -> void:
 	t.check(not m.hidden.playing and m.hidden.covers() == 0 and m.world.room_settings.is_empty(), "hidden: another building starts clean")
 	m.ui.rooms_button.button_pressed = false
 	m.player.start = Player.START
+
+
+func _press_control(on: Control) -> void:
+	var at := on.get_global_rect().get_center()
+	await _move(at)
+	await _button(at, true)
+	await _button(at, false)
+
+
+func _moods() -> void:
+	m.open_scene("seed")
+	await _rooms_found()
+	m.ui.rooms_button.button_pressed = true
+	m.ui.room_panel.select(m.rooms.rooms.list[0])
+	await _frames(3)
+	var controls := m.moods.controls
+	var crypt := RoomMood.clean(RoomMood.PRESETS[2].mood)
+	await _press_control(controls._presets.get_child(3))
+	t.check(m.moods.mood_of(m.ui.room_panel.selected) == crypt and m.world.room_settings.size() == 1, "mood: a click on a preset")
+	t.check(m.moods.view._boxes > 0 and m.moods.sound._sound == "drone", "mood: drawn and heard")
+	await _rooms_found()
+	var drawn: RoomMoodView.Drawn = m.moods.view._drawn.values()[0]
+	var light := drawn.lights[0]
+	controls._sliders.bright.value = 1.0
+	t.check(drawn.lights[0] == light and light.ambient_color_energy == 1.0
+			and m.moods.mood_of(m.ui.room_panel.selected) == crypt, "mood: a slider only previews")
+	controls._sliders.bright.drag_ended.emit(true)
+	await _rooms_found()
+	t.check(m.moods.mood_of(m.ui.room_panel.selected).bright == 1.0 and drawn.lights[0] == light, "mood: set on release")
+	await _key(KEY_Z, true)
+	await _rooms_found()
+	t.check(m.moods.mood_of(m.ui.room_panel.selected) == crypt and is_equal_approx(controls._sliders.bright.value, crypt.bright),
+			"mood: Ctrl+Z")
+	t.check(JsonText.parse(BuildingExport.export_text(m.file)).rooms[0].mood.fog == crypt.fog, "mood: in the exported file")
+	m.ui.rooms_button.button_pressed = false
+	t.check(m.moods.sound._sound == "", "mood: silent with the panel shut")
+
+	m.player.start = Vector3(0, 0.6, 2)
+	m.player.toggle()
+	await _frames(20)
+	t.check(m.moods.sound._sound == "drone", "mood: heard inside in Play")
+	m.player.position = Vector3(20, 0.1, 0)
+	await _frames(20)
+	t.check(m.moods.sound._sound == "", "mood: not outside")
+	await _key(KEY_ESCAPE)
+	m.player.start = Player.START
+	m.open_scene("seed")
+	t.check(m.moods.view._boxes == 0, "mood: another building starts clean")
+
+	m.day.keep_daylight = true
+	m.advance_segment()
+	await _frames(300)
+	t.check(m.day._hour == DayRig.DAYLIGHT and not m.day.is_processing(), "sun: keeps daylight")
+	m.day.keep_daylight = false
+	await _frames(300)
+	t.check(m.day._hour == DayCycle.hour_of(m.segment), "sun: back to the clock")
 
 
 func _plays() -> void:

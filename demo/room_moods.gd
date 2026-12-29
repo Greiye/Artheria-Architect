@@ -13,23 +13,25 @@ var playing := false:
 	set(on):
 		playing = on
 		set_process(on)
-		if not on:
-			sound.play(mood_of(_panel.selected))
+		_wait = 0.0
+		_show()
 
-var listener: Node3D  ## the player
 var view := RoomMoodView.new()
 var sound := RoomSound.new()
 var controls := RoomMoodPanel.new()
 
 var _rooms: RoomView
 var _panel: RoomPanel
+var _listener: Node3D
 var _world: BuildWorld
 var _settings: RoomSettings
 var _by_column := {}  # made when someone walks, not on every edit
 var _wait := 0.0
 
 
-func _init(rooms: RoomView, panel: RoomPanel) -> void:
+## listener: the player.
+func _init(rooms: RoomView, panel: RoomPanel, listener: Node3D) -> void:
+	_listener = listener
 	_rooms = rooms
 	_panel = panel
 	set_process(false)
@@ -40,6 +42,7 @@ func _init(rooms: RoomView, panel: RoomPanel) -> void:
 	controls.chosen.connect(_choose)
 	rooms.changed.connect(refresh)
 	panel.room_selected.connect(func(_room: Rooms.Room) -> void: _show())
+	panel.visibility_changed.connect(_show)
 
 
 ## After an edit, undo or load.
@@ -54,6 +57,8 @@ func setup(world: BuildWorld) -> void:
 func refresh() -> void:
 	_by_column = {}
 	if _world == null or _rooms.rooms == null:
+		view.clear()
+		sound.play({})
 		return
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	_settings.resolve(_rooms.rooms.list)
@@ -69,17 +74,17 @@ func _show() -> void:
 	var mood := mood_of(_panel.selected)
 	controls.show_mood(mood)
 	if not playing:
-		sound.play(mood)
+		sound.play(mood if _panel.visible else {})
 
 
 func _process(delta: float) -> void:
 	_wait -= delta
-	if _wait > 0.0 or _rooms.rooms == null or listener == null:
+	if _wait > 0.0 or _rooms.rooms == null:
 		return
 	_wait = LOOK_EVERY
 	if _by_column.is_empty():
 		_by_column = RoomMood.index(_rooms.rooms.list)
-	sound.play(mood_of(RoomMood.room_at(_by_column, listener.global_position + Vector3.UP)))
+	sound.play(mood_of(RoomMood.room_at(_by_column, _listener.global_position + Vector3.UP)))
 
 
 func _preview(mood: Dictionary) -> void:

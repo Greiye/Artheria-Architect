@@ -45,6 +45,11 @@ func sync(rooms: Array[Rooms.Room], settings: RoomSettings, near := Vector3.ZERO
 		_draw_room(m[1], m[2], m[3])
 
 
+func clear() -> void:
+	for shape: int in _drawn.keys():
+		_drop(shape)
+
+
 ## One room, also while a slider moves.
 func show_mood(room: Rooms.Room, mood: Dictionary) -> void:
 	_draw_room(room, mood, _shape(room))

@@ -35,6 +35,7 @@ var sites := SiteTools.new(self)
 var tools := BuildTools.new(self)
 var ui := BuilderUi.new(self)
 var hidden: HiddenRoomTool  ## made in _ready: its switch goes into the UI
+var moods: RoomMoods  ## the same
 
 # What the decor nodes were made for; entries are replaced, never changed.
 var _decor: Array = []
@@ -48,6 +49,9 @@ func _ready() -> void:
 	hidden.edited.connect(changed)
 	hidden.covers_changed.connect(machines.apply_cut)
 	add_child(hidden)
+	moods = RoomMoods.new(rooms, ui.room_panel, player)
+	moods.edited.connect(changed)
+	add_child(moods)
 	picker.sync(world)
 
 	var args := {}
@@ -103,6 +107,7 @@ func changed() -> void:
 	pawn.forget_ways()
 	rooms.refresh(world)
 	hidden.setup(world, machines.sim)
+	moods.setup(world)
 	ui.refresh_stats()
 	ui.refresh_segment()
 
