@@ -88,12 +88,9 @@ public static class MeshBuilder
     }
 
     // Face templates: (normal, corner min/max selectors). Index: 0 +x, 1 -x,
-    // 2 +y, 3 -y, 4 +z, 5 -z. Every quad winds counter-clockwise seen from
-    // outside (cross(b-a, c-a) parallel to the normal) so Godot's default
-    // cull_back keeps the near face. The four side templates originally
-    // wound inward: near walls were culled and the far inner face showed
-    // through — the see-through blocks Michael reported 2026-12-26.
-    // Regression-tested in tests (winding: *).
+    // 2 +y, 3 -y, 4 +z, 5 -z. Every loop runs counter-clockwise seen from
+    // outside, so cross(b-a, c-a) is the outward normal. Acc.Tri turns it
+    // round for Godot.
     private static readonly (double nx, double ny, double nz, int[] c)[] Faces =
     {
         (1, 0, 0, new[] { 1,0,1, 1,0,0, 1,1,0, 1,1,1 }),
@@ -109,6 +106,16 @@ public static class MeshBuilder
         public readonly List<float> V = new(), N = new(), C = new(), U = new();
         public readonly List<int> I = new();
 
+        /// <summary>Emit a triangle given counter-clockwise from outside.
+        /// Godot's front side is clockwise, for culling, lighting and trimesh
+        /// collision alike, so the last two corners swap here and nowhere
+        /// else. Do not hide a mistake here with cull_disabled: that flips
+        /// the normals and leaves collision inside out.</summary>
+        private void Tri(int a, int b, int c)
+        {
+            I.Add(a); I.Add(c); I.Add(b);
+        }
+
         public void Quad(Vec3 min, Vec3 max, int face, (double r, double g, double b) col, int tile)
         {
             var (nx, ny, nz, c) = Faces[face];
@@ -123,8 +130,8 @@ public static class MeshBuilder
                 C.Add((float)col.r); C.Add((float)col.g); C.Add((float)col.b);
                 U.Add(tile); U.Add((float)BuilderCatalog.TileLum[tile]);
             }
-            I.Add(baseIdx); I.Add(baseIdx + 1); I.Add(baseIdx + 2);
-            I.Add(baseIdx); I.Add(baseIdx + 2); I.Add(baseIdx + 3);
+            Tri(baseIdx, baseIdx + 1, baseIdx + 2);
+            Tri(baseIdx, baseIdx + 2, baseIdx + 3);
         }
 
         public void Box(Vec3 min, Vec3 max, (double r, double g, double b) col, int tile)
@@ -138,7 +145,7 @@ public static class MeshBuilder
         {
             // corners indexed by (sx, sy, sz) bits: i = (sx>0?1:0)|(sy>0?2:0)|(sz>0?4:0)
             // Corner bits x=1, y=2, z=4; each quad is a planar loop
-            // (winding fixed by the normal check below).
+            // (direction fixed by the normal check below).
             int[][] quads =
             {
                 new[] { 1, 5, 7, 3 }, // +x
@@ -160,7 +167,7 @@ public static class MeshBuilder
                 double len = Math.Max(n.Length, 1e-9);
                 n = new Vec3(n.X / len * sign, n.Y / len * sign, n.Z / len * sign);
                 var q = quads[f];
-                // Ensure winding faces outward: cross(b-a, c-a) must agree with n.
+                // Counter-clockwise from outside: cross(b-a, c-a) must agree with n.
                 var a = corners[q[0]]; var b = corners[q[1]]; var cc = corners[q[2]];
                 var cr = Cross(b - a, cc - a);
                 if (cr.X * n.X + cr.Y * n.Y + cr.Z * n.Z < 0)
@@ -174,8 +181,8 @@ public static class MeshBuilder
                     C.Add((float)col.r); C.Add((float)col.g); C.Add((float)col.b);
                     U.Add(tile); U.Add((float)BuilderCatalog.TileLum[tile]);
                 }
-                I.Add(baseIdx); I.Add(baseIdx + 1); I.Add(baseIdx + 2);
-                I.Add(baseIdx); I.Add(baseIdx + 2); I.Add(baseIdx + 3);
+                Tri(baseIdx, baseIdx + 1, baseIdx + 2);
+                Tri(baseIdx, baseIdx + 2, baseIdx + 3);
             }
             _ = centre;
         }
@@ -213,7 +220,7 @@ public static class MeshBuilder
                 }
                 for (int i = 1; i + 1 < idx.Length; i++)
                 {
-                    I.Add(baseIdx); I.Add(baseIdx + i); I.Add(baseIdx + i + 1);
+                    Tri(baseIdx, baseIdx + i, baseIdx + i + 1);
                 }
             }
         }
