@@ -10,7 +10,8 @@ extends RefCounted
 
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
-		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO }
+		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
+		WINCH, BRIDGE, LIFT }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -57,6 +58,12 @@ const PARTS := {
 		"load": 1.0, "hint": "Held back while its shaft turns. Rolls when the shaft stops, so put a clutch before it."},
 	"mech_dynamo": {"kind": Kind.DYNAMO, "name": "Dynamo", "w": 0.5, "d": 0.5, "price": 70,
 		"load": 1.0, "hint": "Makes electric power, more the faster it turns. Link cables to it."},
+	"mech_winch": {"kind": Kind.WINCH, "name": "Winch", "w": 0.5, "d": 0.5, "price": 60,
+		"load": 1.0, "hint": "Raises a portcullis when turned one way, lowers it the other way. Link its rope to the portcullis."},
+	"mech_bridge": {"kind": Kind.BRIDGE, "name": "Drawbridge", "w": 0.5, "d": 0.5, "price": 150,
+		"load": 2.0, "hint": "A 2.5 x 4 m deck. Click the side of a bank, just under its top. Turning its shaft raises or lowers it."},
+	"mech_lift": {"kind": Kind.LIFT, "name": "Lift", "w": 0.5, "d": 0.5, "price": 150,
+		"load": 2.0, "hint": "A 2.5 x 2 m platform that carries you up or down as its shaft turns. Adjust sets how high."},
 }
 
 
@@ -179,6 +186,10 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 			if n.y == 0 or (kind == Kind.CRANK and target and n.y > 0): dir = n
 			elif kind == Kind.WINDMILL or n.y < 0: return {}
 			else: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
+		Kind.BRIDGE, Kind.LIFT:  # away from the wall clicked, else by R
+			if end != null: dir = n * (1.0 if turn % 2 == 0 else -1.0)
+			elif n.y == 0: dir = Vector3.UP.cross(n)
+			else: dir = [Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT, Vector3.BACK][posmod(turn, 4)]
 		_:
 			dir = [Vector3.RIGHT, Vector3.BACK, Vector3.UP][posmod(turn, 3)]
 			if target and kind != Kind.GEARBOX:
@@ -187,7 +198,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind):
 					dir = axis_vector(target.axis)
-	if kind == Kind.BLADE and dir.y != 0: return {}
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre
@@ -261,7 +272,9 @@ static func _solids(s: Shape) -> Array[AABB]:
 	return [at.call(s.centre, s.size / 2)]
 
 
+## At least one of the two is a rotating part.
 static func clash(a: Dictionary, b: Dictionary) -> bool:
+	if not is_part(a.type): return clash(b, a)
 	var other := is_part(b.type)
 	var sa := shape_of(a)
 	var sb: Shape = shape_of(b) if other else null

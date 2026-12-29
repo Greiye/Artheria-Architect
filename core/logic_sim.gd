@@ -27,6 +27,7 @@ class Part:
 	var was_on: bool  ## the input a step ago
 	var due := -1  ## step at which the running timer ends
 	var open := 0.0  ## 0 shut to 1 open
+	var driven := -1.0  ## how far a winch holds it open; -1 = no rope, signals move it
 	var blocked: bool
 	var phase := Phase.READY  ## of a trap
 	var strikes := 0
@@ -81,6 +82,8 @@ func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void
 		_index[p.id] = _parts.size()
 		_parts.append(p)
 	for l: BuildWorld.LogicLink in world.links:
+		if l.port == "rope" and _index.has(l.to):
+			_parts[_index[l.to]].driven = 0.0
 		if not _index.has(l.from) or not _index.has(l.to) or not l.port in ["", "reset"]:
 			continue
 		var to := _parts[_index[l.to]]
@@ -97,6 +100,8 @@ func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void
 					p.state = q.state
 				p.was_on = q.was_on
 				p.open = q.open
+				if p.driven >= 0:
+					p.driven = q.open
 				p.due = q.due
 				p.blocked = q.blocked
 				p.phase = q.phase
@@ -259,6 +264,14 @@ func set_night(night: bool) -> void:
 			_set_state(i, night)
 
 
+## A winch holds a portcullis this far open.
+func set_driven(id: int, open: float) -> void:
+	var p := _find(id)
+	if p != null and p.driven >= 0:
+		p.driven = open
+		p.open = open
+
+
 ## Someone stands in the door's clear zone: it will not shut on them.
 func set_blocked(id: int, blocked: bool) -> void:
 	var p := _find(id)
@@ -337,6 +350,8 @@ static func _follows(p: Part) -> bool:
 
 
 static func _target(p: Part) -> float:
+	if p.driven >= 0:
+		return p.driven
 	return 1.0 if p.output else 0.0  # inverted: open until the signal comes
 
 

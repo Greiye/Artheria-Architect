@@ -422,6 +422,7 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 	match _tie(a):
 		"belt": return RotationParts.belt_problem(a, b)
 		"cable": return ElectricSim.cable_problem(a, b)
+		"rope": return Movers.rope_problem(a, b)
 	var sender := MachineCatalog.def_of(a)
 	if sender == null or not sender.has_output:
 		return "Start from a part that sends a signal"
@@ -431,15 +432,15 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 	return ""
 
 
-## The port of a link that starts here and carries no signal: "belt", "cable" or "".
+## The port of a link that starts here and carries no signal: "belt", "cable", "rope" or "".
 static func _tie(d: Variant) -> String:
 	var type := DecorShape.type_of(d)
-	return "belt" if type == "mech_pulley" else "cable" if ElectricSim.is_part(type) else ""
+	return "belt" if type == "mech_pulley" else "rope" if type == "mech_winch" else "cable" if ElectricSim.is_part(type) else ""
 
 
 ## Link two parts, or step an existing link on: on a latch or trap set, reset, none;
 ## anywhere else on, none. Returns the new port ("" is plain or set, "belt" between
-## pulleys, "cable" between electrical parts), or null when the link is gone. Ask link_problem first.
+## pulleys, "cable" between electrical parts, "rope" from a winch), or null when the link is gone. Ask link_problem first.
 func cycle_link(from: int, to: int) -> Variant:
 	var tie := _tie(decor_by_id(from))
 	var at := links.find_custom(func(l: LogicLink) -> bool:

@@ -12,6 +12,7 @@ const SUITES := {
 	"traps": preload("trap_tests.gd"),
 	"mechtraps": preload("mech_trap_tests.gd"),
 	"electric": preload("electric_tests.gd"),
+	"movers": preload("mover_tests.gd"),
 	"mood": preload("mood_tests.gd"),
 	"hidden": preload("hidden_room_tests.gd"),
 }

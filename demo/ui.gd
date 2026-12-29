@@ -13,7 +13,7 @@ const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
-	"Machines": ["Signals", "Rotation", "Traps", "Electric"],
+	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const STRUCTURE: Array[String] = [
@@ -33,6 +33,7 @@ const EXAMPLES := {
 	"traps": "Trap hall: a corridor to walk in Play",
 	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
+	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
 }
 
 var m: Main
@@ -374,7 +375,7 @@ func _tools() -> Array:
 		["Machines", _]:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
-				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable."],
+				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope."],
 				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
 			]
 			for id in MachineCatalog.parts:
@@ -409,6 +410,8 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
+	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift"]:
+		return "Moving"
 	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 
 
