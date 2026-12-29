@@ -1,0 +1,22 @@
+## Runs every suite: godot --headless --path . -s tests/run.gd
+## Names after "--" run only those, such as: -- nav logic
+extends SceneTree
+
+const SUITES := {
+	"core": preload("core_tests.gd"),
+	"features": preload("feature_tests.gd"),
+	"nav": preload("nav_tests.gd"),
+	"logic": preload("logic_tests.gd"),
+}
+
+
+func _init() -> void:
+	var t := TestRun.new()
+	OS.add_logger(t)
+	var only := OS.get_cmdline_user_args()
+	for name: String in SUITES:
+		if only.is_empty() or name in only:
+			SUITES[name].run(t)
+	OS.remove_logger(t)
+	print("\n%d passed, %d failed" % [t.passed, t.failed])
+	quit(0 if t.failed == 0 and t.passed > 0 else 1)
