@@ -63,7 +63,7 @@ func refresh() -> void:
 
 
 func set_cut(hide_above_y: float) -> void:
-	_covers.set_cut(hide_above_y if is_finite(hide_above_y) else 1e6)
+	_covers.set_cut(hide_above_y)
 
 
 func covers() -> int:
@@ -78,6 +78,8 @@ func check_doors() -> void:
 	if _sim == null:
 		return
 	for id: int in _hidden.doors:
+		if not _sim.signal_of(id):  # shut, or still closing from the last time
+			continue
 		for room in _hidden.door_at(id, _sim.openness(id)):
 			_covers.reveal(room)
 

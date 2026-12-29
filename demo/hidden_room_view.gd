@@ -5,10 +5,12 @@ extends Node3D
 
 const C := Catalog.CELL
 const INSET := 0.12 ## sides stand back from the wall's middle, clear of a shut door
+const LAP := 0.01 ## strips overlap, or the wall between two covers glints through
 const FADE := 0.5
 const OPEN_SKY := 3.0 ## cover height where there is no ceiling
 
 var _material := ShaderMaterial.new()
+var _cut := INF
 var _covers := {} # Rooms.Room -> MeshInstance3D
 
 
@@ -16,8 +18,11 @@ func _init() -> void:
 	_material.shader = preload("res://demo/shaders/hidden_room.gdshader")
 
 
+## Walls down: the shader lowers the covers to the cut, but not those of storeys above.
 func set_cut(hide_above_y: float) -> void:
-	_material.set_shader_parameter("cut_y", hide_above_y)
+	_cut = hide_above_y
+	for room: Rooms.Room in _covers:
+		_covers[room].visible = room.floor_y < _cut
 
 
 ## all: every room found, hidden or not.
@@ -30,6 +35,7 @@ func sync(hidden: HiddenRooms, all: Array[Rooms.Room]) -> void:
 		cover.mesh = mesh_of(room, all)
 		cover.material_override = _material
 		cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cover.visible = room.floor_y < _cut
 		add_child(cover)
 		_covers[room] = cover
 
@@ -83,7 +89,8 @@ static func mesh_of(room: Rooms.Room, all: Array[Rooms.Room] = []) -> ArrayMesh:
 			while tops.get(end + Vector2i.RIGHT) == top:
 				end += Vector2i.RIGHT
 			var far := (end.x + 1) * C
-			_quad(points, Vector3(x0, top, z0), Vector3(far, top, z0), Vector3(far, top, z1), Vector3(x0, top, z1))
+			_quad(points, Vector3(x0 - LAP, top, z0 - LAP), Vector3(far + LAP, top, z0 - LAP),
+					Vector3(far + LAP, top, z1 + LAP), Vector3(x0 - LAP, top, z1 + LAP))
 		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var beside: float = tops.get(c + way, -INF)
 			if beside >= top:

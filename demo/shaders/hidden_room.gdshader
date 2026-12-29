@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled;
 uniform vec3 colour : source_color = vec3(0.035, 0.038, 0.05);
 // Walls-down cut plane, as in the building shader: the cover sinks to it.
-uniform float cut_y = 1000000.0;
+global uniform float cut_y;
 instance uniform float shown = 1.0;
 
 void vertex() {
