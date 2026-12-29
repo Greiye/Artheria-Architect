@@ -15,7 +15,7 @@ through the shared building-file contract.
   V roll (Shift+V reverse), F flip 180. Arrows/PgUp/PgDn nudge the ghost
   0.25 m; middle-click copies a placed piece (def/material/rotation);
   ghost corners snap to placed-piece corners within 0.25 m.
-  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `5` pools, `-- --building=<path>` loads
+  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
@@ -95,7 +95,7 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
 
 ## Liquids: water, lava, acid
 
-**Build > Liquids** (key 5 opens an example).
+**Build > Liquids** (key 8 opens an example).
 
 - **Fill basin:** click inside a basin and it fills to that level; each click on
   the surface adds half a metre. Blocks, walls, wall pieces and ground hold it. If

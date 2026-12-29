@@ -1,7 +1,7 @@
 ## Artheria: Architect. Ties the parts together: the building (file, world), what
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
-## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, 5 pools, R yaw15 (Shift back), T/G pitch, V roll,
+## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, 8 pools, R yaw15 (Shift back), T/G pitch, V roll,
 ## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
@@ -11,7 +11,7 @@ class_name Main
 extends Node3D
 
 const WALLS_DOWN := 1.6  ## height of the cut, metres
-const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse", KEY_5: "pools"}
+const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse", KEY_8: "pools"}
 
 var file := BuildingExport.BuildingFile.new()
 var world := file.world
