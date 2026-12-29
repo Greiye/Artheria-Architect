@@ -18,7 +18,7 @@ through the shared building-file contract.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
-  Edit (paint/replace/carve), Furnish, Blueprints, Terrain; Power/Generate are
+  Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
   present but disabled. Wall/room drag between grid points; stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
@@ -200,7 +200,7 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   along. Click to place, R turns by 90 degrees; the ghost is red where it
   overlaps something or has nothing to stand on. Rooms may share a wall.
   Blueprints are kept as files in `user://blueprints` (Open folder), in the web
-  version's `building-blueprint` v1 format plus optional `ground` and `dug`.
+  version's `building-blueprint` v1 format plus optional `ground`, `dug` and `links` (signals between machine parts inside it).
 - **Terrain tab.** Raise, lower, flatten, smooth and six ground paints over an
   80 x 80 m area (0.5 m lattice, the web version's `terrain` field). One stroke
   is one undo step; buildings that lose their footing collapse, loose furniture

@@ -10,7 +10,7 @@ static class FeatureTests
 {
     public static void Run(Action<bool, string> check)
     {
-        Turns(check); Blueprints(check); Ground(check); Cellars(check); Roofs(check); Exports(check); Furniture(check); Machines(check);
+        Turns(check); Blueprints(check); Ground(check); Cellars(check); Roofs(check); Exports(check); Furniture(check); Machines(check); Walking(check);
     }
 
     static bool Near(double a, double b, double e = 1e-6) => Math.Abs(a - b) < e;
@@ -127,6 +127,33 @@ static class FeatureTests
             ok &= w.Links.Count == was + 3 && w.Decor.Count == decor + 4;
         }
         check(ok, "blueprint: a stamped copy's lever works its own door, at every turn, in one undo step");
+    }
+
+    static void Walking(Action<bool, string> check)
+    {
+        var w = new BuildWorld();
+        for (int i = 0; i < 6; i++) w.BrushTerrain(BrushOp.Raise, 0, 0, 10, 0.3);
+        w.EndTerrainStroke();
+        w.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(0, w.Terrain.HeightAt(0, 0), 0), 0));
+        var from = new Vec3(-9, w.Terrain.HeightAt(-9, 0), 0);
+        var nav = new NavGrid(w, new[] { from }, ground: w.Terrain.HeightAt);
+        int start = nav.Nearest(from, 1);
+        var ways = nav.WaysFrom(start);
+        int spot = nav.SpotFor(Stations.Derive(w)[0], ways);
+        check(w.Terrain.HeightAt(0, 0) > 1 && start >= 0 && spot >= 0
+            && nav.PathTo(spot, ways).ToList() is { Count: > 1 } path
+            && path.All(p => Near(p.Y, w.Terrain.HeightAt(p.X, p.Z), 0.02)) && path[^1].Y > 1,
+            "pathfinding: walks up a hill to a stove, feet on the ground");
+        // Corners are not enough: the line between them must stay near the ground too.
+        var way = nav.PathTo(spot, ways).ToList();
+        double off = 0;
+        for (int i = 1; i < way.Count; i++)
+            for (double t = 0; t <= 1; t += 0.05)
+            {
+                var p = way[i - 1] + (way[i] - way[i - 1]) * t;
+                off = Math.Max(off, Math.Abs(p.Y - w.Terrain.HeightAt(p.X, p.Z)));
+            }
+        check(off < 0.2, $"pathfinding: stays on the slope between corners ({off:0.00} m off)");
     }
 
     static void Turns(Action<bool, string> check)
