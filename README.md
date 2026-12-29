@@ -7,7 +7,7 @@ through the shared building-file contract.
 
 ## Run
 
-- Open this folder in Godot 4.8 (.NET/mono build) and run, or:
+- All GDScript: open this folder in the standard Godot 4.8 (no .NET needed) and run, or:
   `godot --path .`
 - Opens on a seed house plot. Right/middle drag = orbit, wheel = zoom,
   WASD = pan, Q/E = rotate camera, Ctrl+Z/Y = undo/redo.
@@ -26,8 +26,24 @@ through the shared building-file contract.
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
   walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
   Export building (Delver / Iron Sparrow, name/front/district fields).
-- Tests (headless, no Godot needed):
-  `dotnet run --project tests -c Release`
+- Tests, headless. Import once after a fresh clone and after adding a class:
+  - `godot --headless --path . --import`
+  - `godot --headless --path . -s tests/run.gd` tests `core/` (add `-- nav logic`
+    to run only some suites)
+  - `godot --headless --fixed-fps 60 --path . -s tests/play.gd` plays the real
+    builder with simulated clicks and keys
+
+## Layout
+
+- `core/`: the building data and its rules, with no nodes or scenes. `BuildWorld`
+  (edits, undo, saves) extends `SupportGraph`; meshes, export, pathfinding and
+  logic each have their own file.
+- `demo/`: the builder. `main.gd` holds the open building; tools (`build_tools.gd`,
+  `site_tools.gd`), renderers, `machines.gd`, `pawn.gd`, `player.gd` and `ui.gd` are
+  nodes under it. After an edit `Main.changed()` redraws what the edit touched.
+- `tests/`, and `tools/` (model generators, Node).
+- Placed nodes and decor entries are never changed in place, only replaced: undo
+  shares them. A lever's or latch's `on` is the one exception.
 
 ## Furniture models
 
@@ -38,11 +54,11 @@ snap to the half-metre grid, wall pieces hang flat on the wall you click and fac
 the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
-- `core/PropModels.cs` lists every model's size and is generated: after adding or
+- `core/prop_models.gd` lists every model's size and is generated: after adding or
   changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
-- `core/DecorShape.cs` turns a def and its yaw into bounds and solid boxes; picking,
+- `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
-- `demo/PropRenderer.cs` draws each model part as one MultiMesh, so 23 barrels are
+- `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
 - Licences: `assets/props/CREDITS.md`.
 
@@ -58,7 +74,7 @@ forge at segment 3 and the cot at 4 when the building has them. The demo pawn li
 (cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
 the nearest open station, and idle auto-maintain (toggle, default on)
 seeks after 8 s without input. The pawn takes the shortest walk
-(`core/NavGrid.cs`): through doorways, up stairs, ramps and single blocks, and
+(`core/nav_grid.gd`): through doorways, up stairs, ramps and single blocks, and
 around furniture. A blue line shows the way, edits re-route it, and the segment
 panel lists stations it can't walk to ("No way to: ..."), which is a quick check
 that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
@@ -88,7 +104,7 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
 - **Use:** click a lever or button. In Play, E works the nearest one.
 - Parts need a wall, floor or piece to hold on to and go when it goes. Doors
   never shut on the player or the pawn.
-- `core/LogicSim.cs` (pure C#) runs 20 steps a second with one step of delay
+- `core/logic_sim.gd` runs 20 steps a second with one step of delay
   per gate, so feedback loops become clocks. Only parts whose inputs changed
   are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
@@ -98,11 +114,11 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
 ## Slice status
 
 **Slice 1 — core + export proof.**
-- `core/` pure C# (no Godot types): cells, edge walls, pieces, one support
+- `core/`: cells, edge walls, pieces, one support
   graph with collapse, undo/redo, `build-world` v3 load/serialize with the
   same field names as the JS core. Decor/markers/roofs and unmodelled fields
   (terrain, wires, power, fittings, decorDefs) are preserved verbatim.
-- `core/BuildingExport.cs`: `iron-sparrow-building` v1 wrapper for both
+- `core/building_export.gd`: `iron-sparrow-building` v1 wrapper for both
   targets. Delver reads markers/props/fittings; Iron Sparrow reads
   name/front/districts/weight/vines. One file stays valid for either game.
 - Round-trip tests load both Delver fixtures
@@ -110,7 +126,7 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
   re-export for both targets, and check semantic JSON equality (key order
   ignored, numbers by value; byte equality not claimed — dictionary
   iteration order differs from the JS writer).
-- `demo/` minimal viewer: merged box mesh per material, pieces as boxes,
+- `demo/` started as a minimal viewer: merged box mesh per material, pieces as boxes,
   decor as bounds boxes, orbit camera. Flat material colours; Delta atlas
   and GLB props come with the builder UI.
 
@@ -136,12 +152,10 @@ Known slice-1 simplifications vs the JS core:
 - Delta atlas texturing: one shared shader material, vertex colour +
   atlas tile in UV, triplanar world-space sampling at 32 texels/m (same
   method as JS `deltaAtlas.js`). The atlas PNG ships in-project at
-  `assets/textures/delta_atlas.png` and is loaded first; an equivalent
-  32-tile atlas generated in code is the fallback. Textures toggle = flat-colour fallback.
+  `assets/textures/delta_atlas.png`. Textures toggle = flat-colour fallback.
 - Parkour kit includes square half-metre-grid tiles, landings, decks, walls,
   and corner modules. Adjacent same-material blocks cull internal faces and
-  greedily merge coplanar faces; each rendered build chunk also has a static
-  trimesh collider so modules, stairs and beams can support traversal.
+  greedily merge coplanar faces; in Play each chunk has a static trimesh collider.
 - Small surface props (candle, mug, books, plant) export `pickupable` metadata
   and retain it through saves. Click **Play** to enter the seed-house demo:
   WASD moves, Shift sprints, Space jumps, and E picks up/drops a nearby prop.
@@ -152,26 +166,18 @@ Known slice-1 simplifications vs the JS core:
   Edits rebuild only dirty chunks; ghost is one pooled mesh; camera/ghost
   update allocates nothing per frame.
 
-### Benchmarks (slice 2, this VM)
+### Benchmarks
 
-Headless core mesh build (`dotnet run --project tests -c Release`,
-PERF lines; timings vary with machine load):
+`tests/run.gd` prints the PERF lines (cloud machine; timings vary with its load):
 
 | Scene | Cells+walls | Chunk meshes (draw calls) | Triangles | Full mesh build | Worst dirty-chunk rebuild |
 |---|---|---|---|---|---|
-| Tavern fixture | 10,164 + 3,706 | 6 | 3,712 | ~15-55 ms | ~3.7 ms |
-| Parkour yard | 1,470 + 1,662 | 3 | 4,838 | ~30-90 ms | ~4.0 ms |
-| Seed house | 258 + 380 | 4 | 1,100 | <1 ms edit rebuild | — |
+| Tavern fixture | 10,164 + 3,706 | 6 | 1,536 | ~19 ms | ~4.6 ms |
+| Parkour yard | 1,470 + 1,662 | 3 | 1,740 | ~5.4 ms | ~3.2 ms |
 
-Whole-scene draw calls in-engine (xvfb, OpenGL software renderer,
-1280x720, incl. UI + shadow pass): seed 118, tavern 121, yard 111 —
-the building itself is the chunk count above plus ground/trees/ghost;
-the rest is UI canvas items and shadow rendering. Frame ms under
-software GL (~280-380 ms) is not representative of a real GPU; mesh
-counts above are the portable numbers. For comparison the online
-sandbox rendered the tavern shell as ~120 boxes / ~1.4k tris at
-25 draw calls (one mesh per colour) before decor/pieces; slice 2
-renders the whole tavern (cells+walls+decor) in 6 chunk meshes.
+Support is updated only around an edit: on the tavern, placing and undoing an
+880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
+on a worker thread. Colliders are made when Play starts, not on every edit.
 
 **Next:** electrical, pawn builder; slice 4 walk mode.
 
@@ -220,7 +226,7 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   the shape `"roof"`: opening the file here drops them again, and a game that
   learns to draw `roofs` should skip them. The games stand a building on its
   lowest point, so one with a cellar ends up raised by the cellar's depth.
-- New meshes (`core/Roof.cs`, `core/TerrainMesh.cs`) wind clockwise seen from
+- New meshes (`core/roof_def.gd`, `core/terrain_mesh.gd`) wind clockwise seen from
   outside, Godot's front face.
 
 ## Gables, roof kit, openings, flames
@@ -232,6 +238,4 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   meta, old readers skip unknown def ids.
 - Animated 2D flames on hearth/stove (cook segments)/torch/lantern/candle:
   CC0 flipbook by para (OpenGameArt), billboard quads, one shared material,
-  64 frames at 24 fps. Credits/license: `assets/flames/CREDITS.md`. The
-  full-res PNG rides the repo; an embedded 256px fallback covers checkouts
-  where the binary has not been uploaded yet.
+  64 frames at 24 fps. Credits/license: `assets/flames/CREDITS.md`.
