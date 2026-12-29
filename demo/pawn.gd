@@ -204,6 +204,7 @@ func note_input() -> void:
 func _process(delta: float) -> void:
 	_idle += delta
 	_since_edit += delta
+	visible = not m.hidden.hides_point(position)
 	if _search != null and WorkerThreadPool.is_task_completed(_search.task):
 		_finish_search()
 	if _nav != null and m.machines.sim.shut_doors().keys() != _shut:

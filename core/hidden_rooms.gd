@@ -82,6 +82,39 @@ func is_revealed(room: Rooms.Room) -> bool:
 	return _revealed.has(_anchor.get(room))
 
 
+## Is this inside a room that is still hidden? Covers end at the walls-down cut, and
+## what stands higher would show above them.
+func covers_point(pos: Vector3) -> bool:
+	return _covered_room(pos) != null
+
+
+func _covered_room(pos: Vector3) -> Rooms.Room:
+	var cell := Vector2i(floori(pos.x / C), floori(pos.z / C))
+	for room in rooms:
+		if pos.y > room.floor_y - 0.3 and not is_revealed(room):
+			var i := room.space.find(cell)
+			if i >= 0 and pos.y < room.ceilings[i]:
+				return room
+	return null
+
+
+## The player is here, perhaps through a window or a hole. Returns the room that this
+## reveals, or null.
+func enter(pos: Vector3) -> Rooms.Room:
+	var room := _covered_room(pos)
+	if room != null:
+		_revealed[_anchor[room]] = true
+	return room
+
+
+## The same for a machine part. A door shows as long as one side of it does.
+func covers_part(decor: Dictionary) -> bool:
+	var id := DecorShape.id_of(decor)
+	if doors.has(id):
+		return doors[id].size() == 2 and not doors[id].any(is_revealed)
+	return covers_point(DecorShape.pos_of(decor))
+
+
 ## Cover everything again, when play starts.
 func reset() -> void:
 	_revealed.clear()
