@@ -1,0 +1,87 @@
+## Animated flames on hearths, stoves, torches and lamps: billboards of a CC0
+## flipbook (assets/flames/CREDITS.md). One quad and one material for all; the shader
+## takes each flame's phase from its place.
+class_name Flames
+extends Node3D
+
+## [foot in the model's space, width, height, casts light]
+const SOURCES := {
+	"hearth": [[Vector3(0, 0.2, 0), 0.55, 0.6, true]],
+	"stove": [[Vector3(-0.16, 0.36, 0.46), 0.24, 0.18, true]],
+	"forge": [[Vector3(-0.21, 0.68, -0.3), 0.7, 0.6, true]],
+	"torch": [[Vector3(0, 0.18, 0.215), 0.24, 0.36, true]],
+	"lantern": [[Vector3(0, -0.44, 0), 0.12, 0.18, false]],
+	"candle": [[Vector3(0, 0.14, 0), 0.1, 0.16, false]],
+	"chandelier": [
+		[Vector3(0.4, -0.35, 0), 0.1, 0.18, false], [Vector3(-0.4, -0.35, 0), 0.1, 0.18, false],
+		[Vector3(0, -0.35, 0.4), 0.1, 0.18, false], [Vector3(0, -0.35, -0.4), 0.1, 0.18, false],
+	],
+	"tavernFireplace": [[Vector3(0, 0.3, 0.1), 0.9, 0.9, true]],
+	"tavernCauldron": [[Vector3(0, 0.3, 0), 1.0, 0.5, true]],
+}
+
+
+class Flame:
+	var quad: MeshInstance3D
+	var light: OmniLight3D  ## or null
+	var type: String
+	var id: int
+
+
+var _flames: Array[Flame] = []
+var _material := ShaderMaterial.new()
+var _quad := QuadMesh.new()
+var _time := 0.0
+
+
+func _init() -> void:
+	_material.shader = preload("shaders/flame.gdshader")
+	_material.set_shader_parameter("sheet", preload("res://assets/flames/fire_01.png"))
+	_quad.center_offset = Vector3(0, 0.5, 0)
+	_quad.material = _material
+
+
+func sync(world: BuildWorld) -> void:
+	for f in _flames:
+		f.quad.queue_free()
+		if f.light != null:
+			f.light.queue_free()
+	_flames.clear()
+	for d: Variant in world.decor:
+		var type := DecorShape.type_of(d)
+		for src: Array in SOURCES.get(type, []):
+			var f := Flame.new()
+			f.type = type
+			f.id = DecorShape.id_of(d)
+			f.quad = MeshInstance3D.new()
+			f.quad.mesh = _quad
+			f.quad.position = DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d)) * (src[0] as Vector3)
+			f.quad.scale = Vector3(src[1], src[2], 1)
+			f.quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(f.quad)
+			if src[3]:
+				f.light = OmniLight3D.new()
+				f.light.position = f.quad.position + Vector3(0, src[2] / 2, 0)
+				f.light.light_color = Color(1, 0.62, 0.3)
+				f.light.omni_range = 6
+				add_child(f.light)
+			_flames.append(f)
+
+
+## A stove burns while its cook segments are open; a linked torch while its signal
+## is on.
+func light_up(segment: int, sim: LogicSim) -> void:
+	for f in _flames:
+		var on := sim.light_on(f.id) and (f.type != "stove"
+				or segment in BuilderCatalog.decor["stove"].open_segments)
+		f.quad.visible = on
+		if f.light != null:
+			f.light.visible = on
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	for i in _flames.size():
+		var light := _flames[i].light
+		if light != null:
+			light.light_energy = 1.15 + 0.25 * sin(_time * 11 + i * 2.7) + 0.12 * sin(_time * 23 + i * 5.1)
