@@ -432,6 +432,14 @@ func recompute() -> void:
 			_weak[k] = true
 
 
+## The ground moved inside an area: the nodes in it that reach down that far may have
+## gained or lost their footing.
+func ground_moved(area: AABB) -> void:
+	for k in mats:
+		if box_of(k).intersects(area):
+			_changed[k] = true
+
+
 ## Bring support up to date with the nodes that changed.
 func update_support() -> void:
 	if _changed.is_empty():
