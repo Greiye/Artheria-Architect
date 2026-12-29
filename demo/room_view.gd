@@ -8,7 +8,6 @@ signal changed
 
 const DELAY := 0.3  ## seconds without an edit before looking again
 const LIFT := 0.03  ## tint above the floor
-const LISTED := 8  ## rooms named in the panel
 const PLAIN := Color(0.75, 0.75, 0.75)
 const COLORS := {
 	"cottage": Color("e0a458"), "bedroom": Color("7f8fd9"), "kitchen": Color("e07a5f"),
@@ -87,23 +86,13 @@ static func stars_text(stars: int) -> String:
 	return "★".repeat(stars)
 
 
-## Lines for the panel, best rooms first, with what would make each one better.
-func summary() -> String:
+## What isn't a room, and why; or how to get one.
+func note() -> String:
 	if rooms == null:
 		return ""
-	var lines: Array[String] = []
-	for r in rooms.list.slice(0, LISTED):
-		var line := "%s %s  %.0f m²" % [r.name, stars_text(r.stars), r.area]
-		if r.bonus > 0:
-			line += "  +%d%%" % roundi(r.bonus * 100)
-		if r.advice != "":
-			line += "  (%s)" % r.advice
-		lines.append(line)
-	if rooms.list.size() > LISTED:
-		lines.append("and %d more" % (rooms.list.size() - LISTED))
-	for h in rooms.unhoused.slice(0, 3):
-		lines.append("%s is not in a room: %s" % h)
-	return "\n".join(lines) if not lines.is_empty() else "No rooms yet: close the walls and add a roof"
+	if rooms.list.is_empty() and rooms.unhoused.is_empty():
+		return "No rooms yet: close the walls and add a roof."
+	return "\n".join(rooms.unhoused.slice(0, 3).map(func(h: Array) -> String: return "%s is not in a room: %s" % h))
 
 
 func _draw_rooms() -> void:
