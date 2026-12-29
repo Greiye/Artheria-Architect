@@ -143,30 +143,10 @@ public static class BuilderOps
         for (int y = (int)Math.Floor((at.Y + 1) / c); y * c <= at.Y + reach; y++)
             if (world.Cells.ContainsKey(BuildWorld.K(x, y, z))) { best = y * c; break; }
         foreach (var p in world.Pieces.Values)
-            if (PieceColumn(p, at.X, at.Z) is { } span && span.lo > at.Y + 1 && span.lo <= at.Y + reach)
-                best = Math.Min(best, span.lo);
+            foreach (var part in PieceShape.Parts(p.DefId))
+                if (PieceShape.Column(p, part, at.X, at.Z) is { } span && span.lo > at.Y + 1 && span.lo <= at.Y + reach)
+                    best = Math.Min(best, span.lo);
         return best < double.MaxValue ? best : null;
-    }
-
-    /// <summary>Heights where the vertical line through (x, z) enters and leaves a
-    /// piece's box, or null if it misses.</summary>
-    public static (double lo, double hi)? PieceColumn(PieceNode p, double x, double z)
-    {
-        var def = Catalog.Pieces[p.DefId];
-        var o = BuildWorld.PieceTransform(p, new Vec3(0, 0, 0));
-        double lo = double.MinValue, hi = double.MaxValue;
-        double[] half = { def.Sx / 2, def.Sy / 2, def.Sz / 2 };
-        for (int i = 0; i < 3; i++)
-        {
-            // World direction of the piece's own axis i: a pair of parallel faces.
-            var a = BuildWorld.PieceTransform(p, new Vec3(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0)) - o;
-            double at0 = a.X * (x - o.X) + a.Z * (z - o.Z);
-            if (Math.Abs(a.Y) < 1e-9) { if (Math.Abs(at0) > half[i]) return null; continue; }
-            double t0 = (-half[i] - at0) / a.Y, t1 = (half[i] - at0) / a.Y;
-            lo = Math.Max(lo, Math.Min(t0, t1));
-            hi = Math.Min(hi, Math.Max(t0, t1));
-        }
-        return lo < hi ? (o.Y + lo, o.Y + hi) : null;
     }
 
     /// <summary>Find the nearest catalogued pickup prop within a world-space radius.</summary>
