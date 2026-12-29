@@ -90,7 +90,7 @@ static func _in_world(t: TestRun) -> void:
 	t.check(not again.extra_fields.has("weather"), "weather: a known save field")
 	t.check(not BuildWorld.new().serialize().has("weather"), "weather: clean buildings save as before")
 
-	var room := w.structure_at(NodeKey.cell(2, 1, 2)).keys()
+	var room := w.structure_at(NodeKey.cell(2, 0, 2)).keys()
 	var bp := Blueprint.parse(Blueprint.make(w, room, "Room").to_text())
 	t.check(bp.world.weathering.levels.size() == painted.size(), "weather: a blueprint takes it along")
 	for r in 4:
