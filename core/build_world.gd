@@ -139,7 +139,8 @@ func _restore(r: EditRecord, forward: bool) -> void:
 		update_support()
 	else:
 		terrain.apply(r.ground, forward)
-		recompute()
+		ground_moved(terrain.area_of(r.ground))
+		update_support()
 
 
 ## Swap in a decor list, but leave levers and latches as they stand now: pulling a
@@ -616,7 +617,7 @@ func end_terrain_stroke() -> Array[int]:
 	_rec.mounted = _stroke_mounted  # the ground has already moved under them
 	_drop_to_ground(_stroke_decor)
 	if edits.values().any(func(e: Vector4) -> bool: return e.x != e.z):
-		recompute()
+		ground_moved(terrain.area_of(edits))
 		_settle()
 	return _commit()
 
@@ -710,7 +711,7 @@ func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: Strin
 				if not has(k):
 					_set_node(k, CellNode.new(mat))
 	_drop_to_ground(loose)
-	recompute()
+	ground_moved(terrain.area_of(_rec.ground))
 	_settle()
 	if _rec.collapsed.any(func(k: int) -> bool: return not weak.has(k)):
 		_rollback()
@@ -903,7 +904,7 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 		roofs = roofs + part.world.roof_defs().map(
 				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
 	if not _rec.ground.is_empty():
-		recompute()
+		ground_moved(terrain.area_of(_rec.ground))
 	_settle()
 	return _commit()
 
