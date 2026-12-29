@@ -13,23 +13,38 @@ const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
+	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const STRUCTURE: Array[String] = [
 	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45", "stairs",
 	"gable30", "gable30Block", "gable30Wide", "gable30Half", "gable45", "gable45Block", "gable45Wide",
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
-	"doorFrame", "windowFrame",
+	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
 
+const EXAMPLES := {
+	"seed": "Seed house",
+	"yard": "Parkour yard",
+	"tavern": "Tavern",
+	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"mill": "Mill: a windmill and a treadwheel grind grain",
+	"traps": "Trap hall: a corridor to walk in Play",
+	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
+	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
+	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
+}
+
 var m: Main
 var tab := "Build"
-var group := {"Build": "Structure", "Furnish": "House"}  ## chosen group per tab
+var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals"}  ## chosen group per tab
 var hint: Label
 var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
+var room_panel: RoomPanel
+var rooms_button: Button
 var dock: PanelContainer
 
 var _cost: Label
@@ -66,6 +81,13 @@ func _ready() -> void:
 	_build_top(root)
 	_build_dock(root)
 	_build_export(root)
+	var demo := m.machines.demo
+	demo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	demo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	demo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	demo.offset_right = -10
+	demo.offset_bottom = -202
+	root.add_child(demo)
 	_files.access = FileDialog.ACCESS_FILESYSTEM
 	_files.file_selected.connect(func(path: String) -> void: _on_file.call(path))
 	add_child(_files)
@@ -97,7 +119,7 @@ static func _box(bg: Color, border := 0) -> StyleBoxFlat:
 
 func _theme() -> Theme:
 	var t := Theme.new()
-	for type: String in ["Button", "OptionButton"]:
+	for type: String in ["Button", "OptionButton", "MenuButton"]:
 		t.set_stylebox("normal", type, _plain)
 		t.set_stylebox("hover", type, _box(Color(0.20, 0.24, 0.25, 0.95)))
 		t.set_stylebox("pressed", type, _marked)
@@ -155,15 +177,15 @@ func _build_top(root: Control) -> void:
 	_redo = button("Redo", m.redo, "Ctrl+Y")
 	_play = button("Play", m.player.toggle,
 			"WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build")
+	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
 	for b: Button in [
 		_undo, _redo,
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
-		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
+		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
+		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
+		rooms_button,
 		button("New", m.open_empty),
-		button("Seed", m.open_scene.bind("seed"), "Key 0"),
-		button("Yard", m.open_scene.bind("yard"), "Key 1"),
-		button("Tavern", m.open_scene.bind("tavern"), "Key 2"),
-		button("Gatehouse", m.open_scene.bind("gatehouse"), "Key 3: levers, gates and a portcullis"),
+		_examples(),
 		_play,
 	]:
 		top_left.add_child(b)
@@ -193,6 +215,7 @@ func _build_top(root: Control) -> void:
 	root.add_child(panel)
 	segment_panel = VBoxContainer.new()
 	panel.add_child(segment_panel)
+	segment_panel.minimum_size_changed.connect(panel.reset_size)
 	_segment = label("", 15)
 	segment_panel.add_child(_segment)
 	_status = label("", 12)
@@ -201,6 +224,30 @@ func _build_top(root: Control) -> void:
 	row.add_child(button("Advance segment", m.advance_segment))
 	row.add_child(toggle("Auto-maintain", true, func(on: bool) -> void: m.pawn.auto_maintain = on,
 			"8 s idle: pawn seeks the current segment's station"))
+	row.add_child(toggle("Keep daylight", false, func(on: bool) -> void: m.day.keep_daylight = on,
+			"Build in daylight at any time. The clock goes on."))
+	room_panel = RoomPanel.new(m.rooms)
+	room_panel.visible = false
+	segment_panel.add_child(room_panel)
+
+
+func _show_rooms(on: bool) -> void:
+	m.rooms.shown = on
+	room_panel.visible = on
+
+
+## The built-in scenes, in the order of their keys.
+func _examples() -> MenuButton:
+	var b := MenuButton.new()
+	b.text = "Examples"
+	b.flat = false
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (EXAMPLES.size() - 1)
+	var names := EXAMPLES.keys()
+	for i in names.size():
+		b.get_popup().add_item("%d  %s" % [i, EXAMPLES[names[i]]])
+	b.get_popup().index_pressed.connect(func(i: int) -> void: m.open_scene(names[i]))
+	return b
 
 
 static func _row(parent: Control, separation := 6) -> HBoxContainer:
@@ -265,6 +312,9 @@ func _build_dock(root: Control) -> void:
 	_options(right, "Pitch", {"30°": 30, "45°": 45, "60°": 60}, s, "roof_pitch")
 	_options(right, "Brush", {"1.5 m": 1.5, "3 m": 3.0, "5 m": 5.0, "8 m": 8.0}, s, "brush_size")
 	_options(right, "Strength", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, s, "brush_strength")
+	var w := m.weather
+	_options(right, "Size", {"Small": "small", "Medium": "medium", "Large": "large"}, w, "size")
+	_options(right, "Speed", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, w, "strength")
 	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
@@ -321,6 +371,9 @@ func _tools() -> Array:
 				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
 				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
+				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
+				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
+				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],
 			]
 		["Furnish", _]:
 			for id in BuilderCatalog.decor:
@@ -329,13 +382,16 @@ func _tools() -> Array:
 					tools.append([Kind.DECOR, id, def.name, _decor_hint(def)])
 		["Machines", _]:
 			tools = [
-				[Kind.USE, "use", "Use", "Click a lever or button to work it."],
-				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it)."],
+				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
+				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
 			]
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				tools.append([Kind.PART, id, def.name, def.hint + (" Click the floor to place. R rotates."
+				if _machine_group(id, def.kind) != group.Machines:
+					continue
+				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
+						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
 						if def.floor_only else " Click a wall or floor to place.")])
 		["Blueprints", _]:
 			tools = [[Kind.COPY, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room."]]
@@ -354,6 +410,17 @@ func _tools() -> Array:
 				var name: String = Terrain.LAYERS[i].name
 				tools.append([Kind.TERRAIN, "paint%d" % i, name, "Drag to paint %s." % name.to_lower()])
 	return tools
+
+
+static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
+	if id == "mech_dynamo" or id.begins_with("elec_"):
+		return "Electric"
+	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
+			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
+		return "Traps"
+	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift"]:
+		return "Moving"
+	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 
 
 static func _stamps(of: String, hint_for: Callable) -> Array:
@@ -410,11 +477,14 @@ func refresh_buttons() -> void:
 	m.tools.forget_ghost()
 	var kind := m.tools.kind
 	var brush := kind == Kind.TERRAIN
-	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR]
+	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
+			Kind.WEATHER]
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush
 	_rows.Strength.visible = brush
+	_rows.Size.visible = kind == Kind.WEATHER
+	_rows.Speed.visible = kind == Kind.WEATHER
 	for c: Array in _choices:
 		_mark(c[0], c[1] == c[2].call())
 	for t: Array in _tool_buttons:

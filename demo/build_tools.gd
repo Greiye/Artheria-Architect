@@ -8,6 +8,7 @@ enum Kind {
 	WALL, ROOM, FLOOR, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
 	ROOF, COPY, BLUEPRINT, TERRAIN, FOUNDATION, CELLAR,  # SiteTools
 	PART, LINK, ADJUST, USE,  # Machines
+	WEATHER,  # WeatherTools
 }
 
 const NUDGES := {
@@ -68,6 +69,7 @@ func cancel() -> void:
 	_drag_from = null
 	m.sites.cancel()
 	m.machines.cancel()
+	m.weather.cancel()
 	forget_ghost()
 
 
@@ -94,6 +96,7 @@ func take(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		mouse = e.position
 		show_ghost()
+		m.reactions.point(mouse)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		mouse = e.position
 		_click(e.pressed)
@@ -109,6 +112,9 @@ func _key(e: InputEventKey) -> void:
 		KEY_G: pitch_steps = posmod(pitch_steps - 1, 24)
 		KEY_V: roll_steps = posmod(roll_steps + step, 24)
 		KEY_F: pitch_steps = posmod(pitch_steps + 12, 24)
+		KEY_X:
+			m.reactions.toggle_plain(mouse)
+			return
 		KEY_ESCAPE: cancel()
 		_ when NUDGES.has(e.keycode): nudge += NUDGES[e.keycode]
 		_: return
@@ -135,7 +141,7 @@ func copy_piece(screen: Vector2) -> bool:
 
 func _click(pressed: bool) -> void:
 	var hit := hit_at(mouse)
-	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed):
+	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed):
 		pass
 	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
 		_finish_floor()
@@ -166,6 +172,7 @@ func place(keys: Array[int]) -> void:
 	if not keys.is_empty():
 		m.world.place(keys, mat)
 		m.changed()
+		m.say_why_not()
 
 
 # ---------- floors ----------
@@ -222,9 +229,18 @@ func _use(hit: Picker.Hit) -> void:
 			place(_keys(hit))
 			return
 		Kind.PIECE:
+			var site := _frame_site(hit)
+			if site != null:
+				m.world.hang_frame(id, mat, site)
+				m.changed()
+				m.say_why_not()
+				return
 			var p := _piece(hit)
 			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps)
 			nudge = Vector3.ZERO
+			m.changed()
+			m.say_why_not()
+			return
 		Kind.DECOR:
 			var spot := decor_spot(hit)
 			if not spot.ok:
@@ -274,6 +290,15 @@ func _keys(hit: Picker.Hit) -> Array[int]:
 func _probe(pos: Vector3) -> BuildWorld.PieceNode:
 	var upright := id == "climbPole"
 	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps)
+
+
+## Where a window or door in hand would go in the wall under the cursor, or null. Half
+## a turn makes a door open the other way; tilted or nudged, it is placed freely.
+func _frame_site(hit: Picker.Hit) -> DoorwayFinder.Site:
+	if not m.world.react or hit.key == Picker.NOTHING or nudge != Vector3.ZERO or pitch_steps != 0 or roll_steps != 0 \
+			or not "opening" in Catalog.pieces[id].tags:
+		return null
+	return m.world.aim_frame(id, hit.key, hit.point, hit.normal, yaw_steps in range(6, 18))
 
 
 ## The piece in hand, resting on the hit surface however it is tilted.
@@ -354,11 +379,11 @@ func show_ghost() -> void:
 		forget_ghost()
 		return
 	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, hit.point.snappedf(0.1),
-			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state()]
+			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), m.weather.size]
 	if now == _shown:
 		return
 	_shown = now
-	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit):
+	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:
@@ -372,6 +397,10 @@ func show_ghost() -> void:
 			m.ghost.show_box(AABB(Vector3(at) * Catalog.CELL, Vector3.ONE * Catalog.CELL).grow(0.01), true)
 		Kind.PIECE:
 			var p := _piece(hit)
+			var site := _frame_site(hit)
+			if site != null:
+				m.ghost.show_box(site.box().grow(0.02), site.refused == "")
+				return
 			var ground := m.world.terrain
 			var deep := 0.01 if ground.is_level() else 0.5
 			m.ghost.show_piece(p, p.corners().all(func(c: Vector3) -> bool:

@@ -19,8 +19,9 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines,
-			_pawn, _plays, _saves]:
+	for part: Callable in [_opens, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle,
+			_pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -103,7 +104,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "features", "roofkit", "rotation"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "features", "roofkit", "rotation"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -122,7 +123,10 @@ func _builds() -> void:
 	m.tools.pick(Kind.WALL, "wall")
 	await _drag(Vector3(1, 0, 0), Vector3(5, 0, 0))
 	t.check(m.world.walls.size() == 8 * 6, "wall: a 4 m drag is 48 walls")
-	t.check(m.blocks.triangles == 12, "wall: drawn as one box")
+	t.check(m.blocks.triangles == 12 + 2 * 8, "wall: drawn as one box with a footing on both sides")
+	m.set_details(false)
+	t.check(m.blocks.triangles == 12, "wall: Textures off takes the footing away")
+	m.set_details(true)
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.is_empty() and m.blocks.chunk_count() == 0, "Ctrl+Z takes the wall away")
 	await _key(KEY_Y, true)
@@ -254,6 +258,121 @@ func _shapes_ground() -> void:
 	t.check(m.world.cells.has(NodeKey.cell(9, 0, -2)), "foundation: filled up")
 
 
+func _weathers() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var face := Vector3(0, 1, -1.925)
+	var air := Vector3(0, 1, -1.75)
+	var triangles := m.blocks.triangles
+	for id: String in ["decay", "overgrowth"]:
+		m.tools.pick(Kind.WEATHER, id)
+		m.weather.size = "small"
+		await _move(_at(face))
+		await _button(_at(face), true)
+		await _frames(20)
+		await _button(_at(face), false)
+	var level := m.world.weathering.level_at(air)
+	t.check(level.x > 0.5 and level.y > 0.5, "brushes: holding the button ages the wall")
+	t.check(m.world.weathering.level_at(air - Vector3(0, 0, 0.5)) == Vector2.ZERO, "brushes: not its other side")
+	t.check(m.blocks.triangles == triangles and m.world.dirty_chunks.is_empty(), "brushes: no mesh is rebuilt")
+	t.check(ChunkRenderer.material.get_shader_parameter("weather_size") != Vector3.ZERO, "brushes: the shader sees it")
+	await _key(KEY_Z, true)
+	level = m.world.weathering.level_at(air)
+	t.check(level.x > 0.5 and level.y == 0, "brushes: Ctrl+Z takes one stroke off")
+	m.tools.pick(Kind.WEATHER, "clean")
+	m.weather.size = "large"
+	await _move(_at(face))
+	await _button(_at(face), true)
+	await _frames(60)
+	await _button(_at(face), false)
+	t.check(m.world.weathering.is_empty(), "brushes: clean takes it off")
+	t.check(ChunkRenderer.material.get_shader_parameter("weather_size") == Vector3.ZERO, "brushes: and the shader stops looking")
+	m.weather.size = "medium"
+
+
+## Paint a path up to a house by hand, then X, undo and the switch.
+func _hangs_windows() -> void:
+	_empty({"yaw": 0.0, "pitch": 0.35})
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-3, 0, -4), Vector3(3, 0, -1))
+	var walls := m.world.walls.size()
+	m.tools.pick(Kind.PIECE, "windowFrame")
+	m.tools.mat = "wood"
+	var left := Vector3(-0.5, 1.75, -0.95)
+	var right := Vector3(0.6, 1.75, -0.95)
+	await _move(_at(left))
+	t.check(m.ghost._boxes.visible and m.world.walls.size() == walls, "windows: the ghost shows it in the wall")
+	await _click(left)
+	t.check(m.world.walls.size() == walls - 4 and m.world.pieces.size() == 1, "windows: a click cuts and hangs it")
+	t.check(m.reactions.get_child_count() == 3, "windows: the wall slides open")
+	await _click(right)
+	t.check(m.world.joined.size() == 2, "windows: a second one beside it joins")
+	await _frames(40)
+	m.tools.pick(Kind.PAINT, "paint")
+	await _move(_at(left))
+	t.check(m.ui.hint.text.contains("became one"), "windows: pointing tells about X")
+	await _key(KEY_X)
+	t.check(m.world.joined.is_empty() and m.world.pieces.size() == 2 and m.reactions.get_child_count() == 1,
+			"windows: X parts them, and no wall moves")
+	await _key(KEY_X)
+	t.check(m.world.joined.size() == 2, "windows: X joins them again")
+	m.tools.pick(Kind.PIECE, "windowFrame")
+	await _click(Vector3(-2, 0.4, -0.95))
+	t.check(m.world.pieces.values().any(func(p: BuildWorld.PieceNode) -> bool: return p.def_id == "doorOpen"),
+			"windows: one at the floor becomes a door")
+	for i in 3:
+		await _key(KEY_Z, true)
+	t.check(m.world.joined.size() == 2 and m.world.pieces.size() == 2, "windows: undo steps back through it")
+
+
+func _reacts() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -4), Vector3(2, 0, -1))
+	var walls := m.world.walls.size()
+	m.tools.pick(Kind.TERRAIN, "paint4")
+	m.sites.brush_size = 1.2
+	await _move(_at(Vector3(0, 0, 5)))
+	await _button(_at(Vector3(0, 0, 5)), true)
+	for i in 60:
+		await _move(_at(Vector3(0, 0, 5 - i * 0.1)))
+	await _frames(8)
+	t.check(m.reactions._shown.size() == 1 and m.world.walls.size() == walls, "react: an outline shows the coming doorway")
+	await _button(_at(Vector3(0, 0, -1)), false)
+	t.check(m.world.reactions.size() == 1 and m.world.walls.size() < walls, "react: letting go opens it")
+	t.check(m.world.dirty_chunks.is_empty() and m.reactions.get_child_count() == 3, "react: drawn, and the halves slide apart")
+	await _frames(40)
+	t.check(m.reactions.get_child_count() == 1, "react: the move ends")
+	m.sites.brush_size = 3.0
+
+	var door := Vector3(0, 1.5, -1)
+	await _move(_at(door))
+	t.check(m.ui.hint.text.contains("X makes it plain"), "react: pointing at it tells about X")
+	await _key(KEY_X)
+	t.check(m.world.walls.size() == walls and m.world.pieces.is_empty(), "react: X puts the wall back")
+	await _key(KEY_X)
+	t.check(m.world.walls.size() < walls, "react: X again lets it react")
+	await _key(KEY_Z, true)
+	await _key(KEY_Z, true)
+	t.check(m.world.reactions.size() == 1 and not m.world.reactions[0].plain, "react: each X is one undo step")
+
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	m.player.position = Vector3(0, 0.1, 1.5)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(70)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.z < -1.5 and m.player.is_on_floor(), "react: the player walks in through the door")
+	await _key(KEY_ESCAPE)
+	m.reactions.set_reacting(false)
+	m.open_empty()
+	t.check(not m.world.react, "react: the switch holds for the next building")
+	m.reactions.set_reacting(true)
+
+
 func _roofs_and_blueprints() -> void:
 	_empty()
 	m.tools.pick(Kind.ROOM, "room")
@@ -314,6 +433,254 @@ func _machines() -> void:
 	t.check(m.world.decor[1].get("inv") == true, "adjust: a gate is inverted")
 
 
+func _rotating() -> void:
+	m.segment = 0
+	m.open_scene("mill")
+	await _frames(5)
+	var ids := {}
+	for d: Dictionary in m.world.decor:
+		ids[d.type + ("2" if ids.has(d.type) else "")] = d.id
+	var turning := func(id: int) -> float: return absf(m.machines.turning.speed_of(id, 0))
+	t.check(turning.call(ids.mech_millstone) > 0, "mill: the wind turns the millstone")
+	await _click(DecorShape.bounds(m.world.decor_by_id(ids.logic_lever)).get_center())
+	await _frames(30)
+	t.check(turning.call(ids.mech_millstone) == 0 and turning.call(ids.mech_windmill) > 0,
+			"mill: the lever lets the clutch out, the sails go on")
+	t.check(turning.call(ids.mech_treadwheel) == 0, "mill: nobody in the treadwheel yet")
+	m.segment = 1
+	m.advance_segment()
+	await _arrival()
+	await _frames(10)
+	t.check(turning.call(ids.mech_treadwheel) > 0 and turning.call(ids.mech_millstone2) > 0,
+			"mill: the pawn works the treadwheel")
+	m.segment = 0
+
+	_empty({"pitch": 0.45, "yaw": 0.6, "dist": 9.0, "target": Vector3(0, 0.5, 0)})
+	var place := func(type: String, at: Vector3) -> Dictionary:
+		var before := m.world.decor.size()
+		m.tools.pick(Kind.PART, type)
+		await _click(at)
+		return m.world.decor[-1] if m.world.decor.size() == before + 1 else {}
+	var box: Dictionary = await place.call("mech_gearbox", Vector3(0.25, 0, 0.25))
+	t.check(not box.is_empty(), "rotation: a gearbox goes on the floor")
+	var space := RotationParts.hold_box(box)
+	var c := space.get_center()
+	var shaft: Dictionary = await place.call("mech_shaft", Vector3(c.x, c.y, space.end.z))
+	t.check(not shaft.is_empty(), "rotation: a shaft snaps to its side")
+	var next := RotationParts.hold_box(shaft)
+	var tip := Vector3(next.get_center().x, next.get_center().y, next.end.z)
+	var crank: Dictionary = await place.call("mech_crank", tip)
+	t.check(not crank.is_empty(), "rotation: a crank on the end of the shaft, in mid-air")
+	m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(0.75, 0, -1.25), 0.0, false))
+	m.changed()
+	t.check((await place.call("mech_cog", Vector3(0.75, 0, -1.25))).is_empty(), "rotation: not inside a lever")
+	m.tools.pick(Kind.USE, "use")
+	await _click(RotationParts.boxes(crank)[0].get_center())
+	await _frames(3)
+	t.check(turning.call(box.id) > 0, "rotation: turning the crank turns the gearbox")
+	var way := signf(m.machines.turning.speed_of(crank.id, 0))
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(RotationParts.boxes(crank)[0].get_center())
+	await _frames(3)
+	t.check(signf(m.machines.turning.speed_of(crank.id, 0)) == -way, "adjust: a crank is reversed")
+	await _key(KEY_Z, true)
+	t.check(not m.world.decor_by_id(crank.id).has("inv"), "adjust: Ctrl+Z turns it back")
+
+	await _move(_at(RotationParts.boxes(crank)[0].get_center()))
+	await _hold(KEY_H, true)
+	await _frames(2)
+	t.check(m.machines.demo.visible, "H: shows how the part works")
+	await _hold(KEY_H, false)
+	await _frames(2)
+	t.check(not m.machines.demo.visible, "H: gone when released")
+
+	_empty()
+	var one: Dictionary = await place.call("mech_pulley", Vector3(0.25, 0, 0.25))
+	var two: Dictionary = await place.call("mech_pulley", Vector3(0.25, 0, -2.75))
+	t.check(not one.is_empty() and not two.is_empty(), "belt: two pulleys on the floor")
+	m.tools.pick(Kind.LINK, "link")
+	await _drag(RotationParts.boxes(one)[0].get_center(), RotationParts.boxes(two)[0].get_center())
+	t.check(m.world.links.size() == 1 and m.world.links[0].port == "belt", "belt: dragged from pulley to pulley")
+	await _key(KEY_Z, true)
+	t.check(m.world.links.is_empty(), "belt: Ctrl+Z takes it off")
+
+
+func _traps() -> void:
+	m.segment = 0
+	m.open_scene("traps")
+	await _frames(3)
+	var sim := func() -> LogicSim: return m.machines.sim
+	var of := func(type: String) -> Dictionary:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0]
+	var gate: int = of.call("mech_portcullis").id
+	t.check(sim.call().openness(gate) == 1, "trap hall: the portcullis starts open")
+	var before := TestRun.canon(m.world.serialize())
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	await _frames(10)
+	t.check(not m.machines._lamps[of.call("logic_hidden_plate").id].visible, "trap hall: no lamp gives a plate away in Play")
+	await _hold(KEY_D, true)
+	await _frames(110)
+	t.check(sim.call().openness(gate) == 0, "trap hall: it falls behind the player")
+	t.check(m.machines.traps.hits >= 1 and m.machines.traps.lost >= 35, "trap hall: the spikes hit and are counted")
+	t.check(m.ui.hint.text.contains("health lost"), "trap hall: and shown")
+	await _frames(140)
+	await _hold(KEY_D, false)
+	t.check(m.player.position.y < 1, "trap hall: the trapdoor drops the player in the pit")
+	t.check(sim.call().strikes_of(of.call("trap_darts").id) > 0, "trap hall: the tripwire set off the darts")
+	await _key(KEY_ESCAPE)
+	t.check(TestRun.canon(m.world.serialize()) == before, "trap hall: as it was after Play")
+
+	_empty()
+	var keys := []
+	for x in range(-4, 4):
+		for z in range(-4, 4):
+			keys.append(NodeKey.cell(x, 3, z))
+			if x in [-4, 3]:
+				for y in 3:
+					keys.append(NodeKey.cell(x, y, z))
+	m.world.place(keys, "stone")
+	m.changed()
+	m.tools.pick(Kind.PART, "trap_trapdoor")
+	await _click(Vector3(0.1, 2, 0.1))
+	t.check(m.world.decor.size() == 1 and m.world.cells.size() == keys.size() - 4, "trapdoor: placed with its hole")
+	await _click(Vector3(0.1, 2, 0.1))
+	t.check(m.world.decor.size() == 1, "trapdoor: not twice in one place")
+	m.tools.pick(Kind.PART, "trap_spikes")
+	await _click(Vector3(-0.9, 2, 1.1))
+	m.tools.pick(Kind.ADJUST, "adjust")
+	var spikes: Dictionary = m.world.decor[-1]
+	for i in 2:
+		await _click(Vector3(-0.9, 2.01, 1.1))
+	t.check(JsonText.num(m.world.decor_by_id(spikes.id).time) == 10, "adjust: spikes ready again after 10 s")
+	await _click(Vector3(-0.9, 2.01, 1.1))
+	t.check(Traps.rearm_of(m.world.decor_by_id(spikes.id)) == 0, "adjust: or only once")
+
+
+func _works() -> void:
+	m.segment = 0
+	m.open_scene("works")
+	await _frames(20)
+	var of := func(type: String) -> MechTraps.Trap:
+		return m.machines.mech.traps.filter(func(p: MechTraps.Trap) -> bool: return p.type == type)[0]
+	var id := (of.call("mech_ram") as MechTraps.Trap).id
+	t.check(m.machines.turning.nets.all(func(n: RotationSim.Net) -> bool: return n.state == RotationSim.State.OK),
+			"machine hall: nothing is jammed or overloaded")
+	t.check(of.call("mech_boulder").armed and m.machines.turning.speed_of(id) == 0, "machine hall: boulder held, wall waiting")
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(-3.5, 0.05, 0.25)
+	await _frames(60)
+	t.check(m.machines.traps.hits >= 1 and m.ui.hint.text.contains("Boulder"), "machine hall: the plate lets the boulder roll over the player")
+	m.player.position = Vector3(3, 0.05, 0.25)
+	await _frames(60)
+	t.check(of.call("mech_ram").pos > 0, "machine hall: the second plate sets the wall going")
+	m.player.position = Vector3(7, 0.05, 0.25)
+	await _frames(240)
+	t.check(m.player.position.x < 6.95 and m.player.position.y < 0.5, "machine hall: the wall pushes the player along")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.6, "yaw": 0.5, "dist": 12.0})
+	m.tools.pick(Kind.PART, "mech_ram")
+	await _click(Vector3(0.1, 0, 0.1))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_ram", "closing wall: placed on the ground")
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible and m.machines.demo._mech.traps.size() == 1, "closing wall: has a demo")
+	await _hold(KEY_H, false)
+
+
+func _vault() -> void:
+	m.segment = 0
+	m.open_scene("vault")
+	await _frames(20)
+	var of := func(type: String) -> int:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0].id
+	var plate: int = of.call("trap_shock")
+	var gun: int = of.call("trap_turret")
+	t.check(m.machines.power.live(plate) and m.machines.power.live(gun), "vault: everything has power")
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(0.5, 0.05, 0.5)
+	await _frames(30)
+	t.check(m.machines.traps.hits >= 1 and m.machines.traps.lost > 5, "vault: the shock floor hurts")
+	m.player.position = Vector3(5.2, 0.05, 1.3)
+	await _frames(5)
+	var before: int = m.machines.traps.hits
+	await _frames(240)
+	t.check(m.machines.traps.hits > before and m.ui.hint.text.contains("Turret"), "vault: a turret shoots the player")
+	m.machines.use(of.call("logic_lever"))
+	await _frames(20)
+	t.check(not m.machines.power.live(plate) and not m.machines.power.live(gun), "vault: the lever cuts the power")
+	before = m.machines.traps.hits
+	m.player.position = Vector3(0.5, 0.05, 0.5)
+	await _frames(120)
+	t.check(m.machines.traps.hits == before, "vault: nothing hurts without power")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.8, "yaw": 0.5, "dist": 12.0})
+	m.tools.pick(Kind.PART, "elec_battery")
+	await _click(Vector3(-1.9, 0, 0.1))
+	m.tools.pick(Kind.PART, "trap_shock")
+	await _click(Vector3(1.6, 0, 0.6))
+	t.check(m.world.decor.size() == 2, "cable: battery and shock floor placed")
+	var ends: Array = m.world.decor.map(func(d: Dictionary) -> Vector3: return DecorShape.bounds(d).get_center())
+	m.tools.pick(Kind.LINK, "link")
+	await _click(ends[0])
+	await _click(ends[1])
+	await _frames(5)
+	t.check(m.world.links.size() == 1 and m.world.links[0].port == "cable", "cable: two clicks connect them")
+	t.check(m.machines.power.live(m.world.decor[1].id), "cable: carries power")
+	await _key(KEY_Z, true)
+	await _frames(5)
+	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
+
+
+func _castle() -> void:
+	m.segment = 0
+	m.open_scene("castle")
+	await _frames(20)
+	var of := func(type: String) -> Movers.Mover:
+		return m.machines.movers.movers.filter(func(p: Movers.Mover) -> bool: return p.shape.type == type)[0]
+	var levers: Array = m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == "logic_lever")
+	await _frames(1500)
+	t.check(of.call("mech_winch").pos == Movers.GATE_LIFT and of.call("mech_bridge").pos == 0, "castle: open by day")
+	m.segment = 12
+	await _frames(1200)
+	t.check(of.call("mech_winch").pos == 0 and of.call("mech_bridge").pos == 1, "castle: shut at night")
+	m.segment = 0
+	await _frames(1200)
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(0.25, 1.55, 3)
+	await _frames(30)
+	t.check(absf(m.player.position.y - 1.5) < 0.02 and m.player.is_on_floor(), "castle: the bridge bears the player")
+	m.player.position = Vector3(5.25, 7.1, 2.5)
+	await _frames(30)
+	m.machines.use(levers[1].id)
+	await _frames(1500)
+	t.check(m.player.position.y < 0.1 and of.call("mech_lift").pos == 0, "castle: the lift takes the player down")
+	m.machines.use(levers[0].id)
+	await _frames(1500)
+	t.check(absf(m.player.position.y - 7.06) < 0.02, "castle: and up again")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.6, "yaw": 0.5, "dist": 14.0})
+	m.tools.pick(Kind.PART, "mech_lift")
+	await _click(Vector3(0.1, 0, 0.1))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_lift", "lift: placed on the ground")
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible, "lift: has a demo")
+	await _hold(KEY_H, false)
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(DecorShape.bounds(m.world.decor[0]).get_center())
+	t.check(m.world.decor[0].get("rise") == 4.0, "lift: Adjust sets how high")
+
+
 ## Frames until the pawn has found its way and walked it. Headless frames take no
 ## time, its search on another thread does.
 func _arrival() -> void:
@@ -338,6 +705,165 @@ func _pawn() -> void:
 	await _arrival()
 	t.check(m.ui._status.text.contains("Pawn: at blacksmith (forge)"), "pawn: out of the door to the forge")
 	m.segment = 0
+
+
+## Frames until the rooms are worked out again.
+func _rooms_found() -> void:
+	for i in 3000:
+		if m.rooms._wait < 0 and m.rooms._task < 0:
+			return
+		OS.delay_msec(1)
+		await _frames()
+
+
+func _rooms() -> void:
+	m.open_scene("seed")
+	await _rooms_found()
+	t.check(m.rooms.rooms.list.size() == 1 and m.rooms.rooms.list[0].name == "Cottage room", "rooms: the seed house is one")
+	t.check(not m.ui.room_panel.visible and m.rooms._tint.mesh == null, "rooms: not drawn until asked")
+	var at := m.ui.rooms_button.get_global_rect().get_center()
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.ui.room_panel.visible and m.rooms._tint.mesh != null, "rooms: the button shows the tint and the list")
+	at = m.ui.room_panel._list.get_child(0).get_global_rect().get_center()
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.ui.room_panel.selected == m.rooms.rooms.list[0], "rooms: a click in the list selects one")
+	m.open_empty()
+	t.check(m.rooms.rooms == null and m.ui.room_panel.selected == null, "rooms: another building starts clean")
+	m.ui.rooms_button.button_pressed = false
+
+	# Two huts with a stove; the far one is the better kitchen.
+	_empty()
+	for x: int in [-10, 6]:
+		m.world.place(BuilderOps.room_keys(x, 0, x + 6, 6, 1, 6, true), "stone")
+		m.world.carve(BuilderOps.wall_run_keys(x + 2, 6, x + 4, 6, 1, 4, true))
+		m.world.place(TestRun.block(x, 7, 0, x + 6, 8, 6), "iron")
+	for d: Array in [["stove", -4], ["stove", 4], ["torch", 5], ["barrel", 5.5], ["storageShelf", 3.6]]:
+		m.world.place_decor(BuilderOps.decor_json(d[0], Vector3(d[1], 0.5, 0.6), 0))
+	m.segment = 0
+	m.pawn.put(Vector3(-3.5, 0, 4))
+	m.changed()
+	await _rooms_found()
+	await _arrival()
+	t.check(m.rooms.rooms.list.size() == 2 and m.rooms.rooms.list[0].stars == 3, "rooms: two kitchens, one better")
+	t.check(m.pawn.position.x > 2, "pawn: walks past a plain kitchen to the good one")
+	for d: Dictionary in m.world.decor.duplicate():
+		if d.type in ["torch", "barrel", "storageShelf"]:
+			m.world.remove_decor(d.id)
+	m.pawn.put(Vector3(-3.5, 0, 4))
+	m.changed()
+	await _rooms_found()
+	await _arrival()
+	t.check(m.pawn.position.x < -2, "pawn: equal rooms, the nearest one")
+
+
+func _hidden_rooms() -> void:
+	_empty()
+	# Two rooms side by side, the right one behind a door with a lever.
+	for x: int in [-10, 0]:
+		m.world.place(BuilderOps.room_keys(x, 0, x + 10, 10, 0, 6, true), "stone")
+	m.world.place(TestRun.block(-10, 6, 0, 10, 7, 10), "wood")
+	m.world.carve(BuilderOps.wall_run_keys(0, 4, 0, 6, 0, 4, true))
+	var door := m.world.place_decor(MachineCatalog.part_json("mech_door", Vector3(0, 0, 2.5), PI / 2))
+	var lever := m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(-1, 0, 1), 0.0))
+	var inside := m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(3, 0, 3), 0.0))
+	m.world.cycle_link(lever, door)
+	m.changed()
+	await _rooms_found()
+	m.ui.rooms_button.button_pressed = true
+	for r in m.rooms.rooms.list:
+		if r.middle().x > 0:
+			m.ui.room_panel.select(r)
+	await _frames(3)
+	var at := m.hidden.switch.get_global_rect().get_center()
+	await _move(at)
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.world.room_settings.size() == 1 and m.hidden.note.text.begins_with("1 door"), "hidden: a click on the switch")
+	await _key(KEY_Z, true)
+	t.check(m.world.room_settings.is_empty() and not m.hidden.switch.button_pressed, "hidden: Ctrl+Z")
+	await _key(KEY_Y, true)
+	await _rooms_found()
+	t.check(m.hidden.switch.button_pressed and m.hidden.covers() == 0, "hidden: Ctrl+Y, and no cover while building")
+
+	m.player.start = Vector3(-2, 0.1, 2.5)
+	m.player.toggle()
+	await _frames(5)
+	t.check(m.hidden.covers() == 1 and not m.machines._nodes[inside].visible and m.machines._nodes[door].visible,
+			"hidden: covered in Play, with what is inside")
+	m.player.position = Vector3(-1, 0.1, 1.5)
+	await _frames(3)
+	await _key(KEY_E)
+	await _frames(20)
+	t.check(m.hidden.covers() == 0 and m.machines._nodes[inside].visible, "hidden: E on the lever opens the door and shows it")
+	await _key(KEY_ESCAPE)
+	m.player.toggle()
+	await _frames(5)
+	t.check(m.hidden.covers() == 1, "hidden: covered again on the next Play")
+	m.player.position = Vector3(3, 0.1, 1.5)
+	await _frames(3)
+	t.check(m.hidden.covers() == 0, "hidden: nobody stands in the dark")
+	m.open_scene("seed")
+	t.check(not m.hidden.playing and m.hidden.covers() == 0 and m.world.room_settings.is_empty(), "hidden: another building starts clean")
+	m.ui.rooms_button.button_pressed = false
+	m.player.start = Player.START
+
+
+func _press_control(on: Control) -> void:
+	var at := on.get_global_rect().get_center()
+	await _move(at)
+	await _button(at, true)
+	await _button(at, false)
+
+
+func _moods() -> void:
+	m.open_scene("seed")
+	await _rooms_found()
+	m.ui.rooms_button.button_pressed = true
+	m.ui.room_panel.select(m.rooms.rooms.list[0])
+	await _frames(3)
+	var controls := m.moods.controls
+	var crypt := RoomMood.clean(RoomMood.PRESETS[2].mood)
+	await _press_control(controls._presets.get_child(3))
+	t.check(m.moods.mood_of(m.ui.room_panel.selected) == crypt and m.world.room_settings.size() == 1, "mood: a click on a preset")
+	t.check(m.moods.view._boxes > 0 and m.moods.sound._sound == "drone", "mood: drawn and heard")
+	await _rooms_found()
+	var drawn: RoomMoodView.Drawn = m.moods.view._drawn.values()[0]
+	var light := drawn.lights[0]
+	controls._sliders.bright.value = 1.0
+	t.check(drawn.lights[0] == light and light.ambient_color_energy == 1.0
+			and m.moods.mood_of(m.ui.room_panel.selected) == crypt, "mood: a slider only previews")
+	controls._sliders.bright.drag_ended.emit(true)
+	await _rooms_found()
+	t.check(m.moods.mood_of(m.ui.room_panel.selected).bright == 1.0 and drawn.lights[0] == light, "mood: set on release")
+	await _key(KEY_Z, true)
+	await _rooms_found()
+	t.check(m.moods.mood_of(m.ui.room_panel.selected) == crypt and is_equal_approx(controls._sliders.bright.value, crypt.bright),
+			"mood: Ctrl+Z")
+	t.check(JsonText.parse(BuildingExport.export_text(m.file)).rooms[0].mood.fog == crypt.fog, "mood: in the exported file")
+	m.ui.rooms_button.button_pressed = false
+	t.check(m.moods.sound._sound == "", "mood: silent with the panel shut")
+
+	m.player.start = Vector3(0, 0.6, 2)
+	m.player.toggle()
+	await _frames(20)
+	t.check(m.moods.sound._sound == "drone", "mood: heard inside in Play")
+	m.player.position = Vector3(20, 0.1, 0)
+	await _frames(20)
+	t.check(m.moods.sound._sound == "", "mood: not outside")
+	await _key(KEY_ESCAPE)
+	m.player.start = Player.START
+	m.open_scene("seed")
+	t.check(m.moods.view._boxes == 0, "mood: another building starts clean")
+
+	m.day.keep_daylight = true
+	m.advance_segment()
+	await _frames(300)
+	t.check(m.day._hour == DayRig.DAYLIGHT and not m.day.is_processing(), "sun: keeps daylight")
+	m.day.keep_daylight = false
+	await _frames(300)
+	t.check(m.day._hour == DayCycle.hour_of(m.segment), "sun: back to the clock")
 
 
 func _plays() -> void:
