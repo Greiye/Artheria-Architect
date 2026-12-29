@@ -1,6 +1,6 @@
 ## Machine parts: levers, gates, timers and the doors they drive. Placed parts are
-## ordinary decor entries, so ids, undo and export already work; the "logic_" and
-## "mech_" prefixes keep them clear of the web version's electrical decor ids.
+## ordinary decor entries, so ids, undo and export already work; the "logic_",
+## "mech_", "elec_" and "trap_" prefixes keep them clear of the web version's electrical decor ids.
 class_name MachineCatalog
 
 enum Kind {
@@ -8,6 +8,11 @@ enum Kind {
 	AND, OR, XOR, NOT,  # gates: any number of inputs
 	LATCH, TOGGLE, DELAY, PULSE,  # memory and time
 	DOOR, PORTCULLIS,  # outputs that move
+	ROTATING,  # shafts, cogs and what they drive: see RotationParts
+	TRIPWIRE, CHEST,  # hidden triggers
+	TRAPDOOR,  # a floor that moves
+	TRAP,  # strikes on a signal: see Traps
+	ELECTRIC,  # joined by cables: see ElectricSim
 }
 
 const TIME_STEPS: Array[float] = [0.25, 0.5, 1, 2, 5, 10]
@@ -49,18 +54,28 @@ static func _m(name: String, kind: Kind, w: float, h: float, d: float, price: in
 	m.hint = hint
 	m.time = time
 	m.travel = travel
-	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR]
-	m.moves = kind in [Kind.DOOR, Kind.PORTCULLIS]
-	m.has_output = not m.moves
-	m.usable = kind in [Kind.LEVER, Kind.BUTTON]
-	m.floor_only = m.moves or kind == Kind.PLATE
-	m.stored = kind in [Kind.LEVER, Kind.LATCH, Kind.TOGGLE]
+	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR, Kind.TRIPWIRE, Kind.CHEST]
+	m.moves = kind in [Kind.DOOR, Kind.PORTCULLIS, Kind.TRAPDOOR]
+	m.has_output = not m.moves and not kind in [Kind.TRAP, Kind.ELECTRIC]
+	m.usable = kind in [Kind.LEVER, Kind.BUTTON, Kind.CHEST]
+	m.floor_only = m.moves or kind in [Kind.PLATE, Kind.CHEST]
+	m.stored = kind in [Kind.LEVER, Kind.CHEST, Kind.LATCH, Kind.TOGGLE]
 	m.timed = time > 0
 	return m
 
 
+## The rotating parts carry their own table; here they only say how they meet signals.
+static func _rotating(type: String) -> MachineDef:
+	var row: Dictionary = RotationParts.PARTS[type]
+	var m := _m(row.name, Kind.ROTATING, row.w, row.w, row.d, row.price, row.hint)
+	m.has_input = RotationParts.takes_signal(row.kind)
+	m.has_output = row.kind == RotationParts.Kind.SENSOR
+	m.usable = row.kind == RotationParts.Kind.CRANK
+	return m
+
+
 static func _parts() -> Dictionary[String, MachineDef]:
-	return {
+	var all: Dictionary[String, MachineDef] = {
 		"logic_lever": _m("Lever", Kind.LEVER, 0.3, 0.4, 0.2, 10, "Stays where you put it."),
 		"logic_button": _m("Button", Kind.BUTTON, 0.25, 0.25, 0.1, 10,
 				"On for its set time after each press.", 1),
@@ -81,7 +96,34 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"mech_door": _m("Swing door", Kind.DOOR, 1, 2, 0.1, 40, "Open while its input is on. Fits a 1 m gap.", 0, 0.6),
 		"mech_portcullis": _m("Portcullis", Kind.PORTCULLIS, 2, 3, 0.12, 120,
 				"Raised while its input is on. Fits a 2 m gap.", 0, 1.8),
+		"logic_tripwire": _m("Tripwire", Kind.TRIPWIRE, 0.12, 0.12, 0.12, 15,
+				"On while someone crosses its wire, which runs to the wall opposite, up to 6 m."),
+		"logic_hidden_plate": _m("Hidden plate", Kind.PLATE, 0.9, 0.02, 0.9, 25,
+				"A pressure plate that looks like the floor around it."),
+		"logic_chest": _m("Rigged chest", Kind.CHEST, 0.8, 0.6, 0.5, 40, "On while its lid is open."),
+		"trap_spikes": _m("Floor spikes", Kind.TRAP, 1, 0.02, 1, 60, "Spikes shoot up on a signal.", 2),
+		"trap_darts": _m("Dart launcher", Kind.TRAP, 0.3, 0.3, 0.2, 50,
+				"Shoots a dart up to 12 m on a signal.", 1),
+		"trap_flame": _m("Flame jet", Kind.TRAP, 0.3, 0.3, 0.25, 80, "Breathes fire up to 3 m on a signal.", 5),
+		"trap_trapdoor": _m("Trapdoor", Kind.TRAPDOOR, 1, 0.1, 1, 60,
+				"Drops open while its input is on. Takes the place of the floor it is put on.", 0, 0.3),
+		"elec_battery": _m("Battery", Kind.ELECTRIC, 0.5, 0.6, 0.4, 80,
+				"Stores what a dynamo makes and nobody uses. Starts full."),
+		"elec_relay": _m("Relay", Kind.ELECTRIC, 0.35, 0.35, 0.15, 30,
+				"Lets power through while its signal is on. Invert it to cut power on a signal."),
+		"elec_insulator": _m("Insulator", Kind.ELECTRIC, 0.14, 0.2, 0.14, 5, "Leads cables round corners."),
+		"trap_shock": _m("Shock floor", Kind.ELECTRIC, 1, 0.03, 1, 90,
+				"Hurts whoever stands on it while it has power. With a link, only while that is on too."),
+		"trap_turret": _m("Turret", Kind.ELECTRIC, 0.5, 0.6, 0.5, 150,
+				"Shoots what it sees in front of it, up to 9 m, while it has power. A link can switch it."),
 	}
+	all["trap_spikes"].floor_only = true
+	all["trap_shock"].floor_only = true
+	for type: String in ["elec_battery", "elec_insulator"]:
+		all[type].has_input = false
+	for type: String in RotationParts.PARTS:
+		all[type] = _rotating(type)
+	return all
 
 
 ## Ordinary decor that a link can switch (always lit without one).
@@ -94,6 +136,11 @@ static func next_time(t: float) -> float:
 		if s > t + 1e-6:
 			return s
 	return TIME_STEPS[0]
+
+
+## Takes links on a second, reset port.
+static func has_reset(kind: Kind) -> bool:
+	return kind == Kind.LATCH or kind == Kind.TRAP
 
 
 ## Null when the decor is not a machine part.

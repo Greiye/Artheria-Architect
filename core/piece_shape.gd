@@ -46,14 +46,31 @@ static func _make(d: Catalog.PieceDef) -> Array:
 			return [Part.new(box, [[Vector3(0, h.z, 2 * h.y), h.z * h.y], [Vector3(0, h.z, -2 * h.y), h.z * h.y]])]
 		"hip":
 			return [Part.new(box, [[Vector3(h.y, h.x, 0), 0.0], [Vector3(0, h.z, h.y), 0.0]])]
-		"door":
+		"door", "doorOpen":
 			const JAMB := 0.1  # as MeshBuilder draws it
-			return [
+			var frame := [
 				Part.new(AABB(-h, Vector3(JAMB, d.size.y, d.size.z))),
 				Part.new(AABB(Vector3(h.x - JAMB, -h.y, -h.z), Vector3(JAMB, d.size.y, d.size.z))),
 				Part.new(AABB(Vector3(-h.x, h.y - JAMB, -h.z), Vector3(d.size.x, JAMB, d.size.z))),
 			]
+			if d.shape == "doorOpen":
+				for leaf in open_leaves(d.size):
+					frame.append(Part.new(leaf))
+			return frame
 	return [Part.new(box)]
+
+
+## Door leaves swung right open towards +z, flush with the jambs, so they take nothing
+## from the way through. One leaf up to 1 m, otherwise two.
+static func open_leaves(size: Vector3) -> Array[AABB]:
+	const THICK := 0.06
+	var h := size / 2
+	var two := size.x > 1
+	var leaf := Vector3(THICK, size.y - 0.1, (size.x - 0.2) / (2 if two else 1))
+	var found: Array[AABB] = [AABB(Vector3(-h.x + 0.1 - THICK, -h.y, h.z), leaf)]
+	if two:
+		found.append(AABB(Vector3(h.x - 0.1, -h.y, h.z), leaf))
+	return found
 
 
 ## Heights (low, high) where the vertical line through (x, z) enters and leaves a

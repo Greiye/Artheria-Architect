@@ -9,6 +9,8 @@ uniform float atlas_on = 1.0;
 // wholly above it; this slices door frames and other tall pieces at the plane.
 global uniform float cut_y;
 
+#include "weather.gdshaderinc"
+
 varying vec3 wp;
 varying vec3 wn;
 varying vec3 vcol;
@@ -35,6 +37,6 @@ void fragment() {
 		// plaster cream) goes past white and sunny faces lose their texture.
 		col *= clamp(sampled / max(vtile.y, 0.05), vec3(0.0), vec3(1.0));
 	}
-	ALBEDO = col;
+	ALBEDO = weather(col, wp, normalize(wn), atlas, atlas_on > 0.5 ? vtile.x : -1.0);
 	ROUGHNESS = 0.95;
 }

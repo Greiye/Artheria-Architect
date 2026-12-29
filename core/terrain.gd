@@ -61,6 +61,10 @@ func is_untouched() -> bool:
 	return _raised == 0 and _painted == 0
 
 
+func is_unpainted() -> bool:
+	return _painted == 0
+
+
 func index(i: int, j: int) -> int:
 	return j * n + i
 
@@ -227,6 +231,21 @@ func apply(edits: Dictionary, forward: bool) -> void:
 		else:
 			_set_vertex(id, e.x, int(e.y))
 	_bump()
+
+
+## Where edits (see brush) moved the ground, one square around them included.
+func area_of(edits: Dictionary) -> AABB:
+	if edits.is_empty():
+		return AABB()
+	var lo := Vector3(INF, INF, INF)
+	var hi := -lo
+	for id: int in edits:
+		var e: Vector4 = edits[id]
+		@warning_ignore("integer_division")
+		var foot := Vector3(ox + (id % n) * res, minf(e.x, e.z), oz + (id / n) * res)
+		lo = lo.min(foot)
+		hi = hi.max(Vector3(foot.x, maxf(e.x, e.z), foot.z))
+	return AABB(lo, hi - lo).grow(res + 0.1)
 
 
 func to_json() -> Dictionary:

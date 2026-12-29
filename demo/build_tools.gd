@@ -1,14 +1,15 @@
-## The tool in hand: walls, rooms, stamps, pieces, furniture, paint and carve, with
+## The tool in hand: walls, rooms, floors, stamps, pieces, furniture, paint and carve, with
 ## the ghost that shows what a click will do. SiteTools and Machines take the clicks
 ## of their own tools.
 class_name BuildTools
 extends Node
 
 enum Kind {
-	WALL, ROOM, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
+	WALL, ROOM, FLOOR, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
 	ROOF, COPY, BLUEPRINT, TERRAIN, FOUNDATION, CELLAR,  # SiteTools
 	PART, LINK, ADJUST, USE,  # Machines
 	FILL, POUR, RESKIN, DRAIN,  # LiquidTools
+	WEATHER,  # WeatherTools
 }
 
 const NUDGES := {
@@ -43,8 +44,9 @@ var roll_steps := 0
 var nudge := Vector3.ZERO
 var mouse := Vector2.ZERO
 
-var _drag_from: Variant = null  # Vector2i while a wall or room is dragged
+var _drag_from: Variant = null  # Vector2i while a wall, room or floor is dragged
 var _drag_level := 0
+var _drag_height := 0.0  # metres; a floor's drag stays on this plane
 var _shown: Array = []  # what the ghost was made for
 
 
@@ -58,10 +60,14 @@ func pick(p_kind: Kind, p_id: String) -> void:
 	nudge = Vector3.ZERO
 	if kind == Kind.ROOF and mat == "plaster":  # the default material makes a poor roof
 		mat = "thatch"
-	if id == "climbPole":
+	if _stands_upright():
 		pitch_steps = 0
 		roll_steps = 0
 	cancel()
+
+
+func _stands_upright() -> bool:
+	return kind == Kind.PIECE and (id == "climbPole" or Catalog.pieces[id].shape == "ladder")
 
 
 func cancel() -> void:
@@ -69,6 +75,7 @@ func cancel() -> void:
 	m.sites.cancel()
 	m.machines.cancel()
 	m.liquid_tools.cancel()
+	m.weather.cancel()
 	forget_ghost()
 
 
@@ -95,6 +102,7 @@ func take(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		mouse = e.position
 		show_ghost()
+		m.reactions.point(mouse)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		mouse = e.position
 		_click(e.pressed)
@@ -110,6 +118,9 @@ func _key(e: InputEventKey) -> void:
 		KEY_G: pitch_steps = posmod(pitch_steps - 1, 24)
 		KEY_V: roll_steps = posmod(roll_steps + step, 24)
 		KEY_F: pitch_steps = posmod(pitch_steps + 12, 24)
+		KEY_X:
+			m.reactions.toggle_plain(mouse)
+			return
 		KEY_ESCAPE: cancel()
 		_ when NUDGES.has(e.keycode): nudge += NUDGES[e.keycode]
 		_: return
@@ -136,10 +147,18 @@ func copy_piece(screen: Vector2) -> bool:
 
 func _click(pressed: bool) -> void:
 	var hit := hit_at(mouse)
-	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.liquid_tools.click(hit, pressed):
+	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) \
+			or m.liquid_tools.click(hit, pressed):
 		pass
+	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
+		_finish_floor()
 	elif hit == null:
 		return
+	elif kind == Kind.FLOOR:
+		if pressed:
+			_drag_from = grid_point(hit.point)
+			_drag_level = _floor_level(hit)
+			_drag_height = hit.point.y
 	elif kind == Kind.WALL or kind == Kind.ROOM:
 		if pressed:
 			_drag_from = grid_point(hit.point)
@@ -160,6 +179,54 @@ func place(keys: Array[int]) -> void:
 	if not keys.is_empty():
 		m.world.place(keys, mat)
 		m.changed()
+		m.say_why_not()
+
+
+# ---------- floors ----------
+func _floor_level(hit: Picker.Hit) -> int:
+	var cell: Variant = NodeKey.cell_of(hit.key) if hit.key != Picker.NOTHING and NodeKey.is_cell(hit.key) else null
+	return FloorDrag.level_at(m.world.cells, cell, hit.ground, hit.point, m.sites.ground_level(hit.point))
+
+
+## The floor from where the drag began to the cursor. The cursor is followed on the level
+## of the drag, not on what is behind it: over a room without a ceiling that is its floor.
+func _dragged_floor() -> FloorDrag.Plan:
+	var from := m.camera.project_ray_origin(mouse)
+	var at: Variant = Plane(Vector3.UP, _drag_height).intersects_ray(from, m.camera.project_ray_normal(mouse))
+	var to: Vector2i = _drag_from if at == null else grid_point(at)
+	return FloorDrag.plan(m.world, _drag_from, to, _drag_level, Catalog.materials[mat])
+
+
+func _finish_floor() -> void:
+	var plan := _dragged_floor()
+	_drag_from = null
+	m.say(_floor_hint(plan))
+	if plan.ok():
+		place(plan.keys)
+
+
+func _floor_hint(plan: FloorDrag.Plan) -> String:
+	if plan.size.x == 0 or plan.size.y == 0:
+		return "Drag a rectangle to lay a floor. Start on a floor to extend it."
+	if plan.keys.is_empty():
+		return "There is a floor here already."
+	if plan.falling > 0:
+		return "%s doesn't reach that far from what holds it up: %d blocks would fall. Add walls or posts under it, drag a smaller floor, or use wood or iron." \
+				% [Catalog.materials[mat].name, plan.falling]
+	return "Floor %s x %s m, %s." % [plan.size.x * Catalog.CELL, plan.size.y * Catalog.CELL, Catalog.materials[mat].name]
+
+
+func _show_dragged_floor() -> void:
+	var plan := _dragged_floor()
+	var now := [kind, mat, plan.from, plan.size, _drag_from]
+	if now == _shown:
+		return
+	_shown = now
+	m.say(_floor_hint(plan))
+	if plan.size.x == 0 or plan.size.y == 0:
+		m.ghost.clear()
+	else:
+		m.ghost.show_box(plan.box().grow(0.01), plan.ok())
 
 
 func _use(hit: Picker.Hit) -> void:
@@ -169,9 +236,18 @@ func _use(hit: Picker.Hit) -> void:
 			place(_keys(hit))
 			return
 		Kind.PIECE:
+			var site := _frame_site(hit)
+			if site != null:
+				m.world.hang_frame(id, mat, site)
+				m.changed()
+				m.say_why_not()
+				return
 			var p := _piece(hit)
 			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps)
 			nudge = Vector3.ZERO
+			m.changed()
+			m.say_why_not()
+			return
 		Kind.DECOR:
 			var spot := decor_spot(hit)
 			if not spot.ok:
@@ -221,15 +297,60 @@ func _keys(hit: Picker.Hit) -> Array[int]:
 
 
 func _probe(pos: Vector3) -> BuildWorld.PieceNode:
-	var upright := id == "climbPole"
+	var upright := _stands_upright()
 	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps)
+
+
+## Where a window or door in hand would go in the wall under the cursor, or null. Half
+## a turn makes a door open the other way; tilted or nudged, it is placed freely.
+func _frame_site(hit: Picker.Hit) -> DoorwayFinder.Site:
+	if not m.world.react or hit.key == Picker.NOTHING or nudge != Vector3.ZERO or pitch_steps != 0 or roll_steps != 0 \
+			or not "opening" in Catalog.pieces[id].tags:
+		return null
+	return m.world.aim_frame(id, hit.key, hit.point, hit.normal, yaw_steps in range(6, 18))
 
 
 ## The piece in hand, resting on the hit surface however it is tilted.
 func _piece(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	if Catalog.pieces[id].shape == "ladder":
+		var ladder := _ladder(hit)
+		if ladder != null:
+			return ladder
 	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
 	pos.y -= _probe(Vector3(pos.x, 0, pos.z)).box.position.y
 	return _probe(_snap_to_corners(pos) + nudge)
+
+
+## A ladder flat against the wall that was clicked, or that is close to the clicked
+## floor, with its foot on the floor. Null away from walls.
+func _ladder(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	const BESIDE := 0.5
+	var wall := hit
+	if hit.normal.y > 0.5:
+		wall = null
+		var least := BESIDE
+		for d: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			var from := hit.point + Vector3.UP
+			var side := m.picker.cast(from, d, m.cut())
+			if side != null and _is_block(side.key) and side.point.distance_to(from) < least:
+				least = side.point.distance_to(from)
+				wall = side
+	if wall == null or not _is_block(wall.key) or wall.normal.y != 0:
+		return null
+	var n := wall.normal
+	var size := Catalog.pieces[id].size
+	var pos := wall.point.snapped(Vector3(0.5, 0, 0.5))
+	var axis := n.abs().max_axis_index()
+	pos[axis] = wall.point[axis] + n[axis] * size.z / 2
+	var foot := m.picker.cast(Vector3(pos.x, hit.point.y + 0.01, pos.z) + n * 0.2, Vector3.DOWN, m.cut())
+	if foot == null:
+		return null
+	pos.y = foot.point.y + size.y / 2
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z))
+
+
+static func _is_block(key: int) -> bool:
+	return key != Picker.NOTHING and not NodeKey.is_piece(key)
 
 
 ## Join corners with a placed piece when they are within 0.25 m.
@@ -295,16 +416,20 @@ func _wall_spot(hit: Picker.Hit) -> Spot:
 func show_ghost() -> void:
 	if m.player.playing:
 		return
+	if kind == Kind.FLOOR and _drag_from != null:
+		_show_dragged_floor()
+		return
 	var hit := hit_at(mouse)
 	if hit == null:
 		forget_ghost()
 		return
 	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, hit.point.snappedf(0.1),
-			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), hit.liquid, m.liquid_tools.skin]
+			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), m.weather.size, hit.liquid, m.liquid_tools.skin]
 	if now == _shown:
 		return
 	_shown = now
-	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.liquid_tools.show_ghost(hit):
+	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) \
+			or m.liquid_tools.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:
@@ -312,8 +437,16 @@ func show_ghost() -> void:
 			var boxes: Array[AABB] = []
 			boxes.assign(keys.map(m.world.box_of))
 			m.ghost.show_boxes(boxes, BuilderOps.placement_valid(m.world, keys))
+		Kind.FLOOR:  # one block, to show the level a drag would start on
+			var at := Vector3i((hit.point / Catalog.CELL).floor())
+			at.y = _floor_level(hit)
+			m.ghost.show_box(AABB(Vector3(at) * Catalog.CELL, Vector3.ONE * Catalog.CELL).grow(0.01), true)
 		Kind.PIECE:
 			var p := _piece(hit)
+			var site := _frame_site(hit)
+			if site != null:
+				m.ghost.show_box(site.box().grow(0.02), site.refused == "")
+				return
 			var ground := m.world.terrain
 			var deep := 0.01 if ground.is_level() else 0.5
 			m.ghost.show_piece(p, p.corners().all(func(c: Vector3) -> bool:
