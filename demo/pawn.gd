@@ -17,6 +17,7 @@ class Search:
 	var built := false
 	var from: Vector3
 	var stations: Array[Stations.Station]
+	var stars: Dictionary[int, int]  # of the room each station is in
 	var tag: String
 	var segment: int
 	var auto: bool
@@ -38,13 +39,17 @@ class Search:
 		start = nav.point_of(at)
 		var ways := nav.ways_from(at)
 		var best := -1
+		var best_stars := 0
 		for s in stations:
 			var spot := nav.spot_for(s, ways)
 			if spot < 0:
 				cut_off.append(s)
-			elif s.tag == tag and s.is_open(segment) and (best < 0 or ways.distance[spot] < ways.distance[best]):
-				best = spot
-				goal = s
+			elif s.tag == tag and s.is_open(segment):
+				var rated: int = stars.get(s.decor_id, 0)
+				if best < 0 or rated > best_stars or rated == best_stars and ways.distance[spot] < ways.distance[best]:
+					best = spot
+					best_stars = rated
+					goal = s
 		if best >= 0:
 			path = nav.path_to(best, ways)
 			if best != at:
@@ -60,6 +65,7 @@ var auto_maintain := true:
 var _floor := 0.5  # height of the floor under it; the body bobs
 var _path := PackedVector3Array()  # corners still ahead
 var _nav: NavGrid  # null = the building changed
+var _stars: Dictionary[int, int] = {}  # room ratings it last chose by
 var _shut: Array = []  # machine doors _nav treats as shut
 var _search: Search
 var _seek_again := false  # asked while a search was running
@@ -132,8 +138,15 @@ func put(at: Vector3) -> void:
 	_floor = at.y
 
 
+func _ready() -> void:
+	m.rooms.changed.connect(func() -> void:
+		if _nav != null and m.rooms.rooms != null and m.rooms.station_stars() != _stars:
+			seek(_auto))
+
+
 # ---------- finding the way ----------
-## Send it to the open station for this segment that is the shortest walk away.
+## Send it to the open station for this segment in the best room, the shortest walk
+## away among equals.
 func seek(auto := false) -> void:
 	if _search != null:
 		_seek_again = true
@@ -143,6 +156,8 @@ func seek(auto := false) -> void:
 	var s := Search.new()
 	s.from = Vector3(position.x, _floor, position.z)
 	s.stations = Stations.derive(m.world)
+	_stars = m.rooms.station_stars()
+	s.stars = _stars
 	s.segment = m.segment
 	s.tag = Stations.pawn_tag(m.segment, s.stations)
 	s.auto = auto
@@ -189,6 +204,7 @@ func note_input() -> void:
 func _process(delta: float) -> void:
 	_idle += delta
 	_since_edit += delta
+	visible = not m.hidden.hides_point(position)
 	if _search != null and WorkerThreadPool.is_task_completed(_search.task):
 		_finish_search()
 	if _nav != null and m.machines.sim.shut_doors().keys() != _shut:

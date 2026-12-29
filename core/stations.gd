@@ -23,10 +23,10 @@ class Station:
 
 
 ## What the pawn does in a segment. Mid-day it works the forge (segment 3) and
-## the doctor's cot (4) when the building has them.
+## the doctor's cot (4) when the building has them, and walks a treadwheel in 2 and 5.
 static func pawn_tag(segment: int, stations: Array = []) -> String:
 	var s := posmod(segment, SEGMENTS_PER_DAY)
-	var work: String = {3: "blacksmith", 4: "doctor"}.get(s, "")
+	var work: String = {2: "treadwheel", 3: "blacksmith", 4: "doctor", 5: "treadwheel"}.get(s, "")
 	if work != "" and stations.any(func(st: Station) -> bool: return st.tag == work and st.is_open(s)):
 		return work
 	if s >= 8:
@@ -47,6 +47,9 @@ static func approach_point(pos: Vector3, yaw: float, offset: float) -> Vector3:
 static func derive(world: BuildWorld) -> Array[Station]:
 	var found: Array[Station] = []
 	for d: Variant in world.decor:
+		if DecorShape.type_of(d) == "mech_treadwheel":
+			found.append(_treadwheel(d))
+			continue
 		var def := DecorShape.def_of(d)
 		if def == null or def.station == "":
 			continue
@@ -61,6 +64,19 @@ static func derive(world: BuildWorld) -> Array[Station]:
 		s.open_segments = def.open_segments
 		found.append(s)
 	return found
+
+
+## Worked from inside, so the spot to stand is the bottom of the wheel.
+static func _treadwheel(d: Dictionary) -> Station:
+	var s := Station.new()
+	s.tag = "treadwheel"
+	s.decor_type = d.type
+	s.decor_id = DecorShape.id_of(d)
+	s.pos = DecorShape.pos_of(d)
+	s.yaw = DecorShape.yaw_of(d)
+	s.approach = s.pos
+	s.open_segments = [2, 5]
+	return s
 
 
 ## Nearest open station of a tag to a point, or null.
