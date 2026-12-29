@@ -58,7 +58,7 @@ var _play: Button
 var _segment: Label
 var _status: Label
 var _groups: HBoxContainer
-var _tool_grid: GridContainer
+var _tool_grid: HFlowContainer
 var _choices: Array = []  # [button, value, Callable that gives the current value]
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
@@ -207,10 +207,9 @@ func _build_top(root: Control) -> void:
 	top_right.add_child(button("Export building", _show_export))
 
 	_perf = label("", 12)
-	_perf.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_perf.position = Vector2(-260, 50)
-	_perf.size = Vector2(520, 20)
-	_perf.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_perf.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_perf.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_perf.position = Vector2(-10, 50)
 	root.add_child(_perf)
 
 	var panel := PanelContainer.new()
@@ -292,8 +291,8 @@ func _build_dock(root: Control) -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(scroll)
-	_tool_grid = GridContainer.new()
-	_tool_grid.columns = 7
+	_tool_grid = HFlowContainer.new()  # wraps, so long names can't push the options off the screen
+	_tool_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_tool_grid)
 
 	var right := VBoxContainer.new()
