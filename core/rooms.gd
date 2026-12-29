@@ -10,21 +10,20 @@
 # out, so roofs and yards cost next to nothing.
 # What a room is called and worth is in room_types.gd.
 class_name Rooms
-extends RefCounted
 
 const MIN_AREA := 2.0
 const MIN_ROOFED := 0.9
-const MAX_RUN := 4 # cells: a doorway is at most 2 m wide
-const MAX_LINTEL_DEPTH := 2 # cells: deeper, and it is just a lower ceiling
+const MAX_RUN := 4  # cells: a doorway is at most 2 m wide
+const MAX_LINTEL_DEPTH := 2  # cells: deeper, and it is just a lower ceiling
 const MAX_HEADER := 4.0
 const CHEST := 1.25
 const CHEST_LAYER := 2
 const BLOCKED := -INF
 
-const C := 0.5 # Catalog cell size
+const C := Catalog.CELL
 # A column is a cell key with the height left out; same packing as BuildWorld.k().
-const DZ := 512
-const DX := 2048 * 512
+const DZ := NodeKey.DZ
+const DX := NodeKey.DX
 const OFF := 1024
 const Y_OFF := 128
 
@@ -32,16 +31,15 @@ enum Opening { NONE, DOOR, WINDOW }
 
 
 class Room:
-	extends RefCounted
-	var type := {} ## a RoomTypes row, empty for a plain room
+	var type := {}  ## a RoomTypes row, empty for a plain room
 	var stars := 0
 	var advice := ""
 	var floor_y := 0.0
 	var area := 0.0
-	var cells: Array[Vector2i] = [] ## floor cells, half-metre grid
-	var space: Array[Vector2i] = [] ## every column inside, also over stairs and low blocks
-	var ceilings := PackedFloat32Array() ## underside of what is above each of space, or INF
-	var stations: Array[int] = [] ## decor ids
+	var cells: Array[Vector2i] = []  ## floor cells, half-metre grid
+	var space: Array[Vector2i] = []  ## every column inside, also over stairs and low blocks
+	var ceilings := PackedFloat32Array()  ## underside of what is above each of space, or INF
+	var stations: Array[int] = []  ## decor ids
 	var name: String:
 		get: return type.get("name", "Room")
 	var bonus: float:
@@ -69,25 +67,24 @@ var _cells: Dictionary
 var _walls: Dictionary
 var _pieces: Array[Dictionary] = []
 var _decor: Array[Dictionary] = []
-var _doors: Array[Dictionary] = [] # {pos, yaw, w, h}, open or shut
+var _doors: Array[Dictionary] = []  # {pos, yaw, w, h}, open or shut
 var _roofs: Array[RoofDef] = []
-var _terrain: Terrain # null = level ground
-var _spans := {} # column -> [[lo, hi, roofing]], pieces at column centres
-var _edges := {} # column * 2 + axis -> the same, pieces between column centres
+var _terrain: Terrain  # null = level ground
+var _spans := {}  # column -> [[lo, hi, roofing]], pieces at column centres
+var _edges := {}  # column * 2 + axis -> the same, pieces between column centres
 var _x0 := 0
 var _x1 := 0
 var _z0 := 0
 var _z1 := 0
-var _top := 0 # highest cell layer
+var _top := 0  # highest cell layer
 
 # The level being flooded.
 var _level := 0
 var _y := 0.0
 var _chest := 0.0
-var _ceil := {} # column -> underside of what is overhead, INF, or BLOCKED
-var _soft := {} # columns where that is a piece or a smooth roof, not blocks
-var _seen := {} # column -> flood number
-var _out := {} # flood numbers that got outdoors
+var _ceil := {}  # column -> underside of what is overhead, INF, or BLOCKED
+var _soft := {}  # columns where that is a piece or a smooth roof, not blocks
+var _seen := {}  # column -> flood number
 
 
 func room_of(decor_id: int) -> Room:
@@ -98,23 +95,24 @@ func room_of(decor_id: int) -> Room:
 func _init(world: BuildWorld) -> void:
 	_cells = world.cells.duplicate()
 	_walls = world.walls.duplicate()
-	for p: PieceNode in world.pieces.values():
-		var def: PieceDef = Catalog.PIECES[p.def_id]
+	for p: BuildWorld.PieceNode in world.pieces.values():
+		var def := Catalog.pieces[p.def_id]
 		if not def.passable:
-			_pieces.append({piece = p.clone(), parts = PieceShape.parts(p.def_id),
-				roofing = def.kind == "roof" or def.kind == "stairs", box = world.piece_aabb(p)})
+			_pieces.append({at = p.at, parts = PieceShape.parts(p.def_id),
+				roofing = def.kind == "roof" or def.kind == "stairs", box = p.box})
 	for d: Variant in world.decor:
 		var machine := MachineCatalog.def_of(d)
-		if machine != null and machine.moves():
-			_doors.append({pos = DecorShape.pos_of(d), yaw = DecorShape.yaw_of(d), w = machine.w, h = machine.h})
+		if machine != null and machine.moves:
+			_doors.append({pos = DecorShape.pos_of(d), yaw = DecorShape.yaw_of(d), w = machine.size.x, h = machine.size.y})
 		var def := DecorShape.def_of(d)
 		if def != null:
-			_decor.append({id = int(d.get("id", 0)), type = d.type, def = def,
+			_decor.append({id = DecorShape.id_of(d), type = DecorShape.type_of(d), def = def,
 				pos = DecorShape.pos_of(d), yaw = DecorShape.yaw_of(d)})
-	_roofs.assign(world.roof_defs())
+	_roofs = world.roof_defs()
 	if not world.terrain.is_level():
 		_terrain = Terrain.new(world.terrain.size, world.terrain.res, world.terrain.ox, world.terrain.oz)
 		_terrain.h = world.terrain.h.duplicate()
+		_terrain._raised = 1
 
 
 # ---------- finding ----------
@@ -177,6 +175,9 @@ func _measure() -> void:
 		var box: AABB = p.box
 		lo = lo.min(Vector3i((box.position / C).floor()))
 		hi = hi.max(Vector3i((box.end / C).floor()))
+	for roof in _roofs:  # an attic reaches under the overhang
+		lo = lo.min(Vector3i(_cell(roof.a), lo.y, _cell(roof.c)))
+		hi = hi.max(Vector3i(_cell(roof.b), hi.y, _cell(roof.d)))
 	_x0 = lo.x - 1
 	_x1 = hi.x + 1
 	_z0 = lo.z - 1
@@ -186,14 +187,14 @@ func _measure() -> void:
 
 func _add_piece(p: Dictionary) -> void:
 	var box: AABB = p.box
-	for part: Variant in p.parts:
+	for part: PieceShape.Part in p.parts:
 		for x in range(_cell(box.position.x), _cell(box.end.x) + 2):
 			for z in range(_cell(box.position.z), _cell(box.end.z) + 2):
 				var c := _column(x, z)
 				var cx := (x + 0.5) * C
 				var cz := (z + 0.5) * C
-				var s: Vector2 = PieceShape.column(p.piece, part, cx, cz)
-				if s.y > s.x:
+				var s: Vector2 = PieceShape.column(p.at, part, cx, cz)
+				if s != PieceShape.MISS:
 					_append(_spans, c, [s.x, s.y, p.roofing])
 				# Thin boards stand between column centres: look closer than a board is thick.
 				for axis in 2:
@@ -201,8 +202,8 @@ func _add_piece(p: Dictionary) -> void:
 					var high := -INF
 					for i in 4:
 						var t := 0.0625 + i * 0.125
-						var e: Vector2 = PieceShape.column(p.piece, part, cx - t * axis, cz - t * (1 - axis))
-						if e.y > e.x:
+						var e: Vector2 = PieceShape.column(p.at, part, cx - t * axis, cz - t * (1 - axis))
+						if e != PieceShape.MISS:
 							low = minf(low, e.x)
 							high = maxf(high, e.y)
 					if high > low:
@@ -243,7 +244,7 @@ func _seeds() -> Dictionary:
 		var c := k - k % DZ
 		if not (_cells.has(k + 1) or _cells.has(k + 2) or _cells.has(k + 3)):
 			_append(seeds, k % DZ - Y_OFF + 1, c)
-		if not _cells.has(k - 1): # an underside: maybe over bare ground
+		if not _cells.has(k - 1):  # an underside: maybe over bare ground
 			_seed_ground(seeds, c, (k % DZ - Y_OFF) * C)
 	for c: int in _spans:
 		for s: Array in _spans[c]:
@@ -254,7 +255,7 @@ func _seeds() -> Dictionary:
 		for x in range(_cell(roof.x0), _cell(roof.x1) + 1):
 			for z in range(_cell(roof.z0), _cell(roof.z1) + 1):
 				_seed_ground(seeds, _column(x, z), roof.y)
-	for d in _decor: # tells "no roof" from "outside"
+	for d in _decor:  # tells "no roof" from "outside"
 		if RoomTypes.makes_room(d.type):
 			_append(seeds, roundi(d.pos.y / C), _standing_at(d))
 	return seeds
@@ -281,7 +282,6 @@ func _flood_level(level: int, seeds: Array, regions: Array[Dictionary]) -> void:
 	_ceil = {}
 	_soft = {}
 	_seen = {}
-	_out = {}
 	var flood := 0
 	for seed: int in seeds:
 		if _seen.has(seed) or _overhead(seed) == BLOCKED or not _is_floor(seed):
@@ -305,13 +305,12 @@ func _flood_level(level: int, seeds: Array, regions: Array[Dictionary]) -> void:
 				var other: int = _seen.get(n, 0)
 				if other == flood or not _connected(c, n, axis):
 					continue
-				if other != 0: # only a flood that got out leaves neighbours behind
+				if other != 0:  # only a flood that got out leaves neighbours behind
 					out = true
 					break
 				_seen[n] = flood
 				columns.append(n)
 		if out:
-			_out[flood] = true
 			continue
 		var floor_columns: Array[int] = []
 		var roofed := 0
@@ -322,7 +321,6 @@ func _flood_level(level: int, seeds: Array, regions: Array[Dictionary]) -> void:
 					roofed += 1
 		# Mostly air: the upper half of a tall room, seen from its balcony or a tabletop.
 		if floor_columns.size() * 2 < columns.size():
-			_out[flood] = true
 			continue
 		var why := ""
 		if floor_columns.size() * C * C < MIN_AREA:
@@ -365,8 +363,7 @@ func _overhead(c: int) -> float:
 
 
 static func _roof_top(roof: RoofDef, c: int) -> float:
-	var top: Variant = roof.top_at(_mid_x(c), _mid_z(c))
-	return -INF if top == null else top
+	return roof.top_at(_mid_x(c), _mid_z(c))
 
 
 func _is_floor(c: int) -> bool:
@@ -399,13 +396,13 @@ func _clear(c: int, from: float) -> bool:
 func _connected(a: int, b: int, axis: int) -> bool:
 	if _overhead(b) == BLOCKED:
 		return false
-	var edge := maxi(a, b) # walls lie on the low edge of the higher column
+	var edge := maxi(a, b)  # walls lie on the low edge of the higher column
 	if _wall(edge, _level + CHEST_LAYER, axis):
 		return false
 	for s: Array in _edges.get(edge * 2 + axis, []):
 		if s[0] <= _chest and s[1] > _chest:
 			return false
-	for roof in _roofs: # through a slope or a gable end
+	for roof in _roofs:  # through a slope or a gable end
 		if _chest >= roof.y and (_roof_top(roof, a) > _chest) != (_roof_top(roof, b) > _chest):
 			return false
 	var along := DX if axis == 0 else DZ
@@ -449,7 +446,7 @@ func _header(edge: int, axis: int) -> Opening:
 	var sill := header and (_wall(edge, _level, axis) or _wall(edge, _level + 1, axis))
 	for s: Array in _edges.get(edge * 2 + axis, []):
 		if s[0] <= _chest and s[1] > _chest:
-			return Opening.NONE # closed, not an opening
+			return Opening.NONE  # closed, not an opening
 		if not s[2] and s[0] > _chest and s[0] < top:
 			header = true
 		if s[1] <= _chest and s[1] > _y + 0.3:
@@ -484,7 +481,7 @@ func _furnish(regions: Array[Dictionary]) -> void:
 	for d in _decor:
 		var c := _standing_at(d)
 		var best := {}
-		for r in regions: # sorted by level: the last fit is the highest floor below it
+		for r in regions:  # sorted by level: the last fit is the highest floor below it
 			if r.level * C <= d.pos.y + 0.3 and r.seen.get(c, 0) == r.flood and d.pos.y <= r.ceil[c] + 0.05:
 				best = r
 		if not best.is_empty() and best.why == "":

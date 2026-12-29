@@ -2,7 +2,6 @@
 # one scoring function: a new room type is one new row in ALL, a new piece of
 # furniture is one new word in KINDS.
 class_name RoomTypes
-extends RefCounted
 
 const WANTED_EXTRAS := 2
 ## Bonus by stars, 0 to 3, as a fraction: 0.25 = +25%.
