@@ -33,14 +33,14 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 			Kind.WINCH:
 				head = Node3D.new()
 				for d: Variant in decor:
-					if not DecorShape.id_of(d) in mover.gates:
+					if not PartShape.id_of(d) in mover.gates:
 						continue
 					ends.append(Movers.rope_end(d))
 					_block(head, Vector3(0.035, 1, 0.035), Vector3.ZERO, ROPE)
 					if gates:
 						var gate := grid(MachineCatalog.parts["mech_portcullis"].size)
 						gate.position = ends[-1] - Vector3(0, 3, 0)
-						gate.rotation.y = DecorShape.yaw_of(d)
+						gate.rotation.y = PartShape.yaw_of(d)
 						gate.name = "gate%d" % ends.size()
 						add_child(gate)
 			Kind.BRIDGE:
@@ -77,21 +77,21 @@ static func _turned(s: RotationParts.Shape) -> Basis:
 
 
 static func _body(size: Vector3, centre: Vector3, solid: bool) -> Node3D:
-	return Machines._leaf(size, centre) if solid else Node3D.new()
+	return MachineWorks._leaf(size, centre) if solid else Node3D.new()
 
 
 ## The iron grid of a portcullis, solid.
 static func grid(size: Vector3) -> AnimatableBody3D:
-	var leaf := Machines._leaf(Vector3(size.x - 0.04, size.y - 0.02, size.z), Vector3(0, size.y / 2, 0))
+	var leaf := MachineWorks._leaf(Vector3(size.x - 0.04, size.y - 0.02, size.z), Vector3(0, size.y / 2, 0))
 	for i in 7:
-		_block(leaf, Vector3(0.07, size.y - 0.02, 0.07), Vector3((i - 3) * (size.x - 0.12) / 6, size.y / 2, 0), Machines.IRON)
+		_block(leaf, Vector3(0.07, size.y - 0.02, 0.07), Vector3((i - 3) * (size.x - 0.12) / 6, size.y / 2, 0), MachineWorks.IRON)
 	for i in 5:
-		_block(leaf, Vector3(size.x - 0.04, 0.07, 0.1), Vector3(0, 0.35 + i * (size.y - 0.6) / 4, 0), Machines.IRON)
+		_block(leaf, Vector3(size.x - 0.04, 0.07, 0.1), Vector3(0, 0.35 + i * (size.y - 0.6) / 4, 0), MachineWorks.IRON)
 	return leaf
 
 
 static func _block(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
-	return Machines._block(parent, size, at, color)
+	return MachineWorks._block(parent, size, at, color)
 
 
 func set_cut(y: float) -> void:
@@ -113,7 +113,7 @@ func refresh() -> void:
 				for k: int in _ends[i].size():
 					var hold: Vector3 = _ends[i][k] + Vector3.UP * mover.pos
 					var rope: Node3D = _heads[i].get_child(k)
-					rope.transform = Machines.between(s.centre, hold, 1)
+					rope.transform = MachineWorks.between(s.centre, hold, 1)
 					if has_node("gate%d" % (k + 1)):
 						get_node("gate%d" % (k + 1)).position = hold - Vector3(0, 3, 0)
 			Kind.BRIDGE:

@@ -4,6 +4,7 @@
 ## Support flows out from the ground and loses a share per step, by material. An
 ## edit only revisits the nodes whose support came through the ones it changed.
 class_name SupportGraph
+extends MachineSite
 
 const PAD := 0.03  ## gap that still counts as touching
 const STEP_RAD := PI / 12  ## piece pitch and roll go in 15-degree steps
@@ -588,3 +589,7 @@ func nodes_in_rect(x0: int, z0: int, x1: int, z1: int) -> Dictionary[int, bool]:
 		if rect.has_point(Vector2(p.x, p.z)):
 			found[k] = true
 	return found
+
+
+func ground_at(x: float, z: float) -> float:
+	return terrain.height_at(x, z)

@@ -35,11 +35,11 @@ static func is_mover(kind: int) -> bool:
 
 
 ## world: null = nothing overhead.
-func _init(turning: RotationSim, decor: Array = [], links: Array = [], world: BuildWorld = null, previous: Movers = null) -> void:
+func _init(turning: RotationSim, decor: Array = [], links: Array = [], world: MachineSite = null, previous: Movers = null) -> void:
 	_turning = turning
 	var by_id := {}
 	for d: Variant in decor:
-		by_id[DecorShape.id_of(d)] = d
+		by_id[PartShape.id_of(d)] = d
 	var before := {}
 	if previous != null:
 		for m in previous.movers:
@@ -55,10 +55,11 @@ func _init(turning: RotationSim, decor: Array = [], links: Array = [], world: Bu
 		m.way = -1.0 if LogicSim._flag(by_id[m.id], "inv") else 1.0
 		match s.kind:
 			Kind.WINCH: m.reach = GATE_LIFT
-			Kind.LIFT: m.reach = _headroom(world, s, rise_of(by_id[m.id]))
-		for l: BuildWorld.LogicLink in links:
+			Kind.LIFT: m.reach = world.reaches[m.id] if world != null and world.reaches.has(m.id) \
+					else _headroom(world, s, rise_of(by_id[m.id]))
+		for l: MachineSite.LogicLink in links:
 			if l.port == "rope" and l.from == m.id and by_id.has(l.to):
-				var box := DecorShape.bounds(by_id[l.to])
+				var box := PartShape.saved_bounds(by_id[l.to])
 				m.gates.append(l.to)
 				m.under.append(AABB(box.position - Vector3(0.3, 0.2, 0.3), box.size + Vector3(0.6, 0.2, 0.6)))
 		var was: Mover = before.get(m.id)
@@ -74,7 +75,7 @@ static func rise_of(decor: Dictionary) -> float:
 
 
 ## A lift stops where someone standing on it would touch what is above.
-static func _headroom(world: BuildWorld, s: RotationParts.Shape, most: float) -> float:
+static func _headroom(world: MachineSite, s: RotationParts.Shape, most: float) -> float:
 	if world == null:
 		return most
 	const STEP := 0.25
@@ -116,7 +117,7 @@ static func rest_box(s: RotationParts.Shape) -> AABB:
 	if s.kind == Kind.LIFT:
 		return platform_box(s, 0)
 	if s.kind != Kind.BRIDGE:
-		return DecorShape.NONE
+		return PartShape.NONE
 	var at := hinge(s) + out(s) * DECK.z / 2 + Vector3.DOWN * DECK.y / 2
 	var half := (s.dir.abs() * DECK.x + out(s).abs() * DECK.z + Vector3.UP * DECK.y) / 2
 	return AABB(at - half, half * 2)
@@ -209,5 +210,5 @@ static func rope_problem(a: Dictionary, b: Dictionary) -> String:
 
 ## Where a rope holds a portcullis that is down.
 static func rope_end(gate: Dictionary) -> Vector3:
-	var box := DecorShape.bounds(gate)
+	var box := PartShape.saved_bounds(gate)
 	return Vector3(box.get_center().x, box.end.y, box.get_center().z)

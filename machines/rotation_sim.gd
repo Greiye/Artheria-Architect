@@ -143,7 +143,7 @@ func _connect(links: Array) -> void:
 			if diagonal != (large != other_large) or far != (large and other_large): continue
 			var ratio := -(1.0 if large == other_large else 2.0 if large else 0.5)
 			_join(first[a], first[b], ratio, -1, atan2(step[1], step[0]))
-	for l: BuildWorld.LogicLink in links:
+	for l: MachineSite.LogicLink in links:
 		if l.port != "belt": continue
 		var a: int = _index.get(l.from, -1)
 		var b: int = _index.get(l.to, -1)

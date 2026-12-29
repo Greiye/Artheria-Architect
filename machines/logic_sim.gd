@@ -53,24 +53,24 @@ var moving: Array:
 
 
 ## previous is the sim before an edit; its running state carries over.
-func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void:
+func _init(world: MachineSite, night := false, previous: LogicSim = null) -> void:
 	_night = night
 	if previous != null:
 		_step = previous._step
 		_acc = previous._acc
 	for d: Variant in world.decor:
 		var def := MachineCatalog.def_of(d)
-		if def == null and not MachineCatalog.is_light(DecorShape.type_of(d)):
+		if def == null and not MachineCatalog.is_light(PartShape.type_of(d)):
 			continue
 		if def != null and not def.has_input and not def.has_output:
 			continue  # shafts and cogs know nothing of signals
 		var p := Part.new()
-		p.id = DecorShape.id_of(d)
+		p.id = PartShape.id_of(d)
 		p.type = d.type
 		p.def = def
 		p.json = d
 		p.invert = _flag(d, "inv")
-		p.box = DecorShape.bounds(d)
+		p.box = PartShape.saved_bounds(d)
 		if def != null:
 			p.kind = def.kind
 			p.time = JsonText.num(d.get("time"))
@@ -81,7 +81,7 @@ func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void
 				p.time = Traps.rearm_of(d)
 		_index[p.id] = _parts.size()
 		_parts.append(p)
-	for l: BuildWorld.LogicLink in world.links:
+	for l: MachineSite.LogicLink in world.links:
 		if l.port == "rope" and _index.has(l.to):
 			_parts[_index[l.to]].driven = 0.0
 		if not _index.has(l.from) or not _index.has(l.to) or not l.port in ["", "reset"]:
@@ -222,7 +222,7 @@ func shut_doors() -> Dictionary[int, AABB]:
 func clear_zone(id: int) -> AABB:
 	var p := _find(id)
 	if p == null or p.def == null or not p.def.moves:
-		return DecorShape.NONE
+		return PartShape.NONE
 	if p.kind == MachineCatalog.Kind.TRAPDOOR:  # the lid swings up through the hole
 		return AABB(p.box.position - Vector3(0, 1.7, 0), p.box.size + Vector3(0, 1.7, 0))
 	var pad := p.def.size.x if p.kind == MachineCatalog.Kind.DOOR else 0.3

@@ -10,7 +10,7 @@ const VERSION := 1
 const DISTRICTS: Array[String] = ["downtown", "market", "industrial", "residential", "ruined"]
 const FRONTS: Array[String] = ["-z", "+z", "-x", "+x"]
 const SIDE_FRONT := {"n": "-z", "s": "+z", "w": "-x", "e": "+x"}
-const FIELDS: Array[String] = ["format", "version", "name", "front", "weight", "vines", "districts", "world", "rooms"]
+const FIELDS: Array[String] = ["format", "version", "name", "front", "weight", "vines", "districts", "world", "rooms", "machines"]
 
 
 class BuildingFile:
@@ -121,6 +121,9 @@ static func to_json(file: BuildingFile) -> Dictionary:
 		hidden.update(rooms.list, settings, world.decor)
 		o["rooms"] = rooms.to_json()
 		hidden.add_to_export(o.rooms, rooms.list, settings)
+	var machines := MachineTable.bake(world)
+	if not machines.is_empty():
+		o["machines"] = machines
 	o.merge(file.extra_fields, true)
 	return o
 

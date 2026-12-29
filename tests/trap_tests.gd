@@ -126,8 +126,8 @@ static func _trapdoor(t: TestRun) -> void:
 	var w := _floor()
 	var before := w.cells.size()
 	var part := MachineCatalog.part_json("trap_trapdoor", Vector3(0, 2.4, 0), 0)
-	t.check(Traps.trapdoor_problem(w, part) == "", "trapdoor: fits in a floor with room below")
-	t.check(Traps.trapdoor_problem(w, MachineCatalog.part_json("trap_trapdoor", Vector3(-1.5, 2.4, 0), 0)) != "",
+	t.check(Trapdoors.problem(w, part) == "", "trapdoor: fits in a floor with room below")
+	t.check(Trapdoors.problem(w, MachineCatalog.part_json("trap_trapdoor", Vector3(-1.5, 2.4, 0), 0)) != "",
 			"trapdoor: not over a wall")
 	var id := w.place_trapdoor(part)
 	t.check(w.cells.size() == before - 4 and w.decor_by_id(id) != null, "trapdoor: cuts its own hole")

@@ -1,74 +1,33 @@
-## Machine parts as live nodes, the sims that drive them (signals, rotation, power), and
-## the place, link, adjust and use tools. A frame only steps the sims (idle circuits
-## evaluate nothing) and moves doors that are part-way; lamps and link colours change
-## when a signal does. All links are one draw call; RotationView draws what turns.
+## The machines of the building in the editor: MachineWorks plus the place, link, adjust
+## and use tools, and the count of what traps did to the player in Play. All links are
+## one draw call.
 class_name Machines
-extends Node3D
+extends MachineWorks
 
 const Kind := BuildTools.Kind
-const Part := MachineCatalog.Kind
 const TOOLS := [Kind.PART, Kind.LINK, Kind.ADJUST, Kind.USE]
-const ACCENT := Color(0.16, 0.75, 0.72)
-const WOOD := Color(0.42, 0.28, 0.16)
-const IRON := Color(0.23, 0.24, 0.27)
-const SLATE := Color(0.36, 0.38, 0.42)
-const BRASS := Color(0.74, 0.58, 0.28)
 const LINK_WIDTH := 0.045
-const GATE_NAMES := {
-	Part.AND: ["AND", "NAND"], Part.OR: ["OR", "NOR"], Part.XOR: ["XOR", "XNOR"], Part.NOT: ["NOT", "OR"],
-	Part.NIGHT_SENSOR: ["NIGHT", "DAY"],
-}
+const HARM_NAMES := {"pierce": "piercing", "fire": "fire", "slash": "slashing", "crush": "crushing", "shock": "shock"}
 
-static var _materials: Dictionary[Color, StandardMaterial3D] = {}
+enum Who { PAWN, PLAYER }
 
 var m: Main
-var sim := LogicSim.new(BuildWorld.new())
-var turning := RotationSim.new([])
-var mech := MechTraps.new(turning)
-var power := ElectricSim.new([])
-var movers := Movers.new(turning)
-var view := RotationView.new()
-var wiring: ElectricView
-var lifting := MoverView.new()
-var traps: TrapView
-var _world: BuildWorld  # the one turning was made for
 var demo := PartDemo.new()  # shown by the UI while H is held
+var hits := 0
+var lost := 0.0  ## health lost in this round of Play
 
-var _shown := -1  # sim.version the lamps show
-var _root := Node3D.new()
-var _nodes: Dictionary[int, Node3D] = {}
-var _lamps: Dictionary[int, MeshInstance3D] = {}
-var _movers: Dictionary[int, Node3D] = {}  # doors and portcullises
-var _doors: Dictionary[int, bool] = {}  # the ones that swing
-var _lids: Dictionary[int, bool] = {}  # trapdoors
-var _chests: Dictionary[int, bool] = {}
-var _secret: Dictionary[int, bool] = {}  # no lamp in Play
-var _levers: Dictionary[int, Node3D] = {}
-var _plates: Dictionary[int, AABB] = {}
-var _wheels: Dictionary[int, AABB] = {}  # where to walk in each treadwheel
 var _link_points: Dictionary[int, Vector3] = {}  # every part and light: its middle
 var _links := MultiMeshInstance3D.new()
 var _preview := MeshInstance3D.new()
 var _link_from := 0
 var _why_not := ""  # a trapdoor doesn't fit
-var _lamp_on := StandardMaterial3D.new()
-var _lamp_off := StandardMaterial3D.new()
+var _playing := false
 
 
 func _init(main: Main) -> void:
+	super()
 	m = main
-	traps = TrapView.new(main)
-	add_child(_root)
-	add_child(view)
-	add_child(traps)
-	wiring = ElectricView.new(main)
-	add_child(wiring)
-	add_child(lifting)
-	_lamp_on.albedo_color = ACCENT
-	_lamp_on.emission_enabled = true
-	_lamp_on.emission = ACCENT
-	_lamp_on.emission_energy_multiplier = 2.5
-	_lamp_off.albedo_color = Color(0.10, 0.12, 0.13)
+	harmed.connect(_count)
 	var taper := CylinderMesh.new()  # links narrow towards the part they feed
 	taper.bottom_radius = 1
 	taper.top_radius = 0.15
@@ -98,50 +57,17 @@ static func _link_material() -> StandardMaterial3D:
 	return mat
 
 
-# ---------- building the parts ----------
-## After the decor or the links changed. Running timers and half-open doors carry on.
 func sync() -> void:
-	sim = LogicSim.new(m.world, m.is_night(), sim)
-	turning = RotationSim.new(m.world.decor, m.world.links, turning if _world == m.world else null)
-	mech = MechTraps.new(turning, m.world, mech if _world == m.world else null)
-	power = ElectricSim.new(m.world.decor, m.world.links, power if _world == m.world else null)
-	movers = Movers.new(turning, m.world.decor, m.world.links, m.world, movers if _world == m.world else null)
-	_world = m.world
-	view.rebuild(turning, m.world.decor, m.world.links)
-	_shown = -1
-	_root.queue_free()
-	_root = Node3D.new()
-	add_child(_root)
-	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _lids, _chests, _secret, _levers, _plates, _wheels, _link_points]:
-		known.clear()
-	traps.clear()
-	wiring.clear()
+	_link_points.clear()
 	for d: Variant in m.world.decor:
-		var def := MachineCatalog.def_of(d)
 		var box := DecorShape.bounds(d)
-		if not DecorShape.has_bounds(box) or (def == null and not MachineCatalog.is_light(DecorShape.type_of(d))):
-			continue
-		var id := DecorShape.id_of(d)
-		_link_points[id] = box.get_center()
-		if def == null:
-			continue
-		if d.type == "mech_treadwheel":
-			_wheels[id] = RotationParts.worker_zone(d)
-		var node := Node3D.new()
-		node.position = Vector3(box.get_center().x, box.position.y, box.get_center().z)
-		if def.kind != Part.ROTATING:
-			node.rotation.y = DecorShape.yaw_of(d)
-		_root.add_child(node)
-		_nodes[id] = node
-		_build(node, id, def, d, box)
-	traps.finish()
-	wiring.finish()
-	lifting.rebuild(movers, m.world.decor, true)
-	_place_links()
+		if DecorShape.has_bounds(box) and (MachineCatalog.def_of(d) != null or MachineCatalog.is_light(DecorShape.type_of(d))):
+			_link_points[DecorShape.id_of(d)] = box.get_center()
 	if not _link_points.has(_link_from):
 		_link_from = 0
+	_place_links()
+	set_up(m.world, m.is_night())
 	apply_cut()
-	_show_signals()
 
 
 func apply_cut() -> void:
@@ -153,145 +79,37 @@ func apply_cut() -> void:
 	lifting.set_cut(m.cut())
 
 
-static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
-	if not _materials.has(color):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.85
-		_materials[color] = mat
+# ---------- looks ----------
+## The building's own material, whose texture runs on from block to block.
+func like_floor(parent: Node3D, _id: int, box: AABB, around: AABB) -> void:
+	var color := Color(0.42, 0.52, 0.30)  # bare ground
+	var tile := BuilderCatalog.tile_for_material("plaster")
+	var cell := MachineTable.floor_cell(m.world, around)
+	if cell != null:
+		var css: String = cell.paint if cell.paint is String else Catalog.materials[cell.mat].color
+		tile = BuilderCatalog.tile_for_color(css) if cell.paint is String else BuilderCatalog.tile_for_material(cell.mat)
+		color = BuilderCatalog.color(css, Color.WHITE)
+	var data := MeshData.new()
+	data.box(box, color, Vector2(tile, BuilderCatalog.TILE_LUM[tile]))
 	var node := MeshInstance3D.new()
-	node.mesh = BoxMesh.new()
-	node.mesh.size = size
-	node.position = pos
-	node.material_override = _materials[color]
+	node.mesh = data.to_mesh()
+	node.material_override = ChunkRenderer.material
 	parent.add_child(node)
-	return node
-
-
-## A moving part the player can't walk through.
-static func _leaf(size: Vector3, centre: Vector3) -> AnimatableBody3D:
-	var leaf := AnimatableBody3D.new()
-	leaf.sync_to_physics = false
-	leaf.collision_mask = 0
-	var shape := CollisionShape3D.new()
-	shape.shape = BoxShape3D.new()
-	shape.shape.size = size
-	shape.position = centre
-	leaf.add_child(shape)
-	return leaf
-
-
-func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary, box: AABB) -> void:
-	var w := def.size.x
-	var h := def.size.y
-	var dp := def.size.z
-	var lamp_at := Vector3(0, h - 0.05, dp / 2 + 0.01)
-	if def.kind in [Part.TRAP, Part.TRAPDOOR, Part.TRIPWIRE, Part.CHEST] or d.type == "logic_hidden_plate":
-		_secret[id] = true
-		if def.kind == Part.TRAPDOOR:
-			_movers[id] = null  # TrapView has it
-			_lids[id] = true
-		elif def.kind == Part.CHEST:
-			_chests[id] = true
-		elif def.kind == Part.PLATE:
-			_plates[id] = box
-		_lamps[id] = _block(root, Vector3(0.07, 0.05, 0.03), traps.build(root, id, def, d, box), IRON)
-		return
-	match def.kind:
-		Part.ELECTRIC:
-			wiring.build(root, id, def, d)
-			return
-		Part.ROTATING:  # RotationView draws it; here only the lamp of those with a signal
-			if d.type == "mech_dynamo":
-				wiring.build(root, id, def, d)
-			if def.has_input or def.has_output:
-				_lamps[id] = _block(root, Vector3(0.09, 0.05, 0.09), Vector3(0, box.size.y - 0.04, 0), IRON)
-			return
-		Part.DOOR:  # hinged on the left edge, swings towards the front
-			var leaf := _leaf(Vector3(w - 0.04, h - 0.02, 0.08), Vector3(w / 2 - 0.02, h / 2, 0))
-			leaf.position.x = -w / 2 + 0.02
-			for i in 4:
-				_block(leaf, Vector3(0.23, h - 0.02, 0.06), Vector3(0.12 + i * 0.24, h / 2, 0), WOOD)
-			for y: float in [0.35, h - 0.35]:
-				_block(leaf, Vector3(w - 0.08, 0.08, 0.09), Vector3(w / 2 - 0.02, y, 0), IRON)
-			_block(leaf, Vector3(0.05, 0.14, 0.16), Vector3(w - 0.14, 1, 0), BRASS)
-			root.add_child(leaf)
-			_movers[id] = leaf
-			_doors[id] = true
-			return
-		Part.PORTCULLIS:
-			var grid := MoverView.grid(def.size)
-			root.add_child(grid)
-			_movers[id] = grid
-			return
-		Part.PLATE:
-			_plates[id] = box
-			_block(root, Vector3(w, h * 0.6, dp), Vector3(0, h * 0.3, 0), SLATE)
-			_block(root, Vector3(w * 0.8, h * 0.4, dp * 0.8), Vector3(0, h * 0.8, 0), IRON)
-			lamp_at = Vector3(0, h, dp * 0.46)
-		Part.LEVER:
-			_block(root, Vector3(w * 0.6, h, dp * 0.4), Vector3(0, h / 2, -dp * 0.3), IRON)
-			var arm := Node3D.new()
-			arm.position = Vector3(0, h / 2, -dp * 0.1)
-			_block(arm, Vector3(0.05, 0.05, 0.3), Vector3(0, 0, 0.15), WOOD)
-			_block(arm, Vector3(0.08, 0.08, 0.08), Vector3(0, 0, 0.3), BRASS)
-			root.add_child(arm)
-			_levers[id] = arm
-		Part.BUTTON:
-			_block(root, Vector3(w, h, dp * 0.5), Vector3(0, h / 2, -dp * 0.25), SLATE)
-			_block(root, Vector3(w * 0.5, h * 0.5, dp * 0.5), Vector3(0, h / 2, dp * 0.2), BRASS)
-		_:
-			_block(root, Vector3(w, h, dp), Vector3(0, h / 2, 0), SLATE if def.kind == Part.NIGHT_SENSOR else WOOD)
-			_block(root, Vector3(w - 0.06, h - 0.06, dp + 0.01), Vector3(0, h / 2, 0), IRON)
-			var label := Label3D.new()
-			label.text = _label(def, d, sim.time_of(id))
-			label.font_size = 48
-			label.pixel_size = 0.0019
-			label.outline_size = 0
-			label.position = Vector3(0, h * 0.42, dp / 2 + 0.012)
-			root.add_child(label)
-	_lamps[id] = _block(root, Vector3(0.07, 0.05, 0.03), lamp_at, IRON)
-
-
-static func _label(def: MachineCatalog.MachineDef, d: Dictionary, time: float) -> String:
-	var inverted := LogicSim._flag(d, "inv")
-	var name: String = GATE_NAMES[def.kind][int(inverted)] if GATE_NAMES.has(def.kind) \
-			else def.name.to_upper() + (" INV" if inverted else "")
-	return "%s\n%s s" % [name, String.num(time, 2)] if def.timed else name
-
-
-# ---------- links ----------
-static func between(a: Vector3, b: Vector3, radius: float) -> Transform3D:
-	var y := b - a
-	if y.length_squared() < 1e-6:
-		y = Vector3.UP * 0.01
-	var dir := y.normalized()
-	var x := dir.cross(Vector3.RIGHT if absf(dir.y) > 0.9 else Vector3.UP).normalized()
-	return Transform3D(Basis(x * radius, y, x.cross(dir) * radius), (a + b) / 2)
 
 
 func _place_links() -> void:
 	var many := _links.multimesh
 	many.instance_count = m.world.links.size()
 	for i in m.world.links.size():
-		var l: BuildWorld.LogicLink = m.world.links[i]
+		var l: MachineSite.LogicLink = m.world.links[i]
 		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), _link_points[l.from])
 				if l.port in ["belt", "cable", "rope"]  # drawn as real ones
 				else between(_link_points[l.from], _link_points[l.to], LINK_WIDTH))
 
 
-func _show_signals() -> void:
-	if _shown == sim.version:
-		return
-	_shown = sim.version
-	for id in _lamps:
-		_lamps[id].material_override = _lamp_on if sim.signal_of(id) else _lamp_off
-	for id in _chests:
-		traps.open_chest(id, sim.signal_of(id))
-	for id in _levers:
-		_levers[id].rotation_degrees.x = 40 if sim.signal_of(id) else -40
+func _signals_shown() -> void:
 	for i in m.world.links.size():
-		var l: BuildWorld.LogicLink = m.world.links[i]
+		var l: MachineSite.LogicLink = m.world.links[i]
 		var reset := l.port == "reset"
 		_links.multimesh.set_instance_color(i,
 				(Color(1, 0.55, 0.2) if reset else Color(0.25, 1, 0.9)) if sim.signal_of(l.from)
@@ -301,65 +119,33 @@ func _show_signals() -> void:
 
 # ---------- every frame ----------
 func _process(delta: float) -> void:
-	_links.visible = m.ui.tab == "Machines" and not m.player.playing
+	if m.player.playing != _playing:
+		_playing = m.player.playing
+		marks = not _playing
+		hits = 0
+		lost = 0
+		traps.forget()
+	_links.visible = m.ui.tab == "Machines" and not _playing
+	traps.show_zones(_links.visible)
 	if m.tools.kind != Kind.LINK or not _links.visible:
 		cancel()
-	view.marks = not m.player.playing
-	for id in _secret:
-		_lamps[id].visible = not m.player.playing
 	_show_demo()
-	if not turning.ids.is_empty():
-		for id in _wheels:
-			turning.set_worked(id, _someone_in(_wheels[id]))
-		turning.update(delta, sim)
-		view.refresh()
-		mech.update(delta)
-		_lift(delta)
-	if not power.ids.is_empty():
-		power.update(delta, turning, sim)
-		wiring.refresh(delta)
-	if sim.count() == 0:
-		return
 	sim.set_night(m.is_night())
-	for id in _plates:
-		var box := _plates[id].grow(0.1)
-		box.position.y -= 0.1
-		box.size.y += 0.3
-		sim.set_pressed(id, _someone_in(box))
-	for id in _movers:
-		var zone := sim.clear_zone(id)
-		zone.position.y -= 0.2
-		zone.size.y += 0.2
-		sim.set_blocked(id, _someone_in(zone))
-	sim.update(delta)
-	for id in _movers:
-		var open := sim.openness(id)
-		var node := _movers[id]
-		if _lids.has(id):
-			traps.swing(id, open)
-		elif _doors.has(id):
-			if node.rotation.y != -open * PI / 2:
-				node.rotation.y = -open * PI / 2
-		elif node.position.y != open * 2.6:
-			node.position.y = open * 2.6
-	_show_signals()
+	if _playing:
+		step(delta, [Who.PAWN, Who.PLAYER], [m.pawn.position, m.player.position], 1)
+		if lifted.has(Who.PLAYER) and m.player.velocity.y <= 0.01:
+			m.player.position.y = lifted[Who.PLAYER]
+	else:
+		step(delta, [Who.PAWN], [m.pawn.position], 1)
 
 
-## Drawbridges, lifts and winches. A lift takes the player along.
-func _lift(delta: float) -> void:
-	if movers.movers.is_empty():
-		return
-	var bodies: Array[Vector3] = [m.pawn.position]
-	var on: Movers.Mover = null
-	if m.player.playing:
-		bodies.append(m.player.position)
-		for mover in movers.movers:
-			if Movers.carries(mover, m.player.position) and m.player.velocity.y <= 0.01:
-				on = mover
-	movers.update(delta, bodies, sim)
-	lifting.refresh()
-	if on != null:
-		m.player.position.y = Movers.platform_box(on.shape, on.pos).end.y
+func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> void:
+	var row := Traps.row_of(DecorShape.type_of(m.world.decor_by_id(id)))
+	hits += int(first)
+	lost += amount
+	m.say("%s: %s. Hits: %d, health lost: %d." % [name_of(id),
+			"%d %s damage" % [row.hit, HARM_NAMES[harm]] if row.has("hit") else "%d %s damage a second" % [row.damage, HARM_NAMES[harm]],
+			hits, roundi(lost)])
 
 
 ## While H is held: how the part under the cursor works, or else the one in hand.
@@ -374,11 +160,6 @@ func _show_demo() -> void:
 	var over := "" if hit == null else DecorShape.type_of(m.world.decor_by_id(hit.decor_id))
 	if not demo.open(over) and not demo.open(m.tools.id if m.tools.kind == Kind.PART else ""):
 		m.say("Hold H over a shaft, cog or other rotating part to see how it works.")
-
-
-## Are the player's or the pawn's feet inside this box?
-func _someone_in(box: AABB) -> bool:
-	return box.has_point(m.pawn.position) or (m.player.playing and box.has_point(m.player.position))
 
 
 # ---------- tools ----------
@@ -433,7 +214,7 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 func _trapdoor_target(hit: Picker.Hit) -> Array:
 	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5)) - Vector3(0, 0.1, 0)
 	var part := MachineCatalog.part_json(m.tools.id, pos, m.tools.quarter_turns() % 4 * PI / 2)
-	_why_not = "A trapdoor goes in a floor." if hit.normal.y < 0.5 else Traps.trapdoor_problem(m.world, part)
+	_why_not = "A trapdoor goes in a floor." if hit.normal.y < 0.5 else Trapdoors.problem(m.world, part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	if _why_not == "" and m.world.decor.any(func(d: Variant) -> bool:
 			return MachineCatalog.def_of(d) != null and DecorShape.bounds(d).intersects(box)):
@@ -556,7 +337,7 @@ func _misfit(part: Dictionary) -> String:
 
 
 func use(id: int) -> bool:
-	if not sim.use(id) and not turning.use(id):
+	if not super(id):
 		return false
 	m.say("Used %s." % _name(id))
 	return true

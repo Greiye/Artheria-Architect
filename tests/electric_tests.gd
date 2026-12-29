@@ -167,7 +167,7 @@ static func _scale(t: TestRun) -> void:
 			d.id = decor.size() + 1
 			decor.append(d)
 		for i in 3:
-			links.append(BuildWorld.LogicLink.new(base + i + 1, base + i + 2, "cable"))
+			links.append(MachineSite.LogicLink.new(base + i + 1, base + i + 2, "cable"))
 	var start := Time.get_ticks_usec()
 	var s := ElectricSim.new(decor, links)
 	var built := (Time.get_ticks_usec() - start) / 1000.0
