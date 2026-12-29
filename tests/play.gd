@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines,
-			_pawn, _plays, _saves]:
+			_pawn, _rooms, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -312,6 +312,57 @@ func _pawn() -> void:
 	await _arrival()
 	t.check(m.ui._status.text.contains("Pawn: at blacksmith (forge)"), "pawn: out of the door to the forge")
 	m.segment = 0
+
+
+## Frames until the rooms are worked out again.
+func _rooms_found() -> void:
+	for i in 3000:
+		if m.rooms._wait < 0 and m.rooms._task < 0:
+			return
+		OS.delay_msec(1)
+		await _frames()
+
+
+func _rooms() -> void:
+	m.open_scene("seed")
+	await _rooms_found()
+	t.check(m.rooms.rooms.list.size() == 1 and m.rooms.rooms.list[0].name == "Cottage room", "rooms: the seed house is one")
+	t.check(not m.ui.room_panel.visible and m.rooms._tint.mesh == null, "rooms: not drawn until asked")
+	var at := m.ui.rooms_button.get_global_rect().get_center()
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.ui.room_panel.visible and m.rooms._tint.mesh != null, "rooms: the button shows the tint and the list")
+	at = m.ui.room_panel._list.get_child(0).get_global_rect().get_center()
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.ui.room_panel.selected == m.rooms.rooms.list[0], "rooms: a click in the list selects one")
+	m.open_empty()
+	t.check(m.rooms.rooms == null and m.ui.room_panel.selected == null, "rooms: another building starts clean")
+	m.ui.rooms_button.button_pressed = false
+
+	# Two huts with a stove; the far one is the better kitchen.
+	_empty()
+	for x: int in [-10, 6]:
+		m.world.place(BuilderOps.room_keys(x, 0, x + 6, 6, 1, 6, true), "stone")
+		m.world.carve(BuilderOps.wall_run_keys(x + 2, 6, x + 4, 6, 1, 4, true))
+		m.world.place(TestRun.block(x, 7, 0, x + 6, 8, 6), "iron")
+	for d: Array in [["stove", -4], ["stove", 4], ["torch", 5], ["barrel", 5.5], ["storageShelf", 3.6]]:
+		m.world.place_decor(BuilderOps.decor_json(d[0], Vector3(d[1], 0.5, 0.6), 0))
+	m.segment = 0
+	m.pawn.put(Vector3(-3.5, 0, 4))
+	m.changed()
+	await _rooms_found()
+	await _arrival()
+	t.check(m.rooms.rooms.list.size() == 2 and m.rooms.rooms.list[0].stars == 3, "rooms: two kitchens, one better")
+	t.check(m.pawn.position.x > 2, "pawn: walks past a plain kitchen to the good one")
+	for d: Dictionary in m.world.decor.duplicate():
+		if d.type in ["torch", "barrel", "storageShelf"]:
+			m.world.remove_decor(d.id)
+	m.pawn.put(Vector3(-3.5, 0, 4))
+	m.changed()
+	await _rooms_found()
+	await _arrival()
+	t.check(m.pawn.position.x < -2, "pawn: equal rooms, the nearest one")
 
 
 func _plays() -> void:
