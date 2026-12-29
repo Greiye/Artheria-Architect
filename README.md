@@ -167,6 +167,25 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 - `core/electric_sim.gd` solves networks only when parts, links or switches change,
   `core/turret.gd` aims, `demo/electric_view.gd` draws.
 
+## Moving structures: winch, drawbridge and lift
+
+**Machines > Moving**. Open **Examples > Castle** (key 9): the bridge and gate shut at night, and two
+levers call a lift up the tower.
+
+| Part | What it does |
+|---|---|
+| Winch | **Link** its rope to a portcullis, up to 10 m. Raises it 1 m a turn; signals no longer move that gate |
+| Drawbridge | A 2.5 x 4 m deck, flush with the part's top. Up or down in 3 turns |
+| Lift | A 2.5 x 2 m platform, 1.5 m a turn. **Adjust** sets 2 to 10 m; it stops with headroom under a ceiling |
+
+- A shaft turning one way moves them out, the other way back, and they stay where it stops. Put a
+  gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
+- Nothing closes on the player or the pawn: a gate, bridge or lift waits until they have moved. A lift
+  carries the player in Play. The pawn does not plan its way over bridges or lifts yet.
+- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
+  `[from, to, "rope"]`. The games do not run them yet.
+- `core/movers.gd` moves them, `demo/mover_view.gd` draws.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**
@@ -245,7 +264,7 @@ sandbox rendered the tavern shell as ~120 boxes / ~1.4k tris at
 25 draw calls (one mesh per colour) before decor/pieces; slice 2
 renders the whole tavern (cells+walls+decor) in 6 chunk meshes.
 
-**Next:** moving structures (winch, drawbridge, lift), pawn builder; slice 4 walk mode.
+**Next:** machines in exported files and the games, pawn builder; slice 4 walk mode.
 
 ## Export contract
 

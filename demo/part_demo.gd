@@ -14,6 +14,8 @@ var _sim: RotationSim
 var _view: RotationView
 var _mech: MechTraps
 var _heads := TrapHeads.new()
+var _movers: Movers
+var _moved := MoverView.new()
 var _signals := Signals.new()
 var _lines: Array = []
 var _step := -1
@@ -59,6 +61,7 @@ func _ready() -> void:
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_viewport.add_child(_camera)
 	_viewport.add_child(_heads)
+	_viewport.add_child(_moved)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.7, 0.9, 0)
 	sun.light_energy = 1.5
@@ -95,6 +98,13 @@ func open(type: String) -> bool:
 		t.reach = scene.get("reach", t.reach)
 		box = box.merge(MechTraps.swept(t))
 	_heads.rebuild(_mech)
+	_movers = Movers.new(_sim, decor, scene.get("links", []))
+	for mover in _movers.movers:
+		if mover.shape.kind == RotationParts.Kind.WINCH:
+			box = box.expand(mover.shape.centre + Vector3.UP * 1.6)
+		else:
+			box = box.merge(Movers.rest_box(mover.shape)).expand(mover.shape.centre + Vector3.UP * 2.5)
+	_moved.rebuild(_movers, decor, false, true)
 	var turned := Basis.from_euler(Vector3(-0.45, 0.6, 0))
 	_camera.transform = Transform3D(turned, box.get_center() + turned.z * 12)
 	var seen := Transform3D(turned.inverse(), Vector3.ZERO) * box
@@ -125,6 +135,8 @@ func _process(delta: float) -> void:
 	_view.refresh()
 	_mech.update(delta)
 	_heads.refresh()
+	_movers.update(delta)
+	_moved.refresh()
 
 
 # ---------- scenes ----------
@@ -140,6 +152,12 @@ static func _part(id: int, type: String, cell: Vector3, dir: Vector3, extra := {
 static func scene_of(type: String) -> Dictionary:
 	var wind := func(sim: RotationSim, _s: Signals, _i: int) -> void: sim.use(1)
 	var crank := _part(1, "mech_crank", Vector3.ZERO, -X)
+	# A crank geared down to half its speed, which a gearshift can reverse.
+	var slow := [_part(1, "mech_crank", Vector3(-3, 1, -1), -X), _part(2, "mech_gearshift", Vector3(-2, 1, -1), X),
+			_part(3, "mech_cog", Vector3(-1, 1, -1), X), _part(4, "mech_large_cog", Vector3(-1, 0, 0), X)]
+	var there_and_back := func(sim: RotationSim, s: Signals, i: int) -> void:
+		s.put(2, i == 2)
+		sim.use(1)
 	match RotationParts.PARTS[type].kind:
 		RotationParts.Kind.CRANK:
 			return {"parts": [crank, _part(2, "mech_shaft", X, X), _part(3, "mech_cog", X * 2, X)],
@@ -197,6 +215,21 @@ static func scene_of(type: String) -> Dictionary:
 				"lines": ["A dynamo makes electric power while it turns, more the faster it goes.",
 					"Drag cables with Link from it to batteries, relays, shock floors and turrets.",
 					"A windmill turns one that runs six shock floors."], "act": wind}
+		RotationParts.Kind.WINCH:
+			var gate := MachineCatalog.part_json("mech_portcullis", Vector3(1, -3.5, 0), 0)
+			gate.id = 3
+			return {"parts": [crank, _part(2, "mech_gearshift", X, X), _part(4, type, X * 2, X, {"inv": true}), gate],
+				"links": [BuildWorld.LogicLink.new(4, 3, "rope")],
+				"lines": ["Drag a rope with Link from a winch to a portcullis.", "One metre a turn, and it stays where the shaft stops.",
+					"Turned the other way it comes down, but never on someone."], "act": there_and_back}
+		RotationParts.Kind.BRIDGE:
+			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
+				"lines": ["Turning its shaft raises the bridge.", "Turned the other way it comes down.", "It waits while someone is on it or under it."],
+				"act": there_and_back}
+		RotationParts.Kind.LIFT:
+			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
+				"lines": ["Turning its shaft raises the platform, and you with it.", "Adjust sets how high. It stops under a ceiling.",
+					"Turned the other way it comes down."], "act": there_and_back}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
 				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}

@@ -15,6 +15,7 @@ const VIEWS := {
 	"traps": {target = Vector3(0, 2, 0), dist = 17.0, yaw = 0.25, pitch = 0.75},
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
+	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -26,7 +27,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
-		"works": ["Machine hall", _works], "vault": ["Vault", _vault],
+		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -319,4 +320,58 @@ static func _vault(w: BuildWorld) -> void:
 	var lever: int = on_wall.call("logic_lever", -5, 1)
 	w.set_decor_field(relay, "inv", true)
 	for l: Array in cables + [[lever, relay]]:
+		w.cycle_link(l[0], l[1])
+
+
+## A windmill drives two lines. One passes a gearshift on a night sensor to the winch of
+## the gate and to the drawbridge, so both shut at night. The other turns a lift up the
+## tower, whose own gearshift follows two levers, one at each end.
+static func _castle(w: BuildWorld) -> void:
+	var fill := func(x0: int, x1: int, y0: int, y1: int, z0: int, z1: int) -> void:
+		var keys := []
+		for x in range(x0, x1):
+			for y in range(y0, y1):
+				for z in range(z0, z1):
+					keys.append(NodeKey.cell(x, y, z))
+		w.place(keys, "stone")
+	fill.call(-12, 13, 0, 3, -4, 2)  # the castle's side of the ditch
+	fill.call(-6, 7, 0, 3, 10, 16)  # and the far side
+	fill.call(-12, 13, 3, 14, 1, 2)
+	w.carve(BuilderOps.wall_run_keys(-2, 1, 2, 1, 3, 6, false))
+	fill.call(13, 17, 0, 14, -4, 7)  # the tower the lift goes up
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, dir := X) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, Vector3(x, y, 2) * 0.5 + Vector3.ONE * 0.25, dir))
+	var shafts := func(x0: int, x1: int, y0: int, y1: int) -> void:
+		for x in range(x0, x1 + 1):
+			for y in range(y0, y1 + 1):
+				put.call("shaft", x, y, X if y0 == y1 else Y)
+	put.call("windmill", -14, 13, -X)
+	shafts.call(-12, -11, 13, 13)
+	put.call("gearbox", -10, 13, Z)
+	var night_shift: int = put.call("gearshift", -10, 12, Y)
+	put.call("gearbox", -10, 11, Z)
+	shafts.call(-9, -1, 11, 11)
+	var winch: int = put.call("winch", 0, 11)
+	w.set_decor_field(winch, "inv", true)
+	shafts.call(-10, -10, 3, 10)
+	put.call("gearbox", -10, 2, Z)
+	shafts.call(-9, -1, 2, 2)
+	w.set_decor_field(put.call("bridge", 0, 2), "inv", true)
+	shafts.call(-9, 2, 13, 13)
+	var lift_shift: int = put.call("gearshift", 3, 13)
+	shafts.call(4, 8, 13, 13)
+	put.call("gearbox", 9, 13, Z)
+	shafts.call(9, 9, 1, 12)
+	put.call("gearbox", 9, 0, Z)
+	var lift: int = put.call("lift", 10, 0)
+	w.set_decor_field(lift, "rise", 7.0)
+	var gate := w.place_decor(MachineCatalog.part_json("mech_portcullis", Vector3(0, 1.5, 0.75), 0))
+	var night := w.place_decor(MachineCatalog.part_json("logic_night", Vector3(-3.5, 6.05, 1), 0, true))
+	var low := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(6.5, 0.9, 3), -PI / 2, true))
+	var high := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(7, 7, 3), -PI / 2))
+	var either := w.place_decor(MachineCatalog.part_json("logic_xor", Vector3(3, 6, 1), 0, true))
+	for l: Array in [[winch, gate], [night, night_shift], [low, either], [high, either], [either, lift_shift]]:
 		w.cycle_link(l[0], l[1])

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault,
+	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle,
 			_pawn, _plays, _saves]:
 		await part.call()
 	m.free()
@@ -492,6 +492,48 @@ func _vault() -> void:
 	await _key(KEY_Z, true)
 	await _frames(5)
 	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
+
+
+func _castle() -> void:
+	m.segment = 0
+	m.open_scene("castle")
+	await _frames(20)
+	var of := func(type: String) -> Movers.Mover:
+		return m.machines.movers.movers.filter(func(p: Movers.Mover) -> bool: return p.shape.type == type)[0]
+	var levers: Array = m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == "logic_lever")
+	await _frames(1500)
+	t.check(of.call("mech_winch").pos == Movers.GATE_LIFT and of.call("mech_bridge").pos == 0, "castle: open by day")
+	m.segment = 12
+	await _frames(1200)
+	t.check(of.call("mech_winch").pos == 0 and of.call("mech_bridge").pos == 1, "castle: shut at night")
+	m.segment = 0
+	await _frames(1200)
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(0.25, 1.55, 3)
+	await _frames(30)
+	t.check(absf(m.player.position.y - 1.5) < 0.02 and m.player.is_on_floor(), "castle: the bridge bears the player")
+	m.player.position = Vector3(5.25, 7.1, 2.5)
+	await _frames(30)
+	m.machines.use(levers[1].id)
+	await _frames(1500)
+	t.check(m.player.position.y < 0.1 and of.call("mech_lift").pos == 0, "castle: the lift takes the player down")
+	m.machines.use(levers[0].id)
+	await _frames(1500)
+	t.check(absf(m.player.position.y - 7.06) < 0.02, "castle: and up again")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.6, "yaw": 0.5, "dist": 14.0})
+	m.tools.pick(Kind.PART, "mech_lift")
+	await _click(Vector3(0.1, 0, 0.1))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_lift", "lift: placed on the ground")
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible, "lift: has a demo")
+	await _hold(KEY_H, false)
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(DecorShape.bounds(m.world.decor[0]).get_center())
+	t.check(m.world.decor[0].get("rise") == 4.0, "lift: Adjust sets how high")
 
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no

@@ -26,8 +26,10 @@ var sim := LogicSim.new(BuildWorld.new())
 var turning := RotationSim.new([])
 var mech := MechTraps.new(turning)
 var power := ElectricSim.new([])
+var movers := Movers.new(turning)
 var view := RotationView.new()
 var wiring: ElectricView
+var lifting := MoverView.new()
 var traps: TrapView
 var _world: BuildWorld  # the one turning was made for
 var demo := PartDemo.new()  # shown by the UI while H is held
@@ -61,6 +63,7 @@ func _init(main: Main) -> void:
 	add_child(traps)
 	wiring = ElectricView.new(main)
 	add_child(wiring)
+	add_child(lifting)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
 	_lamp_on.emission = ACCENT
@@ -102,6 +105,7 @@ func sync() -> void:
 	turning = RotationSim.new(m.world.decor, m.world.links, turning if _world == m.world else null)
 	mech = MechTraps.new(turning, m.world, mech if _world == m.world else null)
 	power = ElectricSim.new(m.world.decor, m.world.links, power if _world == m.world else null)
+	movers = Movers.new(turning, m.world.decor, m.world.links, m.world, movers if _world == m.world else null)
 	_world = m.world
 	view.rebuild(turning, m.world.decor, m.world.links)
 	_shown = -1
@@ -132,6 +136,7 @@ func sync() -> void:
 		_build(node, id, def, d, box)
 	traps.finish()
 	wiring.finish()
+	lifting.rebuild(movers, m.world.decor, true)
 	_place_links()
 	if not _link_points.has(_link_from):
 		_link_from = 0
@@ -145,6 +150,7 @@ func apply_cut() -> void:
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
 	wiring.set_cut(m.cut())
+	lifting.set_cut(m.cut())
 
 
 static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -214,11 +220,7 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 			_doors[id] = true
 			return
 		Part.PORTCULLIS:
-			var grid := _leaf(Vector3(w - 0.04, h - 0.02, dp), Vector3(0, h / 2, 0))
-			for i in 7:
-				_block(grid, Vector3(0.07, h - 0.02, 0.07), Vector3((i - 3) * (w - 0.12) / 6, h / 2, 0), IRON)
-			for i in 5:
-				_block(grid, Vector3(w - 0.04, 0.07, 0.1), Vector3(0, 0.35 + i * (h - 0.6) / 4, 0), IRON)
+			var grid := MoverView.grid(def.size)
 			root.add_child(grid)
 			_movers[id] = grid
 			return
@@ -274,7 +276,7 @@ func _place_links() -> void:
 	for i in m.world.links.size():
 		var l: BuildWorld.LogicLink = m.world.links[i]
 		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), _link_points[l.from])
-				if l.port == "belt" or l.port == "cable"  # drawn as real ones
+				if l.port in ["belt", "cable", "rope"]  # drawn as real ones
 				else between(_link_points[l.from], _link_points[l.to], LINK_WIDTH))
 
 
@@ -312,6 +314,7 @@ func _process(delta: float) -> void:
 		turning.update(delta, sim)
 		view.refresh()
 		mech.update(delta)
+		_lift(delta)
 	if not power.ids.is_empty():
 		power.update(delta, turning, sim)
 		wiring.refresh(delta)
@@ -340,6 +343,23 @@ func _process(delta: float) -> void:
 		elif node.position.y != open * 2.6:
 			node.position.y = open * 2.6
 	_show_signals()
+
+
+## Drawbridges, lifts and winches. A lift takes the player along.
+func _lift(delta: float) -> void:
+	if movers.movers.is_empty():
+		return
+	var bodies: Array[Vector3] = [m.pawn.position]
+	var on: Movers.Mover = null
+	if m.player.playing:
+		bodies.append(m.player.position)
+		for mover in movers.movers:
+			if Movers.carries(mover, m.player.position) and m.player.velocity.y <= 0.01:
+				on = mover
+	movers.update(delta, bodies, sim)
+	lifting.refresh()
+	if on != null:
+		m.player.position.y = Movers.platform_box(on.shape, on.pos).end.y
 
 
 ## While H is held: how the part under the cursor works, or else the one in hand.
@@ -376,7 +396,7 @@ func _sends(id: int) -> bool:
 	return def != null and def.has_output
 
 
-## "belt" for a pulley, "cable" for an electrical part, else "".
+## "belt" for a pulley, "cable" for an electrical part, "rope" for a winch, else "".
 func _tie(id: int) -> String:
 	return BuildWorld._tie(m.world.decor_by_id(id))
 
@@ -475,7 +495,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := " ".join([turning.describe(id), power.describe(id)]).strip_edges()
+			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id)]).strip_edges()
 			if state != "":
 				m.say(state)
 		elif tool == Kind.LINK and _link_from != 0:
@@ -483,7 +503,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		elif tool == Kind.LINK:
 			ok = _sends(id) or _tie(id) != ""
 		else:
-			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or _def(id) != null and (_def(id).moves
+			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or Movers.is_mover(turning.kind_of(id)) or _def(id) != null and (_def(id).moves
 					or _def(id).kind == Part.TRAP or _def(id).kind == Part.ELECTRIC and _def(id).has_input)
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
@@ -550,8 +570,8 @@ func _click_link(id: int, pressed: bool) -> void:
 			return
 		if _tie(id) != "":
 			_link_from = id
-			m.say("Now pick the pulley at the other end of the belt. Esc cancels." if _tie(id) == "belt"
-					else "Now pick the electrical part at the other end of the cable. Esc cancels.")
+			m.say("Now pick the %s. Esc cancels." % {"belt": "pulley at the other end of the belt",
+					"cable": "electrical part at the other end of the cable", "rope": "portcullis to hang on the rope"}[_tie(id)])
 		elif _sends(id):
 			_link_from = id
 			m.say("From %s: now pick the part it should drive. Esc cancels." % _name(id))
@@ -589,10 +609,19 @@ func _click_link(id: int, pressed: bool) -> void:
 func _adjust(id: int, shift: bool) -> void:
 	var def := _def(id)
 	var kind := turning.kind_of(id)
-	if RotationParts.is_source(kind):
+	if kind == RotationParts.Kind.LIFT and not shift:
+		var steps := Movers.RISES
+		var rise := steps[(steps.find(Movers.rise_of(m.world.decor_by_id(id))) + 1) % steps.size()]
+		m.world.set_decor_field(id, "rise", rise)
+		m.changed()
+		var room := movers.find(id).reach
+		m.say("Lift: rises %d m%s. Shift+click turns it round." % [int(rise),
+				"" if room >= rise else ", but has room for only %s m" % String.num(room, 1)])
+		return
+	if RotationParts.is_source(kind) or Movers.is_mover(kind):
 		m.world.set_decor_field(id, "inv", null if LogicSim._flag(m.world.decor_by_id(id), "inv") else true)
 		m.changed()
-		m.say("%s: now turns the other way." % def.name)
+		m.say("%s: now %s the other way." % [def.name, "turns" if RotationParts.is_source(kind) else "moves"])
 		return
 	if kind == RotationParts.Kind.SENSOR and not shift:
 		var steps := RotationParts.SENSOR_STEPS

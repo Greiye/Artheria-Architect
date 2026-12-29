@@ -146,6 +146,11 @@ static func still_mesh(part: Dictionary) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	for piece: String in pieces:
 		for p: Array in pieces[piece]: tool.append_from(mesh_of(piece), 0, p[0])
+	var rest := Movers.rest_box(RotationParts.shape_of(part))
+	if DecorShape.has_bounds(rest):
+		var box := BoxMesh.new()
+		box.size = rest.size
+		tool.append_from(box, 0, Transform3D(Basis.IDENTITY, rest.get_center()))
 	return tool.commit()
 
 
@@ -177,6 +182,8 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.RAM: put.call("ram", here, rotor, facing)
 		K.BOULDER: put.call("boulder", here, rotor, facing)
 		K.DYNAMO: put.call("dynamo", here, rotor, facing)
+		K.WINCH: put.call("winch", here, rotor, facing)
+		K.BRIDGE, K.LIFT: put.call("jack", here, rotor, facing)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -357,6 +364,16 @@ static func _build(piece: String) -> ArrayMesh:
 			m.rod(0.15, 0.24, 0.06, Color(0.62, 0.36, 0.20), true, 12)
 			for i in 6: m.box(Vector3(0.03, 0.05, 0.26), Vector3(0.155, 0, 0.06), IRON, true, TAU * i / 6)
 			for x in [-0.2, 0.2]: m.box(Vector3(0.05, 0.36, 0.28), Vector3(x, 0, 0.06), Color(0.6, 0.16, 0.12), false)
+		"winch":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.rod(0.13, 0.3, 0, DARK, true, 12)
+			for z in [-0.09, -0.03, 0.03, 0.09]: m.rod(0.15, 0.045, z, Color(0.62, 0.52, 0.36), true, 12)
+			for z in [-0.17, 0.17]: m.rod(0.2, 0.03, z, IRON, true, 16)
+			for z in [-0.22, 0.22]: m.box(Vector3(0.4, 0.4, 0.05), Vector3(0, 0, z), WOOD, false)
+		"jack": # turns a drawbridge or lift, which MoverView draws
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.box(Vector3(0.3, 0.3, 0.36), Vector3.ZERO, IRON, false)
+			for z in [-0.18, 0.18]: m.rod(0.18, 0.05, z, BRASS, true, 8)
 		"boulder":
 			m.box(Vector3(1.4, 0.1, 1.4), Vector3(0, -0.7, 0), DARK, false)
 			m.box(Vector3(1.3, 1.3, 0.1), Vector3(0, -0.05, -0.66), WOOD, false)
