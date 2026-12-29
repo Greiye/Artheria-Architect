@@ -404,6 +404,7 @@ public static class MeshBuilder
             if (DecorBounds(n) is not { } b) continue;
             if (ChunkOfPoint((b.min.X + b.max.X) / 2, (b.min.Z + b.max.Z) / 2) != chunk)
                 continue;
+            if (MachineCatalog.Parts.ContainsKey(b.type)) continue; // drawn as live nodes
             if (Hidden(b.min.Y)) continue;
             string hex = BuilderCatalog.Decor.TryGetValue(b.type, out var def)
                 ? def.Color : "#8a6a4a";

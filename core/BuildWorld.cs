@@ -95,6 +95,9 @@ public sealed class BuildWorld
     public JsonArray Decor { get; private set; } = new();
     public JsonArray Markers { get; private set; } = new();
     public JsonArray? Roofs { get; private set; }
+    /// <summary>Signal links between machine parts (decor ids), see LogicSim.</summary>
+    public IReadOnlyList<LogicLink> Links => _links;
+    private List<LogicLink> _links = new();
     /// <summary>Save fields slice 1 does not model (terrain, wires, wired, unknown).</summary>
     public JsonObject ExtraFields { get; private set; } = new();
     public Dictionary<NodeKey, double> Support { get; } = new();
@@ -110,6 +113,8 @@ public sealed class BuildWorld
         public List<NodeKey> Collapsed = new();
         public string? DecorBefore; // decor JSON snapshot when an edit touches decor
         public string? DecorAfter;
+        public List<LogicLink>? LinksBefore, LinksAfter; // set when an edit touches links
+        public HashSet<int> MountedBefore = new(); // machine parts that had something to hold on to
     }
 
     public bool CanUndo => _undo.Count > 0;
@@ -393,16 +398,24 @@ public sealed class BuildWorld
         RawSet(k, v);
     }
 
-    private void Begin() => _rec = new EditRecord { DecorBefore = Decor.ToJsonString() };
+    private void Begin() => _rec = new EditRecord
+    {
+        DecorBefore = Decor.ToJsonString(),
+        LinksBefore = new List<LogicLink>(_links),
+        MountedBefore = MachineParts().Where(m => Mounted(m.json)).Select(m => m.id).ToHashSet(),
+    };
 
     private IReadOnlyList<NodeKey> Commit()
     {
         var r = _rec!;
+        DropFallenMachines(r);
         _rec = null;
         string decorAfter = Decor.ToJsonString();
         if (decorAfter == r.DecorBefore) { r.DecorBefore = null; }
         else r.DecorAfter = decorAfter;
-        if (r.Nodes.Count > 0 || r.DecorAfter is not null)
+        if (r.LinksBefore!.SequenceEqual(_links)) r.LinksBefore = null;
+        else r.LinksAfter = new List<LogicLink>(_links);
+        if (r.Nodes.Count > 0 || r.DecorAfter is not null || r.LinksAfter is not null)
         {
             _undo.Add(r);
             if (_undo.Count > 200) _undo.RemoveAt(0);
@@ -535,10 +548,100 @@ public sealed class BuildWorld
             {
                 Begin();
                 Decor.RemoveAt(i);
+                _links.RemoveAll(l => l.From == id || l.To == id);
                 Commit();
                 return true;
             }
         return false;
+    }
+
+    // ---------- machine parts (LogicSim) ----------
+    private IEnumerable<(int id, JsonObject json)> MachineParts()
+    {
+        foreach (var n in Decor)
+            if (MachineCatalog.DefOf(n) is not null && n!["id"] is { } id)
+                yield return (id.GetValue<int>(), (JsonObject)n);
+    }
+
+    private JsonObject? DecorById(int id)
+    {
+        foreach (var n in Decor)
+            if (n is JsonObject d && d["id"]?.GetValue<int>() == id) return d;
+        return null;
+    }
+
+    /// <summary>Is this part on the ground or against a block, wall or piece?</summary>
+    public bool Mounted(JsonNode part)
+    {
+        if (MeshBuilder.DecorBounds(part) is not { } b) return false;
+        if (b.min.Y <= 0.05) return true;
+        if (GridTouching(b.min, b.max).Any()) return true;
+        foreach (var (_, p) in Pieces)
+            if (AabbTouch(b.min, b.max, PieceAabb(p))) return true;
+        return false;
+    }
+
+    /// <summary>Parts whose wall or floor just went go with it, links included.</summary>
+    private void DropFallenMachines(EditRecord r)
+    {
+        if (r.Nodes.Count == 0 || r.MountedBefore.Count == 0) return;
+        foreach (var (id, json) in MachineParts().ToList())
+        {
+            if (!r.MountedBefore.Contains(id) || Mounted(json)) continue;
+            Decor.Remove(json);
+            _links.RemoveAll(l => l.From == id || l.To == id);
+        }
+    }
+
+    /// <summary>Can From's signal feed To? Null = yes, else the reason.</summary>
+    public string? LinkProblem(int from, int to)
+    {
+        if (from == to) return "A part can't feed itself";
+        if (DecorById(from) is not { } a || DecorById(to) is not { } b) return "Part not found";
+        if (MachineCatalog.DefOf(a)?.HasOutput != true) return "Start from a part that sends a signal";
+        if (MachineCatalog.DefOf(b)?.HasInput != true && !MachineCatalog.IsLight(MachineCatalog.TypeOf(b)))
+            return "That part takes no signal";
+        return null;
+    }
+
+    /// <summary>Link two parts, or step an existing link on: on a latch
+    /// set, reset, none; anywhere else on, none. Undoable. Returns the new
+    /// port ("" plain/set, "reset"), or null when there is no link.</summary>
+    public string? CycleLink(int from, int to)
+    {
+        if (LinkProblem(from, to) is { } why) throw new ArgumentException(why);
+        int at = _links.FindIndex(l => l.From == from && l.To == to);
+        bool latch = MachineCatalog.DefOf(DecorById(to))?.Kind == MachineKind.Latch;
+        string? port = at < 0 ? "" : latch && _links[at].Port == "" ? "reset" : null;
+        Begin();
+        if (at >= 0) _links.RemoveAt(at);
+        if (port is not null) _links.Add(new LogicLink(from, to, port));
+        Commit();
+        return port;
+    }
+
+    /// <summary>Set one field of a decor entry (null removes it), undoable.</summary>
+    public bool SetDecorField(int id, string key, JsonNode? value)
+    {
+        if (DecorById(id) is not { } d) return false;
+        Begin();
+        if (value is null) d.Remove(key); else d[key] = value;
+        Commit();
+        return true;
+    }
+
+    /// <summary>Swap in a decor snapshot, but leave levers and latches as they
+    /// stand now: pulling a lever is not an edit, so undo must not undo it.</summary>
+    private void RestoreDecor(string json)
+    {
+        var live = MachineParts().ToDictionary(m => m.id, m => (type: MachineCatalog.TypeOf(m.json), on: m.json["on"]));
+        Decor = (JsonArray)JsonNode.Parse(json)!;
+        foreach (var (id, part) in MachineParts())
+            if (live.TryGetValue(id, out var now) && now.type == MachineCatalog.TypeOf(part))
+            {
+                if (now.on is null) part.Remove("on");
+                else part["on"] = now.on.DeepClone();
+            }
     }
 
     public bool Undo()
@@ -547,7 +650,8 @@ public sealed class BuildWorld
         var r = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         foreach (var (k, e) in r.Nodes) RawSet(k, CloneNode(e.before));
-        if (r.DecorBefore is not null) Decor = (JsonArray)JsonNode.Parse(r.DecorBefore)!;
+        if (r.DecorBefore is not null) RestoreDecor(r.DecorBefore);
+        if (r.LinksBefore is not null) _links = new List<LogicLink>(r.LinksBefore);
         _redo.Add(r);
         Recompute();
         return true;
@@ -559,7 +663,8 @@ public sealed class BuildWorld
         var r = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         foreach (var (k, e) in r.Nodes) RawSet(k, CloneNode(e.after));
-        if (r.DecorAfter is not null) Decor = (JsonArray)JsonNode.Parse(r.DecorAfter)!;
+        if (r.DecorAfter is not null) RestoreDecor(r.DecorAfter);
+        if (r.LinksAfter is not null) _links = new List<LogicLink>(r.LinksAfter);
         _undo.Add(r);
         Recompute();
         return true;
@@ -658,6 +763,9 @@ public sealed class BuildWorld
         // re-derives, so it can never disagree with the decor list.
         var stations = Stations.Derive(this);
         if (stations.Count > 0) save["stations"] = Stations.ToJson(stations);
+        if (_links.Count > 0)
+            save["links"] = new JsonArray(_links.Select(l => (JsonNode)(l.Port.Length == 0
+                ? new JsonArray(l.From, l.To) : new JsonArray(l.From, l.To, l.Port))).ToArray());
         if (includeExtra)
             foreach (var (key, value) in ExtraFields)
                 save[key] = value?.DeepClone();
@@ -721,9 +829,18 @@ public sealed class BuildWorld
         Decor = (JsonArray)(data["decor"]?.DeepClone() ?? new JsonArray());
         Markers = (JsonArray)(data["markers"]?.DeepClone() ?? new JsonArray());
         Roofs = data["roofs"] is JsonArray r ? (JsonArray)r.DeepClone() : null;
+        _links = new List<LogicLink>();
+        foreach (var n in data["links"] as JsonArray ?? new JsonArray())
+            if (n is JsonArray { Count: >= 2 } e)
+            {
+                int from = e[0]!.GetValue<int>(), to = e[1]!.GetValue<int>();
+                string port = e.Count > 2 ? e[2]!.GetValue<string>() : "";
+                if (LinkProblem(from, to) is null && !_links.Any(l => l.From == from && l.To == to))
+                    _links.Add(new LogicLink(from, to, port));
+            }
         ExtraFields = new JsonObject();
         var known = new HashSet<string>
-            { "format", "version", "cell", "thin", "mats", "cells", "walls", "pieces", "decor", "markers", "roofs", "stations" };
+            { "format", "version", "cell", "thin", "mats", "cells", "walls", "pieces", "decor", "markers", "roofs", "stations", "links" };
         foreach (var (key, value) in data)
             if (!known.Contains(key)) ExtraFields[key] = value?.DeepClone();
         Recompute(); // load does not settle/collapse in slice 1: files load as authored

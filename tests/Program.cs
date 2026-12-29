@@ -674,5 +674,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     static BuildWorld Floor(BuildWorld b) { b.Place(new[] { NodeKey.Cell(0, 0, 0) }, "stone"); return b; }
 }
 
+LogicTests.All(Check);
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;
