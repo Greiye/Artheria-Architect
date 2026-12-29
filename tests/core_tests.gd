@@ -44,12 +44,14 @@ static func _files(t: TestRun) -> void:
 		var original := TestRun.canon(JsonText.parse(text))
 		var file := BuildingExport.parse(text)
 		t.check(file.error == "" and not file.world.cells.is_empty(), "%s: loads" % name)
-		# "stations" is worked out from the decor; these older files lack it.
+		# "stations" and "rooms" are worked out; these older files lack them.
 		var out := BuildingExport.to_json(file)
 		out.world.erase("stations")
+		out.erase("rooms")
 		t.check(TestRun.canon(out) == original, "%s: exports what it read" % name)
 		out = BuildingExport.to_json(BuildingExport.parse(BuildingExport.export_text(file)))
 		out.world.erase("stations")
+		out.erase("rooms")
 		t.check(TestRun.canon(out) == original, "%s: a second round trip is stable" % name)
 		# The games read whole numbers with a strict integer reader.
 		t.check(not RegEx.create_from_string("[0-9]\\.0[,\\]}]").search(BuildingExport.export_text(file)),
@@ -93,12 +95,15 @@ static func _support_updates(t: TestRun) -> void:
 		var y := randi_range(0, 7)
 		var z := randi_range(-1, 8)
 		var mat: String = Catalog.MATERIAL_ORDER.pick_random()
-		match i % 6:
+		match i % 7:
 			0, 1: w.place(TestRun.block(x, 0, z, x + 1, y + 1, z + 1), mat)
 			2: w.place(BuilderOps.wall_run_keys(x, z, x + 4, z, y, 2, true), mat)
 			3: w.carve(TestRun.block(x, y, z, x + 2, y + 2, z + 1))
 			4: w.place_piece(["floor", "pole", "beam", "roof45"].pick_random(), mat, Vector3(x, y, z) * 0.5, x)
 			5: w.undo() if i % 4 == 1 else w.replace_material(TestRun.block(x, 0, z, x + 1, 8, z + 1), mat)
+			6:
+				w.brush_terrain([Terrain.BrushOp.RAISE, Terrain.BrushOp.LOWER].pick_random(), x * 0.5, z * 0.5, 2, 1)
+				w.end_terrain_stroke()
 		var updated := w.support.duplicate()
 		w.recompute()
 		same = same and updated.size() == w.support.size()
