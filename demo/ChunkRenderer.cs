@@ -17,6 +17,8 @@ public sealed partial class ChunkRenderer : Node3D
     private readonly ShaderMaterial _material;
     private readonly MeshInstance3D _ghost;
     private readonly ShaderMaterial _ghostMat;
+    /// <summary>Furniture models; kept in step with every rebuild.</summary>
+    public PropRenderer Props { get; }
     public int ChunkCount => _chunks.Count;
     public long Triangles { get; private set; }
     public double LastRebuildMs { get; private set; }
@@ -87,6 +89,8 @@ public sealed partial class ChunkRenderer : Node3D
         };
         _ghost = new MeshInstance3D { MaterialOverride = _ghostMat, Visible = false };
         AddChild(_ghost);
+        Props = new PropRenderer(_ghostMat);
+        AddChild(Props);
     }
 
     public void SetAtlasOn(bool on) =>
@@ -104,6 +108,8 @@ public sealed partial class ChunkRenderer : Node3D
         Triangles = 0;
         foreach (var (chunk, mesh) in MeshBuilder.BuildAll(world, hideAboveY))
             SetChunk(chunk, mesh);
+        Props.SetCut(hideAboveY);
+        Props.Sync(world);
         sw.Stop();
         LastRebuildMs = sw.Elapsed.TotalMilliseconds;
     }
@@ -115,6 +121,7 @@ public sealed partial class ChunkRenderer : Node3D
         var sw = Stopwatch.StartNew();
         foreach (var chunk in chunks)
             SetChunk(chunk, MeshBuilder.BuildChunk(world, chunk, hideAboveY));
+        Props.Sync(world);
         sw.Stop();
         LastRebuildMs = sw.Elapsed.TotalMilliseconds;
     }
@@ -184,7 +191,8 @@ public sealed partial class ChunkRenderer : Node3D
     // ---- ghost (pooled, rebuilt only when the target changes) ----
     public void SetGhost(IReadOnlyList<(Vector3 min, Vector3 max)> boxes, bool valid)
     {
-        if (boxes.Count == 0) { _ghost.Visible = false; return; }
+        ClearGhost();
+        if (boxes.Count == 0) return;
         var verts = new List<Vector3>();
         var indices = new List<int>();
         foreach (var (min, max) in boxes)
@@ -210,15 +218,14 @@ public sealed partial class ChunkRenderer : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _ghost.Mesh = mesh;
-        _ghostMat.SetShaderParameter("tint", valid
-            ? new Color(0.2f, 1f, 0.6f, 0.45f)
-            : new Color(1f, 0.25f, 0.2f, 0.5f));
+        SetGhostTint(valid);
         _ghost.Visible = true;
     }
 
     /// <summary>Ghost for a rotated piece: 8 world corners, sign-bit indexed.</summary>
     public void SetGhostOriented(Vector3[] corners, bool valid)
     {
+        ClearGhost();
         int[] quads = { 1,3,7,5, 0,4,6,2, 2,6,7,3, 0,1,5,4, 4,5,7,6, 0,2,3,1 }; // outward winding
         var indices = new List<int>();
         for (int q = 0; q < 6; q++)
@@ -234,13 +241,26 @@ public sealed partial class ChunkRenderer : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _ghost.Mesh = mesh;
-        _ghostMat.SetShaderParameter("tint", valid
-            ? new Color(0.2f, 1f, 0.6f, 0.45f)
-            : new Color(1f, 0.25f, 0.2f, 0.5f));
+        SetGhostTint(valid);
         _ghost.Visible = true;
     }
 
-    public void ClearGhost() => _ghost.Visible = false;
+    public void SetDecorGhost(string type, Vec3 pos, double yaw, bool valid)
+    {
+        ClearGhost();
+        Props.ShowGhost(type, pos, yaw);
+        SetGhostTint(valid);
+    }
+
+    private void SetGhostTint(bool valid) => _ghostMat.SetShaderParameter("tint", valid
+        ? new Color(0.2f, 1f, 0.6f, 0.45f)
+        : new Color(1f, 0.25f, 0.2f, 0.5f));
+
+    public void ClearGhost()
+    {
+        _ghost.Visible = false;
+        Props.ClearGhost();
+    }
 
     // ---- Delta atlas ----
     // The 512x512 atlas PNG ships in-project (assets/textures/); it wins.
