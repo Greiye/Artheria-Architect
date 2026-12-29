@@ -4,7 +4,8 @@
 # A room is flooded on the half-metre grid at chest height (1.25 m above its floor), so
 # low walls and stairs don't end it and full walls do. Doorways and windows are free at
 # that height; the wall above them (the header) closes them, unless the opening reaches
-# the floor and is wider than 2 m. A flood that runs off the building is outdoors.
+# the floor and is wider than 2 m. A machine door or portcullis closes the gap it stands
+# in whether it is open or shut. A flood that runs off the building is outdoors.
 # Floods start only on covered floor and at furniture, and stop as soon as they get
 # out, so roofs and yards cost next to nothing.
 # What a room is called and worth is in room_types.gd.
@@ -66,6 +67,7 @@ var _cells: Dictionary
 var _walls: Dictionary
 var _pieces: Array[Dictionary] = []
 var _decor: Array[Dictionary] = []
+var _doors: Array[Dictionary] = [] # {pos, yaw, w, h}, open or shut
 var _roofs: Array[RoofDef] = []
 var _terrain: Terrain # null = level ground
 var _spans := {} # column -> [[lo, hi, roofing]], pieces at column centres
@@ -100,6 +102,9 @@ func _init(world: BuildWorld) -> void:
 			_pieces.append({piece = p.clone(), parts = PieceShape.parts(p.def_id),
 				roofing = def.kind == "roof" or def.kind == "stairs", box = world.piece_aabb(p)})
 	for d: Variant in world.decor:
+		var machine := MachineCatalog.def_of(d)
+		if machine != null and machine.moves():
+			_doors.append({pos = DecorShape.pos_of(d), yaw = DecorShape.yaw_of(d), w = machine.w, h = machine.h})
 		var def := DecorShape.def_of(d)
 		if def != null:
 			_decor.append({id = int(d.get("id", 0)), type = d.type, def = def,
@@ -117,6 +122,8 @@ func find() -> void:
 	_measure()
 	for p in _pieces:
 		_add_piece(p)
+	for d in _doors:
+		_add_door(d)
 	var seeds := _seeds()
 	var levels := seeds.keys()
 	levels.sort()
@@ -198,6 +205,26 @@ func _add_piece(p: Dictionary) -> void:
 							high = maxf(high, e.y)
 					if high > low:
 						_append(_edges, c * 2 + axis, [low, high, p.roofing])
+
+
+# Close every step between column centres that goes through the door's plane.
+func _add_door(d: Dictionary) -> void:
+	var along := Vector2(cos(d.yaw), -sin(d.yaw))
+	var front := Vector2(sin(d.yaw), cos(d.yaw))
+	var at := Vector2(d.pos.x, d.pos.z)
+	var reach: float = d.w / 2 + C
+	for x in range(_cell(at.x - reach), _cell(at.x + reach) + 1):
+		for z in range(_cell(at.y - reach), _cell(at.y + reach) + 1):
+			var to := Vector2((x + 0.5) * C, (z + 0.5) * C)
+			for axis in 2:
+				var a := (to - (Vector2(C, 0) if axis == 1 else Vector2(0, C)) - at).dot(front)
+				var b := (to - at).dot(front)
+				if (a >= 0) == (b >= 0):
+					continue
+				var from := to - (Vector2(C, 0) if axis == 1 else Vector2(0, C))
+				var hit := from.lerp(to, a / (a - b)) - at
+				if absf(hit.dot(along)) <= d.w / 2:
+					_append(_edges, _column(x, z) * 2 + axis, [d.pos.y, d.pos.y + d.h, false])
 
 
 static func _append(into: Dictionary, key: int, value: Variant) -> void:

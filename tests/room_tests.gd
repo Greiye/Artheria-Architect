@@ -80,6 +80,15 @@ static func run(t: TestRun) -> void:
 	is_like.call(w, "Room 0 @0.5 10.0m2; Room 0 @0.5 10.0m2|", "an inner door splits two rooms")
 	_cut(w, 5, 3, 5, 5, 1, 6)
 	is_like.call(w, ONE, "a gap to the ceiling joins them")
+	for on: bool in [false, true]:
+		w = _hut()
+		_wall(w, 5, 0, 5, 8, 1, 6)
+		_cut(w, 5, 2, 5, 6, 1, 6)
+		var gate := MachineCatalog.part_json("mech_portcullis", Vector3(2.5, 0.5, 2), PI / 2)
+		if on:
+			gate["on"] = true
+		w.place_decor(gate)
+		is_like.call(w, "Room 0 @0.5 10.0m2; Room 0 @0.5 10.0m2|", "a full-height portcullis splits two rooms, on = %s" % on)
 	w = _hut()
 	_wall(w, 5, 0, 5, 8, 1, 2)
 	is_like.call(w, ONE, "half wall inside")
