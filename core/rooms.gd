@@ -39,6 +39,8 @@ class Room:
 	var floor_y := 0.0
 	var area := 0.0
 	var cells: Array[Vector2i] = [] ## floor cells, half-metre grid
+	var space: Array[Vector2i] = [] ## every column inside, also over stairs and low blocks
+	var ceiling_y := 0.0 ## lowest thing overhead, at least chest height above the floor
 	var stations: Array[int] = [] ## decor ids
 	var name: String:
 		get: return type.get("name", "Room")
@@ -327,7 +329,7 @@ func _flood_level(level: int, seeds: Array, regions: Array[Dictionary]) -> void:
 			why = "too small"
 		elif roofed < floor_columns.size() * MIN_ROOFED:
 			why = "no roof"
-		regions.append({level = level, floor = floor_columns, why = why, ceil = _ceil,
+		regions.append({level = level, floor = floor_columns, columns = columns, why = why, ceil = _ceil,
 			seen = _seen, flood = flood, items = []})
 
 
@@ -506,6 +508,10 @@ func _furnish(regions: Array[Dictionary]) -> void:
 		room.area = r.floor.size() * C * C
 		for c: int in r.floor:
 			room.cells.append(Vector2i(_col_x(c), _col_z(c)))
+		room.ceiling_y = INF
+		for c: int in r.columns:
+			room.space.append(Vector2i(_col_x(c), _col_z(c)))
+			room.ceiling_y = minf(room.ceiling_y, r.ceil[c])
 		var verdict := RoomTypes.judge(types, room.area)
 		room.type = verdict.type
 		room.stars = verdict.stars

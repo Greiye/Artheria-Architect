@@ -101,6 +101,13 @@ static func run(t: TestRun) -> void:
 		_wall(w, side[0], side[1], side[2], side[3], 8, 6)
 	_slab(w, 14)
 	w.carve(_block(2, 2, 4, 6, 7))
+	w.place(_block(7, 2, 8, 4, 1), "iron")
+	var r := Rooms.new(w)
+	r.find()
+	t.check(r.list.size() == 2 and r.list.all(func(q: Rooms.Room) -> bool: return q.space.size() == 80)
+		and r.list.any(func(q: Rooms.Room) -> bool: return q.floor_y == 0.5 and q.ceiling_y == 3.5),
+		"rooms: space covers the stair hole and low blocks, and the ceiling is known")
+	w.undo()
 	_put(w, "bed", 4, 4, 2)
 	is_like.call(w, "Bedroom 1 @4.0 18.0m2; Room 0 @0.5 20.0m2|", "two storeys and a stair hole")
 
