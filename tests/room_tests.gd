@@ -150,3 +150,32 @@ static func run(t: TestRun) -> void:
 		var names := r2[0].list.map(func(q: Rooms.Room) -> String: return "%s %d %.2f" % [q.name, q.stars, q.area])
 		print("PERF rooms: %s copy %.1f ms, find %.1f ms off the main thread: %s" % [row[0], copy, find, ", ".join(names)])
 		t.check(r2[0].list.size() == row[1] and copy < 20 and find < 500, "rooms: %s has %d rooms" % [row[0], row[1]])
+
+	_panel(t)
+
+
+static func _panel(t: TestRun) -> void:
+	var view := RoomView.new()
+	var panel := RoomPanel.new(view)
+	var heard: Array = []
+	panel.room_selected.connect(func(r: Rooms.Room) -> void: heard.append(r))
+	var look := func(w: BuildWorld) -> void:
+		view.rooms = Rooms.new(w)
+		view.rooms.find()
+		view.changed.emit()
+	var w := _hut()
+	_wall(w, 5, 0, 5, 8, 1, 6)
+	look.call(w)
+	t.check(panel._list.get_child_count() == 2 and not panel.rows.visible, "room panel: lists both rooms, none selected")
+	var left := view.rooms.list.filter(func(r: Rooms.Room) -> bool: return r.cells[0].x == 0)[0] as Rooms.Room
+	panel.select(left)
+	t.check(heard == [left] and panel.rows.visible, "room panel: selecting shows its rows")
+	_put(w, "stove", 1, 0.5, 2)
+	look.call(w)
+	t.check(heard.size() == 2 and panel.selected.name == "Kitchen" and panel.selected.cells[0].x == 0,
+			"room panel: the selection follows the room through an edit")
+	w.carve(_block(0, 0, 10, 8, 7))
+	look.call(w)
+	t.check(heard.back() == null and not panel.rows.visible, "room panel: a lost room is deselected")
+	panel.free()
+	view.free()
