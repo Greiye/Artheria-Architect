@@ -2,11 +2,12 @@ class_name FloorDragTests
 ## Dragged floors: level, blocks, and that the preview agrees with what the world lets stand.
 
 
-static func run(t) -> void:
+static func run(t: TestRun) -> void:
 	_ground(t)
 	_level(t)
 	_extend(t)
 	_upper_storeys(t)
+	_on_pieces(t)
 	_speed(t)
 
 
@@ -14,7 +15,7 @@ static func _plan(w: BuildWorld, a: Vector2i, b: Vector2i, level: int, mat: Stri
 	return FloorDrag.plan(w, a, b, level, Catalog.materials[mat])
 
 
-static func _ground(t) -> void:
+static func _ground(t: TestRun) -> void:
 	var w := BuildWorld.new()
 	var p := _plan(w, Vector2i(6, 4), Vector2i(-6, -4), -1, "stone")
 	t.check(p.keys.size() == 12 * 8 and p.ok(), "floor: a drag in any direction fills the rectangle")
@@ -27,7 +28,7 @@ static func _ground(t) -> void:
 	t.check(p.size == Vector2i(128, 128) and p.from == Vector3i(0, -1, -128), "floor: 64 m a side at most")
 
 
-static func _level(t) -> void:
+static func _level(t: TestRun) -> void:
 	var cells := {}
 	for x in 3:
 		for z in 3:
@@ -40,7 +41,7 @@ static func _level(t) -> void:
 	t.check(FloorDrag.level_at(cells, null, false, Vector3(1, 2.98, 0), 0) == 6, "floor level: on top of a thin wall")
 
 
-static func _extend(t) -> void:
+static func _extend(t: TestRun) -> void:
 	var w := BuildWorld.new()
 	w.place(_plan(w, Vector2i.ZERO, Vector2i(4, 4), -1, "stone").keys, "stone")
 	var p := _plan(w, Vector2i(2, 2), Vector2i(8, 4), -1, "wood")
@@ -49,8 +50,8 @@ static func _extend(t) -> void:
 
 
 ## Rooms with thin walls, block walls and posts: falling must match what really collapses.
-static func _upper_storeys(t) -> void:
-	for mat: String in ["wood", "stone", "plaster", "iron"]:
+static func _upper_storeys(t: TestRun) -> void:
+	for mat: String in ["wood", "stone", "plaster", "iron", "marble"]:
 		for side: int in [4, 7, 12, 24]:
 			for walls: String in ["thin", "block", "posts", "half"]:
 				var w := BuildWorld.new()
@@ -59,6 +60,22 @@ static func _upper_storeys(t) -> void:
 				var fell: int = w.place(p.keys, mat).size()
 				t.check(p.falling == fell, "floor: %s over %d cells of %s walls (expected %d to fall, got %d)"
 					% [mat, side, walls, fell, p.falling])
+
+
+## Posts, beams and turned panels under a slab, on level and on raised ground.
+static func _on_pieces(t: TestRun) -> void:
+	for mat: String in ["wood", "stone", "iron"]:
+		for hill: bool in [false, true]:
+			var w := BuildWorld.new()
+			if hill:
+				w.brush_terrain(Terrain.BrushOp.RAISE, 6, 6, 3, 2)
+				w.end_terrain_stroke()
+			w.place_piece("pole", "wood", Vector3(1.1, 1, 1.1))
+			w.place_piece("pole", "wood", Vector3(3.6, 1, 1.1))
+			w.place_piece("wall", "stone", Vector3(2, 1, 3), 0.6)
+			var p := _plan(w, Vector2i.ZERO, Vector2i(14, 14), 4, mat)
+			var fell: int = w.place(p.keys, mat).size()
+			t.check(p.falling == fell, "floor: %s on posts and a panel, hill %s (expected %d to fall, got %d)" % [mat, hill, fell, p.falling])
 
 
 static func _walls(w: BuildWorld, side: int, kind: String) -> void:
@@ -73,7 +90,7 @@ static func _walls(w: BuildWorld, side: int, kind: String) -> void:
 	w.place(keys, "stone")
 
 
-static func _speed(t) -> void:
+static func _speed(t: TestRun) -> void:
 	var w := BuildWorld.new()
 	_walls(w, 128, "thin")
 	var t0 := Time.get_ticks_usec()

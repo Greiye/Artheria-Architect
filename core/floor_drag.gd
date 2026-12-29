@@ -5,15 +5,9 @@ class_name FloorDrag
 
 const MAX_SIDE := 128 ## cells (64 m), so a drag toward the horizon stays finite
 
-# Key steps to the next cell, from the packing in BuildWorld.k().
-const _OFF := 1024
-const _DY := 1
-const _DZ := 512
-const _DX := 2048 * 512
-
 
 class Plan:
-	var keys := PackedInt64Array() ## the empty cells the floor fills
+	var keys: Array[int] = [] ## the empty cells the floor fills
 	var from := Vector3i.ZERO      ## lowest cell of the rectangle
 	var size := Vector2i.ZERO      ## cells along x and z, after the size limit
 	var falling := 0               ## how many of the new cells nothing would hold up
@@ -25,10 +19,6 @@ class Plan:
 		return AABB(Vector3(from) * 0.5, Vector3(size.x, 1, size.y) * 0.5)
 
 
-static func key(x: int, y: int, z: int) -> int:
-	return ((x + _OFF) * 2048 + z + _OFF) * 512 + y + 128
-
-
 ## Level for a drag starting at `point`. On the ground the floor lies flush with it, as a
 ## room's floor does. On an existing floor it carries on at that floor's level. On anything
 ## else (a wall top, a step) it lies on top. `ground` is the ground's cell level there.
@@ -37,23 +27,22 @@ static func level_at(cells: Dictionary, hit_cell: Variant, on_ground: bool, poin
 		return ground - 1
 	if hit_cell != null:
 		var c: Vector3i = hit_cell
-		if _is_floor(cells, key(c.x, c.y, c.z)):
+		if _is_floor(cells, NodeKey.cell(c.x, c.y, c.z)):
 			return c.y
 	return maxi(ground, roundi(point.y / 0.5))
 
 
 ## A floor is at least 2 x 2 cells; the top of a block wall is one cell wide.
 static func _is_floor(cells: Dictionary, k: int) -> bool:
-	for dx: int in [-_DX, _DX]:
-		for dz: int in [-_DZ, _DZ]:
+	for dx: int in [-NodeKey.DX, NodeKey.DX]:
+		for dz: int in [-NodeKey.DZ, NodeKey.DZ]:
 			if cells.has(k + dx) and cells.has(k + dz) and cells.has(k + dx + dz):
 				return true
 	return false
 
 
 ## The floor between grid points a and b (cell corners, x and z) at a level.
-## `world` is the BuildWorld; `mat` its MaterialDef for the new blocks.
-static func plan(world, a: Vector2i, b: Vector2i, level: int, mat) -> Plan:
+static func plan(world: BuildWorld, a: Vector2i, b: Vector2i, level: int, mat: Catalog.MaterialDef) -> Plan:
 	var p := Plan.new()
 	var d := (b - a).clamp(Vector2i(-MAX_SIDE, -MAX_SIDE), Vector2i(MAX_SIDE, MAX_SIDE))
 	var lo := a.min(a + d)
@@ -61,24 +50,24 @@ static func plan(world, a: Vector2i, b: Vector2i, level: int, mat) -> Plan:
 	p.size = d.abs()
 	var cells: Dictionary = world.cells
 	for x in p.size.x:
-		var k := key(lo.x + x, level, lo.y)
+		var k := NodeKey.cell(lo.x + x, level, lo.y)
 		for z in p.size.y:
 			if not cells.has(k):
 				p.keys.append(k)
-			k += _DZ
+			k += NodeKey.DZ
 	if not p.keys.is_empty() and not _on_level_ground(world, level):
 		p.falling = _count_falling(world, p, mat)
 	return p
 
 
-static func _on_level_ground(world, level: int) -> bool:
-	return world.terrain.is_level and level * 0.5 <= 0.05
+static func _on_level_ground(world: BuildWorld, level: int) -> bool:
+	return world.terrain.is_level() and level * 0.5 <= 0.05
 
 
 ## Same rule as BuildWorld's support graph, on the rectangle only: a block takes its best
 ## neighbour's support less the material's loss. Sideways loss is the same at every step,
 ## so sweeping there and back settles the slab without a queue.
-static func _count_falling(world, p: Plan, mat) -> int:
+static func _count_falling(world: BuildWorld, p: Plan, mat: Catalog.MaterialDef) -> int:
 	var nx := p.size.x
 	var nz := p.size.y
 	var s := PackedFloat64Array()
@@ -87,9 +76,9 @@ static func _count_falling(world, p: Plan, mat) -> int:
 	fixed.resize(nx * nz)
 	var side: float = mat.h_loss * mat.max_support
 	var up: float = mat.v_loss * mat.max_support
-	var level_ground: bool = world.terrain.is_level
+	var level_ground: bool = world.terrain.is_level()
 	for x in nx:
-		var k := key(p.from.x + x, p.from.y, p.from.z)
+		var k := NodeKey.cell(p.from.x + x, p.from.y, p.from.z)
 		for z in nz:
 			var i := x * nz + z
 			if world.cells.has(k):
@@ -100,7 +89,7 @@ static func _count_falling(world, p: Plan, mat) -> int:
 				fixed[i] = 1
 			else:
 				s[i] = _held_by(world, k, mat.max_support, side, up)
-			k += _DZ
+			k += NodeKey.DZ
 	_add_pieces(world, p, mat, s, fixed)
 
 	var changed := true
@@ -131,27 +120,27 @@ static func _count_falling(world, p: Plan, mat) -> int:
 
 
 ## Support a new cell gets from the blocks and thin walls already around it.
-static func _held_by(world, k: int, top: float, side: float, up: float) -> float:
+static func _held_by(world: BuildWorld, k: int, top: float, side: float, up: float) -> float:
 	var support: Dictionary = world.support
 	var best := 0.0
-	best = maxf(best, minf(maxf(support.get(k - _DY, 0.0), support.get(k + _DY, 0.0)), top) - up)
-	for n: int in [k - _DX, k + _DX, k - _DZ, k + _DZ]:
+	best = maxf(best, minf(maxf(support.get(k - NodeKey.DY, 0.0), support.get(k + NodeKey.DY, 0.0)), top) - up)
+	for n: int in [k - NodeKey.DX, k + NodeKey.DX, k - NodeKey.DZ, k + NodeKey.DZ]:
 		best = maxf(best, minf(support.get(n, 0.0), top) - side)
 	if not world.walls.is_empty():
-		for dy: int in [-_DY, 0, _DY]:
+		for dy: int in [-NodeKey.DY, 0, NodeKey.DY]:
 			# Edge walls on the cell's four sides: key -(cell * 2 + axis + 1).
 			var w := (k + dy) * 2
-			var held := maxf(maxf(support.get(-(w + 1), 0.0), support.get(-(w + 2 * _DZ + 1), 0.0)),
-				maxf(support.get(-(w + 2), 0.0), support.get(-(w + 2 * _DX + 2), 0.0)))
+			var held := maxf(maxf(support.get(-(w + 1), 0.0), support.get(-(w + 2 * NodeKey.DZ + 1), 0.0)),
+				maxf(support.get(-(w + 2), 0.0), support.get(-(w + 2 * NodeKey.DX + 2), 0.0)))
 			best = maxf(best, minf(held, top) - (side if dy == 0 else up))
 	return best
 
 
 ## Poles, beams and wall panels the slab touches hold it too.
-static func _add_pieces(world, p: Plan, mat, s: PackedFloat64Array, fixed: PackedByteArray) -> void:
+static func _add_pieces(world: BuildWorld, p: Plan, mat: Catalog.MaterialDef, s: PackedFloat64Array, fixed: PackedByteArray) -> void:
 	var slab := p.box().grow(0.03)
 	for id: int in world.pieces:
-		var piece = world.pieces[id]
+		var piece := world.pieces[id]
 		var b: AABB = world.piece_aabb(piece)
 		if not slab.intersects(b):
 			continue
