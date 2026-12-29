@@ -1,17 +1,18 @@
 ## Artheria: Architect. Ties the parts together: the building (file, world), what
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
-## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift back), T/G pitch, V roll,
-## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
+## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
+## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|castle|
 ## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --minimal-ui --demo-edit --capture-frames=N
+## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
 const WALLS_DOWN := 1.6  ## height of the cut, metres
-const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse"}
+const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse", KEY_4: "mill", KEY_5: "traps",
+		KEY_6: "works", KEY_7: "vault", KEY_9: "castle"}
 
 var file := BuildingExport.BuildingFile.new()
 var world := file.world
@@ -25,6 +26,8 @@ var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var ghost := Ghost.new()
 var flames := Flames.new()
+var day := DayRig.new()
+var rooms := RoomView.new()
 var picker := Picker.new()
 var machines := Machines.new(self)
 var pawn := Pawn.new(self)
@@ -32,7 +35,10 @@ var player := Player.new(self)
 var sites := SiteTools.new(self)
 var weather := WeatherTools.new(self)
 var tools := BuildTools.new(self)
+var reactions := ReactionView.new(self)
 var ui := BuilderUi.new(self)
+var hidden: HiddenRoomTool  ## made in _ready: its switch goes into the UI
+var moods: RoomMoods  ## the same
 
 # What the decor nodes were made for; entries are replaced, never changed.
 var _decor: Array = []
@@ -40,17 +46,29 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, weather, tools, ui]:
+	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player,
+			sites, weather, tools, reactions, ui]:
 		add_child(node)
+	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
+	hidden.edited.connect(changed)
+	hidden.covers_changed.connect(machines.apply_cut)
+	add_child(hidden)
+	moods = RoomMoods.new(rooms, ui.room_panel, player)
+	moods.edited.connect(changed)
+	add_child(moods)
 	picker.sync(world)
 
 	var args := {}
 	for arg in OS.get_cmdline_user_args():
 		args[arg.get_slice("=", 0)] = arg.get_slice("=", 1) if arg.contains("=") else ""
 	segment = posmod(int(args.get("--segment", "0")), Stations.SEGMENTS_PER_DAY)
+	day.set_segment(segment, true)
 	walls_down = args.has("--walls-down")
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
+	rooms.hide_above = cut()
+	hidden.set_cut(cut())
+	if args.has("--rooms"):
+		ui.rooms_button.button_pressed = true
 	if args.has("--tab"):
 		ui.tab = args["--tab"]
 		ui.rebuild_tools()
@@ -71,24 +89,6 @@ func _ready() -> void:
 		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
 
 
-func _add_daylight() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 220
-	add_child(sun)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.62, 0.72, 0.8)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.58, 0.62)
-	env.ambient_light_energy = 0.75
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	var sky := WorldEnvironment.new()
-	sky.environment = env
-	add_child(sky)
-
-
 # ---------- after an edit ----------
 ## Bring everything drawn or worked out in line with the world. Each part only
 ## redoes what changed. Call after every edit, undo and load.
@@ -106,12 +106,22 @@ func changed() -> void:
 		flames.sync(world)
 		machines.sync()
 	picker.use(world)
+	reactions.sync()
 	if player.playing:
 		make_solid()
 	sites.forget_structure()
 	pawn.forget_ways()
+	rooms.refresh(world)
+	hidden.setup(world, machines.sim)
+	moods.setup(world)
 	ui.refresh_stats()
 	ui.refresh_segment()
+
+
+func set_details(on: bool) -> void:
+	ChunkRenderer.set_textures(on)
+	blocks.trims = on
+	changed()
 
 
 static func _same(a: Array, b: Array) -> bool:
@@ -135,6 +145,12 @@ func say(text: String) -> void:
 	ui.hint.text = text
 
 
+## A path or a window calls for an opening and there is none: tell the reason.
+func say_why_not() -> void:
+	if not world.react_notes.is_empty():
+		say("No opening here: %s." % world.react_notes[0].to_lower())
+
+
 func undo() -> void:
 	if world.undo():
 		changed()
@@ -154,6 +170,8 @@ func set_walls_down(on: bool) -> void:
 	walls_down = on
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	machines.apply_cut()
+	rooms.hide_above = cut()
+	hidden.set_cut(cut())
 	changed()
 
 
@@ -163,6 +181,7 @@ func is_night() -> bool:
 
 func advance_segment() -> void:
 	segment = posmod(segment + 1, Stations.SEGMENTS_PER_DAY)
+	day.set_segment(segment)
 	flames.light_up(segment, machines.sim)
 	pawn.note_input()
 	pawn.seek()
@@ -182,6 +201,7 @@ func open(building: BuildingExport.BuildingFile, view := {}) -> void:
 	player.stop(false)
 	player.start = Player.START
 	file = building
+	file.world.react = world.react
 	world = file.world
 	for key: String in view:
 		camera.set(key, view[key])
@@ -197,6 +217,17 @@ func open_scene(name: String) -> void:
 		return
 	if name == "gatehouse":
 		pawn.put(Vector3(-4, 0, 3))
+	elif name == "mill":
+		segment = 2  # the pawn's turn in the treadwheel
+		pawn.put(Vector3(9, 0, 4))
+	elif name == "traps":
+		pawn.put(Vector3(-8, 0, 5))
+	elif name == "works":
+		pawn.put(Vector3(-3, 0, 6))
+	elif name == "vault":
+		pawn.put(Vector3(-7, 0, 5))
+	elif name == "castle":
+		pawn.put(Vector3(-7, 0, 8))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
 		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
@@ -204,6 +235,38 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Click both levers to raise the gate. Or press Play and use E.")
+	elif name == "mill":
+		player.start = Vector3(4.5, 0.1, 4)
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Click the lever to stop the millstone. Point at any part to read its speed and power.")
+	elif name == "traps":
+		player.start = Vector3(-9, 2.55, 0)
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play and walk to the chest at the far end (D). Hits are counted here.")
+	elif name == "works":
+		player.start = Vector3(-6.5, 0.05, 0.25)
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play and walk right (D), past the blades, the crusher and the saws. The plate lets the boulder go.")
+	elif name == "castle":
+		player.start = Vector3(0.25, 1.55, 6.5)
+		ui.tab = "Machines"
+		ui.group.Machines = "Moving"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "vault":
+		player.start = Vector3(-6, 0.05, 1)
+		ui.tab = "Machines"
+		ui.group.Machines = "Electric"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play and walk right (D). The lever on the wall cuts the power (E). Point at a part to read its network.")
 
 
 func open_empty() -> void:

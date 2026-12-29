@@ -1,0 +1,259 @@
+class_name PartDemo
+extends PanelContainer
+## The little animated scene shown while a key is held over a rotating part:
+## real parts and the real RotationSim in a small viewport, with a line that
+## changes as the scene goes through its steps.
+
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+const Z := Vector3.BACK
+const STEP_SECONDS := 2.5
+
+var _type := ""
+var _sim: RotationSim
+var _view: RotationView
+var _mech: MechTraps
+var _heads := TrapHeads.new()
+var _movers: Movers
+var _moved := MoverView.new()
+var _signals := Signals.new()
+var _lines: Array = []
+var _step := -1
+var _time := 0.0
+var _act := Callable()
+var _title := Label.new()
+var _text := Label.new()
+var _viewport := SubViewport.new()
+var _camera := Camera3D.new()
+
+
+## Stands in for LogicSim: the demo switches parts itself.
+class Signals:
+	var version := 0
+	var on := {}
+	func signal_of(id: int) -> bool: return on.get(id, false)
+	func set_sensor(id: int, v: bool) -> void: put(id, v)
+	func put(id: int, v: bool) -> void:
+		on[id] = v
+		version += 1
+
+
+func _ready() -> void:
+	visible = false
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	add_child(box)
+	_title.add_theme_font_size_override("font_size", 16)
+	box.add_child(_title)
+	var frame := SubViewportContainer.new()
+	frame.custom_minimum_size = Vector2(340, 210)
+	frame.stretch = true
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	box.add_child(frame)
+	_viewport.own_world_3d = true
+	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	frame.add_child(_viewport)
+	_text.custom_minimum_size = Vector2(340, 40)
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text.add_theme_font_size_override("font_size", 13)
+	box.add_child(_text)
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_viewport.add_child(_camera)
+	_viewport.add_child(_heads)
+	_viewport.add_child(_moved)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(-0.7, 0.9, 0)
+	sun.light_energy = 1.5
+	_viewport.add_child(sun)
+	var world := WorldEnvironment.new()
+	world.environment = Environment.new()
+	world.environment.background_mode = Environment.BG_COLOR
+	world.environment.background_color = Color(0.10, 0.13, 0.15)
+	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.environment.ambient_light_color = Color.WHITE
+	world.environment.ambient_light_energy = 0.7
+	_viewport.add_child(world)
+
+
+## Show the demo of a part. False when it has none.
+func open(type: String) -> bool:
+	if type == _type and visible: return true
+	if not RotationParts.is_part(type): return false
+	_type = type
+	var scene := scene_of(type)
+	var decor: Array = scene.parts
+	_signals = Signals.new()
+	_sim = RotationSim.new(decor, scene.get("links", []))
+	if _view: _view.queue_free()
+	_view = RotationView.new()
+	_viewport.add_child(_view)
+	_view.rebuild(_sim, decor, scene.get("links", []))
+	_lines = scene.lines
+	_act = scene.get("act", Callable())
+	var box := RotationParts.bounds_of(decor[0])
+	for d: Dictionary in decor: box = box.merge(RotationParts.bounds_of(d))
+	_mech = MechTraps.new(_sim)
+	for t in _mech.traps:
+		t.reach = scene.get("reach", t.reach)
+		box = box.merge(MechTraps.swept(t))
+	_heads.rebuild(_mech)
+	_movers = Movers.new(_sim, decor, scene.get("links", []))
+	for mover in _movers.movers:
+		if mover.shape.kind == RotationParts.Kind.WINCH:
+			box = box.expand(mover.shape.centre + Vector3.UP * 1.6)
+		else:
+			box = box.merge(Movers.rest_box(mover.shape)).expand(mover.shape.centre + Vector3.UP * 2.5)
+	_moved.rebuild(_movers, decor, false, true)
+	var turned := Basis.from_euler(Vector3(-0.45, 0.6, 0))
+	_camera.transform = Transform3D(turned, box.get_center() + turned.z * 12)
+	var seen := Transform3D(turned.inverse(), Vector3.ZERO) * box
+	_camera.size = maxf(seen.size.y, seen.size.x * 210.0 / 340) * 0.95
+	_title.text = RotationParts.PARTS[type].name
+	_time = 0.0
+	_step = -1
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	visible = true
+	return true
+
+
+func close() -> void:
+	if not visible: return
+	visible = false
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func _process(delta: float) -> void:
+	if not visible: return
+	_time += delta
+	var step := int(_time / STEP_SECONDS) % _lines.size()
+	if step != _step:
+		_step = step
+		_text.text = _lines[step]
+		if _act.is_valid(): _act.call(_sim, _signals, step)
+	_sim.update(delta, _signals)
+	_view.refresh()
+	_mech.update(delta)
+	_heads.refresh()
+	_movers.update(delta)
+	_moved.refresh()
+
+
+# ---------- scenes ----------
+static func _part(id: int, type: String, cell: Vector3, dir: Vector3, extra := {}) -> Dictionary:
+	var d := RotationParts.json(type, cell * 0.5, dir)
+	d.id = id
+	d.merge(extra)
+	return d
+
+
+## parts, links, one caption per step, and what happens at each step.
+## Sources in a demo are cranks: a windmill would dwarf the part being shown.
+static func scene_of(type: String) -> Dictionary:
+	var wind := func(sim: RotationSim, _s: Signals, _i: int) -> void: sim.use(1)
+	var crank := _part(1, "mech_crank", Vector3.ZERO, -X)
+	# A crank geared down to half its speed, which a gearshift can reverse.
+	var slow := [_part(1, "mech_crank", Vector3(-3, 1, -1), -X), _part(2, "mech_gearshift", Vector3(-2, 1, -1), X),
+			_part(3, "mech_cog", Vector3(-1, 1, -1), X), _part(4, "mech_large_cog", Vector3(-1, 0, 0), X)]
+	var there_and_back := func(sim: RotationSim, s: Signals, i: int) -> void:
+		s.put(2, i == 2)
+		sim.use(1)
+	match RotationParts.PARTS[type].kind:
+		RotationParts.Kind.CRANK:
+			return {"parts": [crank, _part(2, "mech_shaft", X, X), _part(3, "mech_cog", X * 2, X)],
+				"lines": ["Use a crank and it turns for %d seconds." % int(RotationParts.CRANK_SECONDS),
+					"It gives little power. Gear it down to drive a machine.", "Adjust turns it the other way."],
+				"act": func(sim: RotationSim, _s: Signals, i: int) -> void: if i == 0: sim.use(1)}
+		RotationParts.Kind.TREADWHEEL:
+			return {"parts": [_part(1, type, Vector3.ZERO, Z), _part(2, "mech_shaft", Vector3(0, 0, -1.5), Z),
+					_part(3, "mech_large_cog", Vector3(0, 0, -2.5), Z)],
+				"lines": ["Empty, a treadwheel stands still.", "It turns while you or a pawn walks inside.",
+					"Slow, but with twice the power of a crank."],
+				"act": func(sim: RotationSim, _s: Signals, i: int) -> void: sim.set_worked(1, i > 0)}
+		RotationParts.Kind.WINDMILL:
+			return {"parts": [_part(1, type, Vector3.ZERO, -X), _part(2, "mech_shaft", X * 2, X), _part(3, "mech_shaft", X * 3, X)],
+				"lines": ["Put it on an outside wall. Its axle comes out on the inside.",
+					"It always turns, and drives two millstones."]}
+		RotationParts.Kind.SHAFT:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, type, X * 3, X)],
+				"lines": ["Shafts pass rotation along a straight line.", "Click the end of one to carry it on."], "act": wind}
+		RotationParts.Kind.COG:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, type, Vector3(1, 1, 0), X), _part(4, type, Vector3(1, 2, 0), X)],
+				"lines": ["Cogs side by side mesh.", "Each one turns the opposite way to the next."], "act": wind}
+		RotationParts.Kind.LARGE_COG:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_cog", Vector3(1, 1, 1), X), _part(4, "mech_shaft", Vector3(2, 1, 1), X)],
+				"lines": ["Click the rim to place a small cog on the diagonal.",
+					"The small cog turns twice as fast, so what it drives needs twice the power.",
+					"Driven the other way round, it halves the speed."], "act": wind}
+		RotationParts.Kind.GEARBOX:
+			return {"parts": [crank, _part(2, type, X, Z), _part(3, "mech_shaft", Vector3(1, 1, 0), Y), _part(4, "mech_shaft", Vector3(1, -1, 0), Y),
+					_part(5, "mech_shaft", X * 2, X)],
+				"lines": ["A gearbox takes rotation round a corner.", "The far side turns the other way.", "R chooses which two faces stay closed."], "act": wind}
+		RotationParts.Kind.PULLEY:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, type, Vector3(1, 3, 3), X), _part(4, "mech_shaft", Vector3(2, 3, 3), X)],
+				"links": [BuildWorld.LogicLink.new(2, 3, "belt")],
+				"lines": ["Drag with Link from one pulley to another to stretch a belt.",
+					"Both turn the same way at the same speed, up to %d m apart." % int(RotationParts.MAX_BELT)], "act": wind}
+		RotationParts.Kind.CLUTCH:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_cog", X * 2, X)],
+				"lines": ["Without a signal, a clutch passes rotation on.", "With a signal, the far side stops."],
+				"act": func(sim: RotationSim, s: Signals, i: int) -> void:
+					sim.use(1)
+					s.put(2, i == 1)}
+		RotationParts.Kind.GEARSHIFT:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_cog", X * 2, X)],
+				"lines": ["Without a signal, rotation passes straight through.", "With a signal, the far side turns the other way."],
+				"act": func(sim: RotationSim, s: Signals, i: int) -> void:
+					sim.use(1)
+					s.put(2, i == 1)}
+		RotationParts.Kind.SENSOR:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["While its shaft turns, the sensor sends a signal.", "Link it to a gate, door or light.",
+					"Adjust sets the lowest speed that counts."], "act": wind}
+		RotationParts.Kind.DYNAMO:
+			return {"parts": [crank, _part(2, type, X, X)],
+				"lines": ["A dynamo makes electric power while it turns, more the faster it goes.",
+					"Drag cables with Link from it to batteries, relays, shock floors and turrets.",
+					"A windmill turns one that runs six shock floors."], "act": wind}
+		RotationParts.Kind.WINCH:
+			var gate := MachineCatalog.part_json("mech_portcullis", Vector3(1, -3.5, 0), 0)
+			gate.id = 3
+			return {"parts": [crank, _part(2, "mech_gearshift", X, X), _part(4, type, X * 2, X, {"inv": true}), gate],
+				"links": [BuildWorld.LogicLink.new(4, 3, "rope")],
+				"lines": ["Drag a rope with Link from a winch to a portcullis.", "One metre a turn, and it stays where the shaft stops.",
+					"Turned the other way it comes down, but never on someone."], "act": there_and_back}
+		RotationParts.Kind.BRIDGE:
+			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
+				"lines": ["Turning its shaft raises the bridge.", "Turned the other way it comes down.", "It waits while someone is on it or under it."],
+				"act": there_and_back}
+		RotationParts.Kind.LIFT:
+			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
+				"lines": ["Turning its shaft raises the platform, and you with it.", "Adjust sets how high. It stops under a ceiling.",
+					"Turned the other way it comes down."], "act": there_and_back}
+		RotationParts.Kind.SAW:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
+				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}
+		RotationParts.Kind.BLADE:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)], "reach": 2.0,
+				"lines": ["The blade swings across its axle, once there and back a turn.",
+					"It hangs down to just above the floor, 3.5 m at most.", "A clutch before it stops it where it is."], "act": wind}
+		RotationParts.Kind.CRUSHER:
+			return {"parts": [_part(1, "mech_crank", Vector3(0, 1.5, 0), Y), _part(2, type, Vector3.ZERO, Y)], "reach": 1.5,
+				"lines": ["Drive a crusher from above. It slams down once a turn.", "Which way it is turned makes no difference."],
+				"act": wind}
+		RotationParts.Kind.RAM:
+			return {"parts": [_part(1, "mech_crank", Vector3.ZERO, -X, {"inv": true}), _part(2, type, X, X)], "reach": 2.5,
+				"lines": ["The wall moves half a metre a turn, 3 m at most.", "It crushes what is caught between it and something solid.",
+					"Reverse it to pull it back, for example with a gearshift."], "act": wind}
+		RotationParts.Kind.BOULDER:
+			return {"parts": [crank, _part(2, type, X * 2, X)], "reach": 4.0,
+				"lines": ["While its shaft turns, the boulder is hauled back and held.", "Then the shaft stops.",
+					"The boulder rolls until it meets a wall, 20 m at most."],
+				"act": func(sim: RotationSim, _s: Signals, i: int) -> void: if i == 0: sim.use(1)}
+		_:
+			return {"parts": [_part(1, "mech_crank", Vector3(2, 4.5, 2), Y), _part(2, "mech_cog", Vector3(2, 3.5, 2), Y),
+					_part(3, "mech_large_cog", Vector3(1, 3.5, 1), Y), _part(4, "mech_cog", Vector3(1, 2.5, 1), Y),
+					_part(5, "mech_large_cog", Vector3(0, 2.5, 0), Y), _part(6, "mech_shaft", Vector3(0, 1.5, 0), Y),
+					_part(7, type, Vector3.ZERO, Y)],
+				"lines": ["Drive a millstone from above.", "The faster it turns, the more it grinds and the more power it needs.",
+					"A crank can only manage it geared down, as here."], "act": wind}
