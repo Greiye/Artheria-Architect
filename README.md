@@ -100,6 +100,20 @@ what the next star takes. Below the list: why a station is not in a room.
   worker thread (about 0.1 s), 0.3 s after the last edit.
 - Other per-room tools add their controls to `RoomPanel.rows`. Capture arg: `--rooms`.
 
+### Hidden rooms
+
+Select a room and switch on **Hidden until a door opens**. While you build it looks
+as usual; in Play it is a dark block until a swing door or portcullis in its walls
+starts to open, or the player gets in some other way. It then stays visible until
+the next Play.
+
+- Doors are found by where they stand (`core/hidden_rooms.gd`): nothing to link.
+- Per-room choices are saved in the world field `roomSettings`,
+  `[{"at": [x, y, z], "hidden": true}]`, on a half-metre floor cell of the room
+  (`core/room_settings.gd`). Undo and blueprints include them.
+- In an export, a hidden room's item in `rooms` has `"hidden": true` and `"doors"`,
+  the decor ids of the doors that reveal it. The games don't read these yet.
+
 ## Machines: logic gates and moving doors
 
 The **Machines** tab places parts and links their on/off signals. Nothing

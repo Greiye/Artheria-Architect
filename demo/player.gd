@@ -55,6 +55,7 @@ func play() -> void:
 	m.camera.dist = 12
 	m.camera.target = position + Vector3.UP
 	m.camera.look()
+	m.hidden.playing = true
 	m.tools.cancel()
 	m.ui.refresh_buttons()
 	m.say("Play: WASD move · Shift sprint · Space jump · E use or pick/drop · Esc return to build")
@@ -66,6 +67,7 @@ func stop(restore := true) -> void:
 		return
 	playing = false
 	visible = false
+	m.hidden.playing = false
 	_jump = false
 	_hold("")
 	m.ui.refresh_buttons()
@@ -126,6 +128,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 5.5
 	_jump = false
 	move_and_slide()
+	m.hidden.enter(position)
 	if move != Vector3.ZERO:
 		rotation.y = atan2(-move.x, -move.z)
 	m.camera.target = position + Vector3.UP

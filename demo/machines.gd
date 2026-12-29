@@ -111,7 +111,7 @@ func sync() -> void:
 
 func apply_cut() -> void:
 	for id in _nodes:
-		_nodes[id].visible = _nodes[id].position.y < m.cut()
+		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id)
 
 
 static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:

@@ -9,9 +9,9 @@ const BAKED_ROOF_SHAPE := "roof"
 const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
 const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
-const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links"]
+const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"room_settings"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links"]
+	"decor", "markers", "roofs", "stations", "links", "roomSettings"]
 
 
 ## Output of one machine part feeds another. Port is "" except "reset" on a latch.
@@ -54,6 +54,8 @@ var roofs: Array = []:
 				_roof_defs[i] = r
 ## Signal links between machine parts (decor ids), see LogicSim.
 var links: Array = []
+## What the builder chose for single rooms, see RoomSettings.
+var room_settings: Array = []
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -306,6 +308,13 @@ func set_decor_field(id: int, key: String, value: Variant) -> bool:
 	decor[i] = _with_field(decor[i], key, value)
 	_commit()
 	return true
+
+
+## For RoomSettings.set_value. Entries that change must be new ones.
+func set_room_settings(list: Array) -> void:
+	_begin()
+	room_settings = list
+	_commit()
 
 
 # ---------- machine parts and their links ----------
@@ -717,6 +726,7 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
 	add_links(part.world.links, ids)
 	markers.append_array(Blueprint.move_markers(part.world.markers, 0, by))
+	room_settings = RoomSettings.join(room_settings, RoomSettings.move(part.world.room_settings, 0, by))
 	if not part.world.roof_defs().is_empty():
 		roofs = roofs + part.world.roof_defs().map(
 				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
@@ -785,6 +795,8 @@ func serialize(include_extra := true) -> Dictionary:
 	if not links.is_empty():
 		save["links"] = links.map(func(l: LogicLink) -> Array:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	if not room_settings.is_empty():
+		save["roomSettings"] = room_settings.duplicate(true)
 	if include_extra:
 		save.merge(extra_fields.duplicate(true), true)
 	return save
@@ -839,6 +851,7 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	room_settings = RoomSettings.read(data.get("roomSettings"))
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):

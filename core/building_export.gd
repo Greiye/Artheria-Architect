@@ -115,7 +115,12 @@ static func to_json(file: BuildingFile) -> Dictionary:
 	var rooms := Rooms.new(world)
 	rooms.find()
 	if not rooms.list.is_empty():
+		var settings := RoomSettings.new(world)
+		settings.resolve(rooms.list)
+		var hidden := HiddenRooms.new()
+		hidden.update(rooms.list, settings, world.decor)
 		o["rooms"] = rooms.to_json()
+		hidden.add_to_export(o.rooms, rooms.list, settings)
 	o.merge(file.extra_fields, true)
 	return o
 

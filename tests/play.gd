@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines,
-			_pawn, _rooms, _plays, _saves]:
+			_pawn, _rooms, _hidden_rooms, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -363,6 +363,58 @@ func _rooms() -> void:
 	await _rooms_found()
 	await _arrival()
 	t.check(m.pawn.position.x < -2, "pawn: equal rooms, the nearest one")
+
+
+func _hidden_rooms() -> void:
+	_empty()
+	# Two rooms side by side, the right one behind a door with a lever.
+	for x: int in [-10, 0]:
+		m.world.place(BuilderOps.room_keys(x, 0, x + 10, 10, 0, 6, true), "stone")
+	m.world.place(TestRun.block(-10, 6, 0, 10, 7, 10), "wood")
+	m.world.carve(BuilderOps.wall_run_keys(0, 4, 0, 6, 0, 4, true))
+	var door := m.world.place_decor(MachineCatalog.part_json("mech_door", Vector3(0, 0, 2.5), PI / 2))
+	var lever := m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(-1, 0, 1), 0.0))
+	var inside := m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(3, 0, 3), 0.0))
+	m.world.cycle_link(lever, door)
+	m.changed()
+	await _rooms_found()
+	m.ui.rooms_button.button_pressed = true
+	for r in m.rooms.rooms.list:
+		if r.middle().x > 0:
+			m.ui.room_panel.select(r)
+	await _frames(3)
+	var at := m.hidden.switch.get_global_rect().get_center()
+	await _move(at)
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.world.room_settings.size() == 1 and m.hidden.note.text.begins_with("1 door"), "hidden: a click on the switch")
+	await _key(KEY_Z, true)
+	t.check(m.world.room_settings.is_empty() and not m.hidden.switch.button_pressed, "hidden: Ctrl+Z")
+	await _key(KEY_Y, true)
+	await _rooms_found()
+	t.check(m.hidden.switch.button_pressed and m.hidden.covers() == 0, "hidden: Ctrl+Y, and no cover while building")
+
+	m.player.start = Vector3(-2, 0.1, 2.5)
+	m.player.toggle()
+	await _frames(5)
+	t.check(m.hidden.covers() == 1 and not m.machines._nodes[inside].visible and m.machines._nodes[door].visible,
+			"hidden: covered in Play, with what is inside")
+	m.player.position = Vector3(-1, 0.1, 1.5)
+	await _frames(3)
+	await _key(KEY_E)
+	await _frames(20)
+	t.check(m.hidden.covers() == 0 and m.machines._nodes[inside].visible, "hidden: E on the lever opens the door and shows it")
+	await _key(KEY_ESCAPE)
+	m.player.toggle()
+	await _frames(5)
+	t.check(m.hidden.covers() == 1, "hidden: covered again on the next Play")
+	m.player.position = Vector3(3, 0.1, 1.5)
+	await _frames(3)
+	t.check(m.hidden.covers() == 0, "hidden: nobody stands in the dark")
+	m.open_scene("seed")
+	t.check(not m.hidden.playing and m.hidden.covers() == 0 and m.world.room_settings.is_empty(), "hidden: another building starts clean")
+	m.ui.rooms_button.button_pressed = false
+	m.player.start = Player.START
 
 
 func _plays() -> void:
