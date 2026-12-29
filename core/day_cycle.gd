@@ -1,5 +1,5 @@
-# Where the sun or moon stands and what colour everything is, by hour. From the web
-# version's DayNight.js. Pure functions, no Node types.
+## Where the sun or moon stands and what colour everything is, by hour. From the web
+## version's DayNight.js. Pure functions, no Node types.
 class_name DayCycle
 extends RefCounted
 

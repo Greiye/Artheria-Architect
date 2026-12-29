@@ -1,10 +1,10 @@
-# The sun or moon, the sky and the light from it. Follows the segment clock; between
-# changes it does nothing. Replaces the fixed sun and sky colour in Main.
+## The sun or moon, the sky and the light from it. Follows the segment clock; between
+## changes it does nothing.
 class_name DayRig
 extends Node3D
 
 const SPEED := 3.0 ## hours a second while the sun moves to the next segment
-const NOON := 10.0 ## the hour "keep daylight" shows
+const DAYLIGHT := 10.0 ## the hour "keep daylight" shows
 
 var keep_daylight := false:
 	set(on):
@@ -50,7 +50,7 @@ func set_segment(segment: int, at_once := false) -> void:
 
 
 func _aim(at_once: bool) -> void:
-	_target = NOON if keep_daylight else _clock
+	_target = DAYLIGHT if keep_daylight else _clock
 	if at_once:
 		_hour = _target
 		_show()

@@ -4,7 +4,7 @@ render_mode unshaded, cull_front, depth_test_disabled, depth_draw_never, shadows
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 box_min; uniform vec3 box_max;
 // Walls-down cut plane, as in the building shader.
-uniform float cut_y = 1000000.0;
+global uniform float cut_y;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float density = 0.2;
 uniform float height = 1.5; // fall-off above the floor

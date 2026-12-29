@@ -1,6 +1,6 @@
-# The mood of a room: its own light, fog and background sound. Pure data and geometry,
-# no Node types. Saved by RoomSettings under KEY; a part that is off is left out:
-# {light: "ff9a4a", bright: 0.4, fog: "ffb27a", thick: 0.05, height: 3, sound: "hearth", volume: 0.6}
+## The mood of a room: its own light, fog and background sound. Pure data and geometry,
+## no Node types. Saved by RoomSettings under KEY; a part that is off is left out:
+## {light: "ff9a4a", bright: 0.4, fog: "ffb27a", thick: 0.05, height: 3, sound: "hearth", volume: 0.6}
 class_name RoomMood
 extends RefCounted
 

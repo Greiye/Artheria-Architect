@@ -1,4 +1,4 @@
-# Goes into RoomPanel.rows. Sets the mood of one room: presets, then colour and sliders for light, fog and sound.
+## Goes into RoomPanel.rows. Sets the mood of one room: presets, then colour and sliders for light, fog and sound.
 class_name RoomMoodPanel
 extends VBoxContainer
 

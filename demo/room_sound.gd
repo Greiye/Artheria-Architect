@@ -1,5 +1,5 @@
-# The background sound of the room someone is in. Two players for the whole building:
-# one fades in while the other fades out.
+## The background sound of the room someone is in. Two players for the whole building:
+## one fades in while the other fades out.
 class_name RoomSound
 extends Node
 

@@ -1,73 +1,96 @@
-# Joins room moods to the editor: Main tells it which rooms there are, which one is
-# selected and where the player walks, and shows its panel.
+## Room moods in the editor: the controls in the room panel, the light and fog, and the
+## sound of the room that is selected or, in play mode, walked through.
 class_name RoomMoods
 extends Node3D
 
-signal changed ## a mood was set: one undo step, already in the settings
+## A mood was set: one undo step.
+signal edited
 
-const LOOK_EVERY := 0.2 ## seconds between looking which room the player is in
+const LOOK_EVERY := 0.2  ## seconds between looking which room the player is in
 
+## In play mode the sound follows the listener.
+var playing := false:
+	set(on):
+		playing = on
+		set_process(on)
+		if not on:
+			sound.play(mood_of(_panel.selected))
+
+var listener: Node3D  ## the player
 var view := RoomMoodView.new()
 var sound := RoomSound.new()
-var panel := RoomMoodPanel.new()
+var controls := RoomMoodPanel.new()
 
+var _rooms: RoomView
+var _panel: RoomPanel
+var _world: BuildWorld
 var _settings: RoomSettings
-var _rooms: Array[Rooms.Room] = []
-var _by_column := {} # made when someone walks, not on every edit
-var _selected: Rooms.Room
+var _by_column := {}  # made when someone walks, not on every edit
 var _wait := 0.0
 
 
-func _init() -> void:
+func _init(rooms: RoomView, panel: RoomPanel) -> void:
+	_rooms = rooms
+	_panel = panel
+	set_process(false)
 	add_child(view)
 	add_child(sound)
-	panel.previewed.connect(func(mood: Dictionary) -> void: _show(mood))
-	panel.chosen.connect(_choose)
+	panel.rows.add_child(controls)
+	controls.previewed.connect(_preview)
+	controls.chosen.connect(_choose)
+	rooms.changed.connect(refresh)
+	panel.room_selected.connect(func(_room: Rooms.Room) -> void: _show())
 
 
-## After each detection, undo or load. The rooms are new objects each time, so the
-## selection has to be made again with select().
-func sync(rooms: Array[Rooms.Room], settings: RoomSettings, near := Vector3.ZERO) -> void:
-	_settings = settings
-	_rooms = rooms
+## After an edit, undo or load.
+func setup(world: BuildWorld) -> void:
+	if world != _world:
+		_world = world
+		_settings = RoomSettings.new(world)
+	refresh()
+
+
+## The rooms or their settings changed.
+func refresh() -> void:
 	_by_column = {}
-	_selected = null
-	view.sync(rooms, settings, near)
+	if _world == null or _rooms.rooms == null:
+		return
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	_settings.resolve(_rooms.rooms.list)
+	view.sync(_rooms.rooms.list, _settings, camera.global_position if camera != null else Vector3.ZERO)
+	_show()
 
 
 func mood_of(room: Rooms.Room) -> Dictionary:
-	return {} if room == null else RoomMood.clean(_settings.get_value(room, RoomMood.KEY))
+	return {} if room == null or _settings == null else RoomMood.clean(_settings.get_value(room, RoomMood.KEY))
 
 
-## For RoomPanel.room_selected: the room whose mood the panel sets, null for none. It is
-## heard while selected.
-func select(room: Rooms.Room) -> void:
-	_selected = room
-	var mood := mood_of(room)
-	panel.visible = room != null
-	panel.show_mood(mood)
-	sound.play(mood)
+func _show() -> void:
+	var mood := mood_of(_panel.selected)
+	controls.show_mood(mood)
+	if not playing:
+		sound.play(mood)
 
 
-## Every frame in play: the background sound follows the player.
-func walk(ears: Vector3, delta: float) -> void:
+func _process(delta: float) -> void:
 	_wait -= delta
-	if _wait <= 0.0:
-		_wait = LOOK_EVERY
-		if _by_column.is_empty() and not _rooms.is_empty():
-			_by_column = RoomMood.index(_rooms)
-		sound.play(mood_of(RoomMood.room_at(_by_column, ears)))
+	if _wait > 0.0 or _rooms.rooms == null or listener == null:
+		return
+	_wait = LOOK_EVERY
+	if _by_column.is_empty():
+		_by_column = RoomMood.index(_rooms.rooms.list)
+	sound.play(mood_of(RoomMood.room_at(_by_column, listener.global_position + Vector3.UP)))
 
 
-func _show(mood: Dictionary) -> void:
-	if _selected != null:
-		view.show_mood(_selected, mood)
+func _preview(mood: Dictionary) -> void:
+	if _panel.selected != null:
+		view.show_mood(_panel.selected, mood)
 		sound.play(mood)
 
 
 func _choose(mood: Dictionary) -> void:
-	if _selected == null:
+	if _panel.selected == null:
 		return
-	_show(mood)
-	_settings.set_value(_selected, RoomMood.KEY, null if mood.is_empty() else mood)
-	changed.emit()
+	_preview(mood)
+	_settings.set_value(_panel.selected, RoomMood.KEY, null if mood.is_empty() else mood)
+	edited.emit()

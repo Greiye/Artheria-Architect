@@ -25,6 +25,7 @@ var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var ghost := Ghost.new()
 var flames := Flames.new()
+var day := DayRig.new()
 var picker := Picker.new()
 var machines := Machines.new(self)
 var pawn := Pawn.new(self)
@@ -39,8 +40,7 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
 		add_child(node)
 	picker.sync(world)
 
@@ -48,6 +48,7 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		args[arg.get_slice("=", 0)] = arg.get_slice("=", 1) if arg.contains("=") else ""
 	segment = posmod(int(args.get("--segment", "0")), Stations.SEGMENTS_PER_DAY)
+	day.set_segment(segment, true)
 	walls_down = args.has("--walls-down")
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	if args.has("--tab"):
@@ -68,24 +69,6 @@ func _ready() -> void:
 		ui.go_minimal()
 	if args.has("--capture"):
 		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
-
-
-func _add_daylight() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 220
-	add_child(sun)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.62, 0.72, 0.8)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.58, 0.62)
-	env.ambient_light_energy = 0.75
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	var sky := WorldEnvironment.new()
-	sky.environment = env
-	add_child(sky)
 
 
 # ---------- after an edit ----------
@@ -161,6 +144,7 @@ func is_night() -> bool:
 
 func advance_segment() -> void:
 	segment = posmod(segment + 1, Stations.SEGMENTS_PER_DAY)
+	day.set_segment(segment)
 	flames.light_up(segment, machines.sim)
 	pawn.note_input()
 	pawn.seek()
