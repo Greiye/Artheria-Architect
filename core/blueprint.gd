@@ -79,9 +79,12 @@ static func make(from: BuildWorld, keys: Array, p_name: String) -> Blueprint:
 		return at is Dictionary and JsonText.is_num(at.get("x")) and JsonText.is_num(at.get("y")) \
 				and JsonText.is_num(at.get("z")) and box.grow(pad).has_point(JsonText.vec(at))
 	b.world.decor = move_decor(from.decor.filter(func(d: Variant) -> bool:
+		if RotationParts.is_part(DecorShape.type_of(d)):  # a windmill hangs outside the wall it is on
+			return box.grow(0.05).intersects(RotationParts.hold_box(d))
 		return d is Dictionary and mine.call(d.get("pos"), 0.3)), 0, -lo)
 	b.world.add_links(from.links)  # only those with both ends inside
 	b.world.markers = move_markers(from.markers.filter(func(m: Variant) -> bool: return mine.call(m, 0.5)), 0, -lo)
+	b.world.room_settings = RoomSettings.move(RoomSettings.within(from.room_settings, lo, hi), 0, -lo)
 	b.world.roofs = from.roof_defs().filter(func(r: RoofDef) -> bool:
 		return box.grow(0.1).has_point(Vector3((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2))
 	).map(func(r: RoofDef) -> Dictionary: return r.turned(0, by).to_json())
@@ -107,6 +110,7 @@ func turn(r: int) -> Turned:
 	w.decor = move_decor(world.decor, r, Vector3i.ZERO)
 	w.add_links(world.links)
 	w.markers = move_markers(world.markers, r, Vector3i.ZERO)
+	w.room_settings = RoomSettings.move(world.room_settings, r, Vector3i.ZERO)
 	w.roofs = world.roof_defs().map(func(f: RoofDef) -> Dictionary: return f.turned(r).to_json())
 	t.ground = ground
 	for v in dug:
@@ -186,8 +190,9 @@ static func move_markers(markers: Array, r: int, by: Vector3i) -> Array:
 func to_json() -> Dictionary:
 	var save := world.serialize(false)
 	var o := {"format": FORMAT, "version": VERSION, "name": name, "size": [size.x, size.y]}
-	if save.has("links"):
-		o["links"] = save.links
+	for field: String in ["links", "roomSettings"]:
+		if save.has(field):
+			o[field] = save[field]
 	for field: String in ["cells", "walls", "pieces", "decor", "roofs", "markers", "mats"]:
 		o[field] = save.get(field, [])
 	if ground > 0:

@@ -9,12 +9,15 @@ const BAKED_ROOF_SHAPE := "roof"
 const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
 const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
-const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"reactions"]
+const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"reactions",
+	&"room_settings"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links", "reactions"]
+	"decor", "markers", "roofs", "stations", "links", "reactions", "roomSettings"]
 
 
-## Output of one machine part feeds another. Port is "" except "reset" on a latch.
+## Output of one machine part feeds another. Port is "", "reset" on a latch or trap,
+## "belt" between two pulleys, which carries rotation instead of a signal, or "cable"
+## between two electrical parts.
 class LogicLink:
 	var from: int
 	var to: int
@@ -67,6 +70,8 @@ var joined: Dictionary[int, int] = {}
 var react := true
 ## Why the last edit left a wall alone where a path calls for a doorway.
 var react_notes: Array[String] = []
+## What the builder chose for single rooms, see RoomSettings.
+var room_settings: Array = []
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -297,6 +302,19 @@ func place_decor(entry: Dictionary) -> int:
 	return id
 
 
+## A trapdoor and the hole it covers, as one edit. Ask Traps.trapdoor_problem first.
+func place_trapdoor(entry: Dictionary) -> int:
+	var id := _next_decor_id()
+	entry["id"] = id
+	_begin()
+	for k in Traps.trapdoor_cells(entry):
+		_set_node(k, null)
+	decor.append(entry)
+	_settle()
+	_commit()
+	return id
+
+
 func remove_decor(id: int) -> bool:
 	var i := decor_index(id)
 	if i < 0:
@@ -324,18 +342,40 @@ func set_decor_field(id: int, key: String, value: Variant) -> bool:
 	return true
 
 
+## For RoomSettings.set_value. Entries that change must be new ones.
+func set_room_settings(list: Array) -> void:
+	_begin()
+	room_settings = list
+	_commit()
+
+
 # ---------- machine parts and their links ----------
-## Is this part on the ground or against a block, wall or piece?
+## Is this part on the ground, against a block, wall or piece, or a rotating part
+## that joins on to another?
 func mounted(part: Variant) -> bool:
-	var box := DecorShape.bounds(part)
+	return _anchored(part) or decor.any(func(d: Variant) -> bool: return _holds(d, part))
+
+
+func _anchored(part: Variant) -> bool:
+	var box := _hold_box(part)
 	return DecorShape.has_bounds(box) and (box.position.y <= terrain.highest_under(box) + 0.05
 			or touches_anything(box))
+
+
+static func _hold_box(part: Variant) -> AABB:
+	return RotationParts.hold_box(part) if RotationParts.is_part(DecorShape.type_of(part)) else DecorShape.bounds(part)
+
+
+## Rotating parts hold each other up, so a drive train can cross a room.
+static func _holds(a: Variant, b: Variant) -> bool:
+	return RotationParts.is_part(DecorShape.type_of(a)) and RotationParts.is_part(DecorShape.type_of(b)) \
+			and not is_same(a, b) and _hold_box(a).grow(PAD).intersects(_hold_box(b))
 
 
 func _mounted_parts() -> Array[int]:
 	var ids: Array[int] = []
 	for d: Variant in decor:
-		if MachineCatalog.def_of(d) != null and mounted(d):
+		if MachineCatalog.def_of(d) != null and _anchored(d):
 			ids.append(DecorShape.id_of(d))
 	return ids
 
@@ -351,18 +391,42 @@ func _drop_fallen_machines(r: EditRecord) -> void:
 	var around := gone[0] if not gone.is_empty() else AABB()
 	for box in gone:
 		around = around.merge(box)
+	var loose: Array[Dictionary] = []
 	for i in range(decor.size() - 1, -1, -1):
 		if MachineCatalog.def_of(decor[i]) == null:
 			continue
 		var held := r.mounted.has(DecorShape.id_of(decor[i]))
 		if not held:
-			var box := DecorShape.bounds(decor[i]).grow(PAD)
+			var box := _hold_box(decor[i]).grow(PAD)
 			held = box.intersects(around) and gone.any(func(b: AABB) -> bool: return box.intersects(b))
-		if held and not mounted(decor[i]):
+		if held and not _anchored(decor[i]):
+			if RotationParts.is_part(decor[i].type):
+				loose.append(decor[i])
+			else:
+				_drop_decor(i)
+	for part in loose:
+		_drop_hanging(part)
+
+
+## A rotating part lost its wall: unless the parts it joins on to reach another
+## one, they all fall together.
+func _drop_hanging(part: Dictionary) -> void:
+	var train: Array[Dictionary] = [part]
+	var at := 0
+	while at < train.size():
+		if _anchored(train[at]):
+			return
+		for d: Variant in decor:
+			if _holds(d, train[at]) and not train.any(func(e: Dictionary) -> bool: return is_same(d, e)):
+				train.append(d)
+		at += 1
+	for d in train:
+		var i := decor_index(DecorShape.id_of(d))
+		if i >= 0:
 			_drop_decor(i)
 
 
-## Can one part's signal feed another? "" = yes, else the reason.
+## Can one part's signal feed another, or a belt join them? "" = yes, else the reason.
 func link_problem(from: int, to: int) -> String:
 	return _link_problem(from, to, decor_by_id(from), decor_by_id(to))
 
@@ -372,6 +436,10 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 		return "A part can't feed itself"
 	if a == null or b == null:
 		return "Part not found"
+	match _tie(a):
+		"belt": return RotationParts.belt_problem(a, b)
+		"cable": return ElectricSim.cable_problem(a, b)
+		"rope": return Movers.rope_problem(a, b)
 	var sender := MachineCatalog.def_of(a)
 	if sender == null or not sender.has_output:
 		return "Start from a part that sends a signal"
@@ -381,14 +449,22 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 	return ""
 
 
-## Link two parts, or step an existing link on: on a latch set, reset, none;
-## anywhere else on, none. Returns the new port ("" is plain or set), or null when
-## the link is gone. Ask link_problem first.
+## The port of a link that starts here and carries no signal: "belt", "cable", "rope" or "".
+static func _tie(d: Variant) -> String:
+	var type := DecorShape.type_of(d)
+	return "belt" if type == "mech_pulley" else "rope" if type == "mech_winch" else "cable" if ElectricSim.is_part(type) else ""
+
+
+## Link two parts, or step an existing link on: on a latch or trap set, reset, none;
+## anywhere else on, none. Returns the new port ("" is plain or set, "belt" between
+## pulleys, "cable" between electrical parts, "rope" from a winch), or null when the link is gone. Ask link_problem first.
 func cycle_link(from: int, to: int) -> Variant:
-	var at := links.find_custom(func(l: LogicLink) -> bool: return l.from == from and l.to == to)
+	var tie := _tie(decor_by_id(from))
+	var at := links.find_custom(func(l: LogicLink) -> bool:
+		return l.from == from and l.to == to or tie != "" and l.from == to and l.to == from)
 	var taker := MachineCatalog.def_of(decor_by_id(to))
-	var latch := taker != null and taker.kind == MachineCatalog.Kind.LATCH
-	var port: Variant = "" if at < 0 else "reset" if latch and links[at].port == "" else null
+	var latch := taker != null and MachineCatalog.has_reset(taker.kind)
+	var port: Variant = tie if at < 0 else "reset" if tie == "" and latch and links[at].port == "" else null
 	_begin()
 	if at >= 0:
 		links.remove_at(at)
@@ -414,7 +490,7 @@ func add_links(more: Array, ids: Variant = null) -> void:
 		var pair := Vector2i(from, to)
 		if not there.has(pair) and _link_problem(from, to, by_id.get(from), by_id.get(to)) == "":
 			there[pair] = true
-			links.append(LogicLink.new(from, to, l.port))
+			links.append(LogicLink.new(from, to, l.port if _tie(by_id[from]) == "" else _tie(by_id[from])))
 
 
 # ---------- reactions ----------
@@ -1067,6 +1143,7 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
 	add_links(part.world.links, ids)
 	markers.append_array(Blueprint.move_markers(part.world.markers, 0, by))
+	room_settings = RoomSettings.join(room_settings, RoomSettings.move(part.world.room_settings, 0, by))
 	if not part.world.roof_defs().is_empty():
 		roofs = roofs + part.world.roof_defs().map(
 				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
@@ -1137,6 +1214,8 @@ func serialize(include_extra := true) -> Dictionary:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
 	if not reactions.is_empty():
 		save["reactions"] = Reactions.to_json(reactions)
+	if not room_settings.is_empty():
+		save["roomSettings"] = room_settings.duplicate(true)
 	if include_extra:
 		save.merge(extra_fields.duplicate(true), true)
 	return save
@@ -1194,6 +1273,7 @@ func load_save(data: Dictionary) -> String:
 	reactions = Reactions.from_json(data.get("reactions"))
 	joined = {}
 	_join_windows()
+	room_settings = RoomSettings.read(data.get("roomSettings"))
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):
