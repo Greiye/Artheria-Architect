@@ -3,6 +3,7 @@
 // framework dependency. Exit code 0 = all pass.
 // Fixtures copied from Artheria-Delver demo/buildings/ (2026-12-26).
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -575,6 +576,89 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         new BuildingFileData { Name = "Pickup props", World = decorWorld }, ExportTarget.Delver);
     Check(exported.Contains("\"pickupable\":true"),
         "pickup props: pickupable metadata is retained in building export");
+}
+
+// ---- furniture models: real sizes, wall and ceiling placement, work stations ----
+{
+    // The size table is generated from the GLBs; re-read them here so it can't go stale.
+    string root = AppContext.BaseDirectory;
+    while (!Directory.Exists(Path.Combine(root, "assets", "props"))) root = Path.GetDirectoryName(root)!;
+    root = Path.Combine(root, "assets", "props");
+    var stale = new List<string>();
+    int files = 0;
+    foreach (string file in Directory.GetFiles(root, "*.glb", SearchOption.AllDirectories))
+    {
+        files++;
+        string key = Path.GetRelativePath(root, file).Replace('\\', '/')[..^4];
+        byte[] b = File.ReadAllBytes(file);
+        var g = JsonNode.Parse(b.AsSpan(20, BitConverter.ToInt32(b, 12)))!;
+        double top = double.MinValue;
+        int tris = 0;
+        foreach (var node in g["nodes"]!.AsArray())
+        {
+            if (node!["mesh"] is not { } mesh) continue;
+            foreach (var prim in g["meshes"]![mesh.GetValue<int>()]!["primitives"]!.AsArray())
+            {
+                double lift = node["translation"]?[1]?.GetValue<double>() ?? 0;
+                top = Math.Max(top, lift + g["accessors"]![prim!["attributes"]!["POSITION"]!.GetValue<int>()]!["max"]![1]!.GetValue<double>());
+                tris += g["accessors"]![prim["indices"]!.GetValue<int>()]!["count"]!.GetValue<int>() / 3;
+            }
+        }
+        if (!PropModels.All.TryGetValue(key, out var m) || m.Tris != tris || Math.Abs(m.Max.Y - top) > 0.002) stale.Add(key);
+    }
+    Check(files == PropModels.All.Count && stale.Count == 0,
+        $"models: size table matches the {files} GLB files ({string.Join(", ", stale)})");
+    var missing = BuilderCatalog.Decor.Where(d => d.Value.Model is not { } m || !PropModels.All.ContainsKey(m)).Select(d => d.Key).ToList();
+    Check(missing.Count == 0, $"models: every decor has one ({string.Join(", ", missing)})");
+    // Footprints drive placement: a house model may not spill out of its own.
+    var wide = BuilderCatalog.Decor.Where(d => d.Value.Model!.StartsWith("furniture/") && d.Value.Rule == "floor")
+        .Where(d => DecorShape.Extent(d.Value) is var e
+            && (Math.Max(-e.Min.X, e.Max.X) > d.Value.FpW * 0.25 + 0.01 || Math.Max(-e.Min.Z, e.Max.Z) > d.Value.FpD * 0.25 + 0.02))
+        .Select(d => d.Key).ToList();
+    Check(wide.Count == 0, $"models: house pieces stay inside their footprint ({string.Join(", ", wide)})");
+
+    var bed = BuilderCatalog.Decor["bed"];
+    var (bmin, bmax) = DecorShape.Bounds(bed, new Vec3(1, 0.5, 2), Math.PI / 2);
+    Check(bmax.X - bmin.X > 1.9 && bmax.Z - bmin.Z < 1.1 && Math.Abs(bmin.Y - 0.5) < 1e-9,
+        "models: bounds turn with the decor");
+    // Web saves leave "bounds" null on beds, torches and hearths; they were invisible here.
+    var web = JsonNode.Parse("{\"id\":1,\"type\":\"torch\",\"pos\":{\"x\":0,\"y\":2,\"z\":0},\"yaw\":0,\"bounds\":null}");
+    Check(MeshBuilder.DecorBounds(web) is { } tb && tb.max.Z > 0.2 && tb.min.Y < 2,
+        "models: decor from web saves without bounds still has a size");
+    Check(DecorShape.SolidBoxes(BuilderCatalog.Decor["rug"]).Count == 0
+          && DecorShape.SolidBoxes(BuilderCatalog.Decor["mug"]).Count == 0
+          && DecorShape.SolidBoxes(bed).Count == 1
+          && DecorShape.SolidBoxes(BuilderCatalog.Decor["tavernStairs"]).Count == 6,
+        "models: rugs and pickups are not solid, stairs are six treads");
+
+    var w = new BuildWorld();
+    w.Place(BuilderOps.RoomKeys(-4, -4, 4, 4, 0, 5, thin: true), "wood");
+    Check(BuilderOps.CeilingAbove(w, new Vec3(0, 0.5, 0)) is null, "ceiling: none under open sky");
+    w.PlacePiece("floor", "wood", new Vec3(0, 2.6, 1), 0);
+    Check(BuilderOps.CeilingAbove(w, new Vec3(0, 0.5, 1)) is { } cy && Math.Abs(cy - 2.5) < 1e-9
+          && BuilderOps.CeilingAbove(w, new Vec3(0, 0.5, -1)) is null,
+        "ceiling: underside of the floor piece overhead, only where it covers");
+    int stairs = w.PlacePiece("stairs", "wood", new Vec3(0, 1.5, -1), 0);
+    if (w.Pieces.TryGetValue(stairs, out var sp))
+        Check(BuilderOps.PieceColumn(sp, 0, -1) is { } mid && Math.Abs((mid.lo + mid.hi) / 2 - 1.5) < 1e-6
+              && Math.Abs(mid.hi - mid.lo - 0.2 * Math.Sqrt(2)) < 1e-6 && BuilderOps.PieceColumn(sp, 3, 0) is null,
+            "pieces: vertical line through a 45 degree board");
+
+    w = new BuildWorld();
+    w.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(0, 0, 0), 0));
+    var before = Stations.Derive(w);
+    Check(Stations.PawnTagForSegment(3, before) == "storage", "work: no forge, the pawn keeps tidying");
+    w.PlaceDecor(BuilderOps.DecorJson("forge", new Vec3(4, 0, 0), 0));
+    w.PlaceDecor(BuilderOps.DecorJson("doctorTable", new Vec3(-4, 0, 0), 0));
+    var st = Stations.Derive(w);
+    Check(Stations.PawnTagForSegment(3, st) == "blacksmith" && Stations.PawnTagForSegment(4, st) == "doctor"
+          && Stations.PawnTagForSegment(2, st) == "storage" && Stations.PawnTagForSegment(9, st) == "sleep",
+        "work: forge at segment 3, doctor's cot at 4");
+    string smithy = BuildingExport.ExportJson(new BuildingFileData { Name = "Smithy", World = Floor(w) }, ExportTarget.Delver);
+    Check(smithy.Contains("\"tag\":\"blacksmith\"") && smithy.Contains("\"tag\":\"doctor\""),
+        "work: both stations are in the Delver export");
+
+    static BuildWorld Floor(BuildWorld b) { b.Place(new[] { NodeKey.Cell(0, 0, 0) }, "stone"); return b; }
 }
 
 LogicTests.All(Check);

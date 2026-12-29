@@ -36,6 +36,15 @@ public static class Stations
         _ => "storage",
     };
 
+    /// <summary>The same table for a building's stations: mid-day the pawn works
+    /// the forge (segment 3) and the doctor's cot (4) when there is one.</summary>
+    public static string PawnTagForSegment(int segment, IEnumerable<Station> stations)
+    {
+        string? work = Mod(segment) switch { 3 => "blacksmith", 4 => "doctor", _ => null };
+        return work is not null && stations.Any(s => s.Tag == work && s.IsOpen(Mod(segment)))
+            ? work : PawnTagForSegment(segment);
+    }
+
     public static int Mod(int segment) =>
         ((segment % SegmentsPerDay) + SegmentsPerDay) % SegmentsPerDay;
 

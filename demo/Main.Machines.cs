@@ -479,8 +479,8 @@ public partial class Main
         int door = _world.PlaceDecor(MachineCatalog.PartJson("mech_door", new Vec3(3.5, 0, 0.25), 0));
         // Torches light themselves at night.
         int night = Wall("logic_night", 2.25, 3.5);
-        int t1 = _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(-2.25, 1.9, 0.75), 0));
-        int t2 = _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(2.25, 1.9, 0.75), 0));
+        int t1 = _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(-2.25, 2, 0.5), 0));
+        int t2 = _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(2.25, 2, 0.5), 0));
         foreach (var (a, b) in new[]
                  { (left, and), (right, and), (and, or), (plate, or), (or, gate), (button, door), (night, t1), (night, t2) })
             _world.CycleLink(a, b);

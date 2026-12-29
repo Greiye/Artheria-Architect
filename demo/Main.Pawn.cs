@@ -25,7 +25,7 @@ public partial class Main
     private double _pawnBob;
     private CharacterBody3D _player = null!;
     private CollisionShape3D _playerCollision = null!;
-    private MeshInstance3D _heldProp = null!;
+    private Node3D _heldProp = null!;
     private string? _heldPropType;
     private JsonObject? _playSnapshot;
     private Vector3 _playHomeTarget;
@@ -63,7 +63,7 @@ public partial class Main
             Disabled = true,
         };
         _player.AddChild(_playerCollision);
-        _heldProp = new MeshInstance3D
+        _heldProp = new Node3D
         {
             Position = new Vector3(0, 1.2f, -0.65f),
             Visible = false,
@@ -146,22 +146,7 @@ public partial class Main
             }
             _heldPropType = item.Type;
             var def = BuilderCatalog.Decor[item.Type];
-            _heldProp.Mesh = item.Type switch
-            {
-                "mug" => new CylinderMesh
-                    { TopRadius = 0.08f, BottomRadius = 0.1f, Height = 0.14f, RadialSegments = 8 },
-                "candle" => new CylinderMesh
-                    { TopRadius = 0.04f, BottomRadius = 0.04f, Height = 0.2f, RadialSegments = 8 },
-                "books" => new BoxMesh { Size = new Vector3(0.22f, 0.06f, 0.16f) },
-                "pot" => new CylinderMesh
-                    { TopRadius = 0.09f, BottomRadius = 0.07f, Height = 0.14f, RadialSegments = 8 },
-                _ => new BoxMesh { Size = new Vector3(0.2f, 0.15f, 0.2f) },
-            };
-            _heldProp.MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoColor = Color.FromHtml(def.Color),
-                Roughness = 0.8f,
-            };
+            _renderer.Props.FillWithModel(_heldProp, item.Type);
             _heldProp.Visible = true;
             RebuildDecorAt(item.Position);
             _hintLabel.Text = $"Picked up {def.Name}. Press E to drop it while standing.";
@@ -288,11 +273,11 @@ public partial class Main
     {
         UpdateFlameVisibility();
         if (_segmentLabel is null) return;
-        string tag = Stations.PawnTagForSegment(_segment);
+        var stations = Stations.Derive(_world);
+        string tag = Stations.PawnTagForSegment(_segment, stations);
         _segmentLabel.Text =
             $"{Stations.SegmentLabel(_segment)} · pawn: {tag}" +
             (_autoMaintain ? "" : " · auto off");
-        var stations = Stations.Derive(_world);
         var (_, missing, maintainable) = Stations.Completeness(stations);
         string home = maintainable
             ? "Home: maintainable (sleep/cook/eat/storage)"
@@ -315,9 +300,10 @@ public partial class Main
     /// <summary>Send the pawn to the nearest open station for this segment.</summary>
     private void SeekSegmentStation(bool auto)
     {
-        string tag = Stations.PawnTagForSegment(_segment);
+        var stations = Stations.Derive(_world);
+        string tag = Stations.PawnTagForSegment(_segment, stations);
         var from = new Vec3(_pawn.Position.X, _pawn.Position.Y, _pawn.Position.Z);
-        _pawnStation = Stations.NearestOpen(Stations.Derive(_world), tag, _segment, from);
+        _pawnStation = Stations.NearestOpen(stations, tag, _segment, from);
         _pawnAutoSeek = auto;
         _pawnTarget = _pawnStation is { } s
             ? new Vector3((float)s.Approach.X, (float)s.Approach.Y, (float)s.Approach.Z)
@@ -342,7 +328,7 @@ public partial class Main
         _idleSeconds += delta;
         if (_autoMaintain && _idleSeconds >= 8 && _pawnTarget is null
             && (_pawnStation is null
-                || _pawnStation.Tag != Stations.PawnTagForSegment(_segment)))
+                || _pawnStation.Tag != Stations.PawnTagForSegment(_segment, Stations.Derive(_world))))
             SeekSegmentStation(auto: true);
 
         if (_pawnTarget is { } target)

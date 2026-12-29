@@ -70,7 +70,7 @@ public static class MeshBuilder
         }
         foreach (var (_, p) in world.Pieces) set.Add(ChunkOfPoint(p.Pos.X, p.Pos.Z));
         foreach (var n in world.Decor)
-            if (DecorBounds(n) is { } b)
+            if (DecorShape.DefOf(n)?.Model is null && DecorBounds(n) is { } b)
                 set.Add(ChunkOfPoint((b.min.X + b.max.X) / 2, (b.min.Z + b.max.Z) / 2));
         return set;
     }
@@ -241,6 +241,13 @@ public static class MeshBuilder
 
     public static (Vec3 min, Vec3 max, string type)? DecorBounds(JsonNode? n)
     {
+        // Known decor: the model's real size. Web saves only store a surface rectangle,
+        // or nothing at all, in "bounds".
+        if (n is JsonObject known && DecorShape.DefOf(n) is { } def)
+        {
+            var (min, max) = DecorShape.Bounds(def, DecorShape.PosOf(known), DecorShape.YawOf(known));
+            return (min, max, known["type"]!.GetValue<string>());
+        }
         if (n is not JsonObject d || d["bounds"] is not JsonObject b) return null;
         try
         {
@@ -383,9 +390,10 @@ public static class MeshBuilder
                 ShapePiece(acc, p, d, col, tile);
         }
 
-        // ---- decor bounds boxes
+        // ---- decor without a model: bounds boxes (models are drawn by the viewer)
         foreach (var n in world.Decor)
         {
+            if (DecorShape.DefOf(n)?.Model is not null) continue;
             if (DecorBounds(n) is not { } b) continue;
             if (ChunkOfPoint((b.min.X + b.max.X) / 2, (b.min.Z + b.max.Z) / 2) != chunk)
                 continue;

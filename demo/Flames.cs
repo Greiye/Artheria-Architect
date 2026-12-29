@@ -1,5 +1,5 @@
 // Animated 2D flames: CC0 flipbook billboards on existing fire sources
-// (hearth, stove while its cook segments are open, torch, lantern, candle).
+// (hearth, forge, stove while its cook segments are open, torch, lights).
 // One shared shader material + one shared quad mesh; per-flame phase comes
 // from world position hash in the shader, so draw calls stay at one per
 // flame with no per-instance material. Visual layer only — export carries
@@ -19,16 +19,27 @@ public partial class Main
     private ArrayMesh? _flameQuad;
     private double _flameTime;
 
-    // type -> (width m, height m, light?)
-    private static readonly Dictionary<string, (float w, float h, bool light)> FlameSources =
-        new()
+    // type -> flames in the model's own space: foot, width, height (m), casts light.
+    private static readonly Dictionary<string, (Vec3 foot, float w, float h, bool light)[]>
+        FlameSources = new()
         {
-            ["hearth"] = (1.1f, 1.3f, true),
-            ["stove"] = (0.65f, 0.8f, true),
-            ["torch"] = (0.4f, 0.55f, true),
-            ["lantern"] = (0.35f, 0.45f, false),
-            ["candle"] = (0.22f, 0.32f, false),
+            ["hearth"] = One(0, 0.2, 0, 0.55f, 0.6f, true),
+            ["stove"] = One(-0.16, 0.36, 0.46, 0.24f, 0.18f, true),
+            ["forge"] = One(-0.21, 0.68, -0.3, 0.7f, 0.6f, true),
+            ["torch"] = One(0, 0.18, 0.215, 0.24f, 0.36f, true),
+            ["lantern"] = One(0, -0.44, 0, 0.12f, 0.18f, false),
+            ["candle"] = One(0, 0.14, 0, 0.1f, 0.16f, false),
+            ["chandelier"] = new[]
+            {
+                (new Vec3(0.4, -0.35, 0), 0.1f, 0.18f, false), (new Vec3(-0.4, -0.35, 0), 0.1f, 0.18f, false),
+                (new Vec3(0, -0.35, 0.4), 0.1f, 0.18f, false), (new Vec3(0, -0.35, -0.4), 0.1f, 0.18f, false),
+            },
+            ["tavernFireplace"] = One(0, 0.3, 0.1, 0.9f, 0.9f, true),
+            ["tavernCauldron"] = One(0, 0.3, 0, 1.0f, 0.5f, true),
         };
+
+    private static (Vec3, float, float, bool)[] One(double x, double y, double z,
+        float w, float h, bool light) => new[] { (new Vec3(x, y, z), w, h, light) };
 
     private ShaderMaterial FlameMaterial()
     {
@@ -69,7 +80,7 @@ public partial class Main
                         float phase = fract(sin(dot(centre.xz, vec2(12.9898, 78.233))) * 43758.5453) * 64.0;
                         float frame = mod(floor(TIME * fps + phase), 64.0);
                         vec2 cell = vec2(mod(frame, 8.0), floor(frame / 8.0));
-                        fuv = (cell + UV) / 8.0;
+                        fuv = (cell + clamp(UV, 0.01, 0.99)) / 8.0; // no bleed from the next frame
                     }
                     void fragment() {
                         if (wy > cut_y) discard; // walls-down cut plane
@@ -119,35 +130,32 @@ public partial class Main
         {
             if (n is not JsonObject d) continue;
             string? type = d["type"]?.GetValue<string>();
-            if (type is null || !FlameSources.TryGetValue(type, out var src)) continue;
-            if (MeshBuilder.DecorBounds(d) is not { } b) continue;
-            double baseY = d["pos"]?["y"]?.GetValue<double>() ?? 0;
-            var pos = new Vector3(
-                (float)((b.min.X + b.max.X) / 2),
-                (float)(type == "torch" || type == "lantern"
-                    ? baseY + 0.25 : baseY + 0.35),
-                (float)((b.min.Z + b.max.Z) / 2));
-            var quad = new MeshInstance3D
+            if (type is null || !FlameSources.TryGetValue(type, out var sources)) continue;
+            foreach (var src in sources)
             {
-                Mesh = FlameQuad(),
-                MaterialOverride = FlameMaterial(),
-                Position = pos,
-                Scale = new Vector3(src.w, src.h, 1),
-            };
-            AddChild(quad);
-            OmniLight3D? light = null;
-            if (src.light)
-            {
-                light = new OmniLight3D
+                var pos = V(DecorShape.ToWorld(src.foot, DecorShape.PosOf(d), DecorShape.YawOf(d)));
+                var quad = new MeshInstance3D
                 {
-                    Position = pos + new Vector3(0, src.h * 0.5f, 0),
-                    LightColor = new Color(1f, 0.62f, 0.3f),
-                    LightEnergy = 1.2f,
-                    OmniRange = 6f,
+                    Mesh = FlameQuad(),
+                    MaterialOverride = FlameMaterial(),
+                    Position = pos,
+                    Scale = new Vector3(src.w, src.h, 1),
                 };
-                AddChild(light);
+                AddChild(quad);
+                OmniLight3D? light = null;
+                if (src.light)
+                {
+                    light = new OmniLight3D
+                    {
+                        Position = pos + new Vector3(0, src.h * 0.5f, 0),
+                        LightColor = new Color(1f, 0.62f, 0.3f),
+                        LightEnergy = 1.2f,
+                        OmniRange = 6f,
+                    };
+                    AddChild(light);
+                }
+                _flames.Add((quad, light, type, d["id"]?.GetValue<int>() ?? 0));
             }
-            _flames.Add((quad, light, type, d["id"]?.GetValue<int>() ?? 0));
         }
         UpdateFlameVisibility();
     }
