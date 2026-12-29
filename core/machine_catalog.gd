@@ -1,6 +1,6 @@
 ## Machine parts: levers, gates, timers and the doors they drive. Placed parts are
 ## ordinary decor entries, so ids, undo and export already work; the "logic_",
-## "mech_" and "trap_" prefixes keep them clear of the web version's electrical decor ids.
+## "mech_", "elec_" and "trap_" prefixes keep them clear of the web version's electrical decor ids.
 class_name MachineCatalog
 
 enum Kind {
@@ -12,6 +12,7 @@ enum Kind {
 	TRIPWIRE, CHEST,  # hidden triggers
 	TRAPDOOR,  # a floor that moves
 	TRAP,  # strikes on a signal: see Traps
+	ELECTRIC,  # joined by cables: see ElectricSim
 }
 
 const TIME_STEPS: Array[float] = [0.25, 0.5, 1, 2, 5, 10]
@@ -55,7 +56,7 @@ static func _m(name: String, kind: Kind, w: float, h: float, d: float, price: in
 	m.travel = travel
 	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR, Kind.TRIPWIRE, Kind.CHEST]
 	m.moves = kind in [Kind.DOOR, Kind.PORTCULLIS, Kind.TRAPDOOR]
-	m.has_output = not m.moves and kind != Kind.TRAP
+	m.has_output = not m.moves and not kind in [Kind.TRAP, Kind.ELECTRIC]
 	m.usable = kind in [Kind.LEVER, Kind.BUTTON, Kind.CHEST]
 	m.floor_only = m.moves or kind in [Kind.PLATE, Kind.CHEST]
 	m.stored = kind in [Kind.LEVER, Kind.CHEST, Kind.LATCH, Kind.TOGGLE]
@@ -106,8 +107,20 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"trap_flame": _m("Flame jet", Kind.TRAP, 0.3, 0.3, 0.25, 80, "Breathes fire up to 3 m on a signal.", 5),
 		"trap_trapdoor": _m("Trapdoor", Kind.TRAPDOOR, 1, 0.1, 1, 60,
 				"Drops open while its input is on. Takes the place of the floor it is put on.", 0, 0.3),
+		"elec_battery": _m("Battery", Kind.ELECTRIC, 0.5, 0.6, 0.4, 80,
+				"Stores what a dynamo makes and nobody uses. Starts full."),
+		"elec_relay": _m("Relay", Kind.ELECTRIC, 0.35, 0.35, 0.15, 30,
+				"Lets power through while its signal is on. Invert it to cut power on a signal."),
+		"elec_insulator": _m("Insulator", Kind.ELECTRIC, 0.14, 0.2, 0.14, 5, "Leads cables round corners."),
+		"trap_shock": _m("Shock floor", Kind.ELECTRIC, 1, 0.03, 1, 90,
+				"Hurts whoever stands on it while it has power. With a link, only while that is on too."),
+		"trap_turret": _m("Turret", Kind.ELECTRIC, 0.5, 0.6, 0.5, 150,
+				"Shoots what it sees in front of it, up to 9 m, while it has power. A link can switch it."),
 	}
 	all["trap_spikes"].floor_only = true
+	all["trap_shock"].floor_only = true
+	for type: String in ["elec_battery", "elec_insulator"]:
+		all[type].has_input = false
 	for type: String in RotationParts.PARTS:
 		all[type] = _rotating(type)
 	return all

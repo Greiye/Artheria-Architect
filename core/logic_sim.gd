@@ -175,6 +175,12 @@ func light_on(id: int) -> bool:
 	return p == null or p.inputs.is_empty() or p.state
 
 
+## Parts that work without a link, and with one only while it is on.
+func switched_on(id: int) -> bool:
+	var p := _find(id)
+	return p == null or p.inputs.is_empty() or p.output
+
+
 func openness(id: int) -> float:
 	var p := _find(id)
 	return p.open if p != null else 0.0

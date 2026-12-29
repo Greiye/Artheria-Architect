@@ -211,6 +211,28 @@ a windmill and a treadwheel that grind grain.
   solves a network only when something in it changes, and `demo/rotation_view.gd`
   spins everything on the GPU.
 
+## Electricity: dynamo, cables, shock floors and turrets
+
+**Machines > Electric** and **Machines > Traps**. Open **Examples > Vault** (key 7): a windmill's
+dynamo and a battery run shock floors and two turrets, and a lever cuts the power.
+
+| Part | What it does |
+|---|---|
+| Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
+| Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
+| Relay | Passes power. A signal switches it; **Adjust** picks on or off |
+| Insulator | Holds a cable up |
+| Shock floor | Uses 4. While live, 25 shock damage a second |
+| Turret | Uses 4. While live, turns to the player it can see within 9 m and shoots, 10 a hit |
+
+- **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
+- A network short of power with empty batteries goes dark until it has enough again.
+- Point at a part with **Use** to read what its network makes, uses and stores.
+- Saves: decor `elec_*`, `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
+  `[from, to, "cable"]`. The games do not run electricity yet.
+- `core/electric_sim.gd` solves networks only when parts, links or switches change,
+  `core/turret.gd` aims, `demo/electric_view.gd` draws.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**
@@ -279,7 +301,7 @@ Support is updated only around an edit: on the tavern, placing and undoing an
 880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
 on a worker thread. Colliders are made when Play starts, not on every edit.
 
-**Next:** electrical, pawn builder; slice 4 walk mode.
+**Next:** moving structures (winch, drawbridge, lift), pawn builder; slice 4 walk mode.
 
 ## Export contract
 

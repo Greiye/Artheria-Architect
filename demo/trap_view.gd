@@ -8,8 +8,9 @@ const Phase := LogicSim.Phase
 const STEEL := Color(0.62, 0.64, 0.68)
 const HOLE := Color(0.05, 0.05, 0.06)
 const QUIET := Color(1, 0.25, 0.15, 0.16)
+const FAINT := Color(1, 0.25, 0.15, 0.05)  # a turret's reach
 const ACTIVE := Color(1, 0.12, 0.05, 0.35)
-const NAMES := {"pierce": "piercing", "fire": "fire", "slash": "slashing", "crush": "crushing"}
+const NAMES := {"pierce": "piercing", "fire": "fire", "slash": "slashing", "crush": "crushing", "shock": "shock"}
 
 var m: Main
 var hits := 0
@@ -208,7 +209,15 @@ func finish() -> void:
 	var many := _boxes.multimesh
 	var mech := m.machines.mech
 	_heads.rebuild(mech, true)
-	many.instance_count = _ids.size() + mech.traps.size()
+	var powered := []
+	for d: Variant in m.world.decor:
+		if Traps.ELECTRICAL.has(DecorShape.type_of(d)):
+			powered.append(Traps.electric_zone(d))
+	many.instance_count = _ids.size() + mech.traps.size() + powered.size()
+	for i in powered.size():
+		var z: AABB = powered[i]
+		many.set_instance_transform(_ids.size() + mech.traps.size() + i, Transform3D(Basis.from_scale(z.size), z.get_center()))
+		many.set_instance_color(_ids.size() + mech.traps.size() + i, QUIET if z.size.x < 2 and z.size.z < 2 else FAINT)
 	for i in mech.traps.size():
 		var z := MechTraps.swept(mech.traps[i])
 		many.set_instance_transform(_ids.size() + i, Transform3D(Basis.from_scale(z.size), z.get_center()))
@@ -239,13 +248,13 @@ func _process(delta: float) -> void:
 			_boxes.multimesh.set_instance_color(i, ACTIVE if phase == Phase.STRIKING else QUIET)
 			_strike(id, phase == Phase.STRIKING)
 		if phase == Phase.STRIKING and _playing and Traps.touches(_zones[id], m.player.position):
-			_hurt(id, sim.strikes_of(id), delta)
+			hurt(id, sim.strikes_of(id), delta)
 
 
 	_heads.refresh()
 	for t in m.machines.mech.traps:
 		if _playing and Traps.touches(t.danger, m.player.position):
-			_hurt(t.id, t.strikes, delta)
+			hurt(t.id, t.strikes, delta)
 
 
 func set_cut(y: float) -> void:
@@ -289,7 +298,8 @@ func _strike(id: int, on: bool) -> void:
 			move.tween_callback(node.hide)
 
 
-func _hurt(id: int, strike: int, delta: float) -> void:
+## strike: its number, so that one strike counts once.
+func hurt(id: int, strike: int, delta: float) -> void:
 	var type := DecorShape.type_of(m.world.decor_by_id(id))
 	var row := Traps.row_of(type)
 	var fresh: bool = _struck.get(id, -1) != strike

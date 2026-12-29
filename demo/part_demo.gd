@@ -192,6 +192,11 @@ static func scene_of(type: String) -> Dictionary:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
 				"lines": ["While its shaft turns, the sensor sends a signal.", "Link it to a gate, door or light.",
 					"Adjust sets the lowest speed that counts."], "act": wind}
+		RotationParts.Kind.DYNAMO:
+			return {"parts": [crank, _part(2, type, X, X)],
+				"lines": ["A dynamo makes electric power while it turns, more the faster it goes.",
+					"Drag cables with Link from it to batteries, relays, shock floors and turrets.",
+					"A windmill turns one that runs six shock floors."], "act": wind}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
 				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}

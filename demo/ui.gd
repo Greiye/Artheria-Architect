@@ -13,6 +13,7 @@ const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
+	"Machines": ["Signals", "Rotation", "Traps", "Electric"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const STRUCTURE: Array[String] = [
@@ -31,11 +32,12 @@ const EXAMPLES := {
 	"mill": "Mill: a windmill and a treadwheel grind grain",
 	"traps": "Trap hall: a corridor to walk in Play",
 	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
+	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
 }
 
 var m: Main
 var tab := "Build"
-var group := {"Build": "Structure", "Furnish": "House"}  ## chosen group per tab
+var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals"}  ## chosen group per tab
 var hint: Label
 var top_left: HBoxContainer
 var top_right: HBoxContainer
@@ -372,11 +374,13 @@ func _tools() -> Array:
 		["Machines", _]:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
-				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt."],
+				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable."],
 				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
 			]
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
+				if _machine_group(id, def.kind) != group.Machines:
+					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
 						if def.floor_only else " Click a wall or floor to place.")])
@@ -397,6 +401,15 @@ func _tools() -> Array:
 				var name: String = Terrain.LAYERS[i].name
 				tools.append([Kind.TERRAIN, "paint%d" % i, name, "Drag to paint %s." % name.to_lower()])
 	return tools
+
+
+static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
+	if id == "mech_dynamo" or id.begins_with("elec_"):
+		return "Electric"
+	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
+			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
+		return "Traps"
+	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 
 
 static func _stamps(of: String, hint_for: Callable) -> Array:

@@ -15,7 +15,8 @@ const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats",
 
 
 ## Output of one machine part feeds another. Port is "", "reset" on a latch or trap,
-## or "belt" between two pulleys, which carries rotation instead of a signal.
+## "belt" between two pulleys, which carries rotation instead of a signal, or "cable"
+## between two electrical parts.
 class LogicLink:
 	var from: int
 	var to: int
@@ -418,8 +419,9 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 		return "A part can't feed itself"
 	if a == null or b == null:
 		return "Part not found"
-	if _is_pulley(a):
-		return RotationParts.belt_problem(a, b)
+	match _tie(a):
+		"belt": return RotationParts.belt_problem(a, b)
+		"cable": return ElectricSim.cable_problem(a, b)
 	var sender := MachineCatalog.def_of(a)
 	if sender == null or not sender.has_output:
 		return "Start from a part that sends a signal"
@@ -429,20 +431,22 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 	return ""
 
 
-static func _is_pulley(d: Variant) -> bool:
-	return DecorShape.type_of(d) == "mech_pulley"
+## The port of a link that starts here and carries no signal: "belt", "cable" or "".
+static func _tie(d: Variant) -> String:
+	var type := DecorShape.type_of(d)
+	return "belt" if type == "mech_pulley" else "cable" if ElectricSim.is_part(type) else ""
 
 
 ## Link two parts, or step an existing link on: on a latch or trap set, reset, none;
 ## anywhere else on, none. Returns the new port ("" is plain or set, "belt" between
-## pulleys), or null when the link is gone. Ask link_problem first.
+## pulleys, "cable" between electrical parts), or null when the link is gone. Ask link_problem first.
 func cycle_link(from: int, to: int) -> Variant:
-	var belt := _is_pulley(decor_by_id(from))
+	var tie := _tie(decor_by_id(from))
 	var at := links.find_custom(func(l: LogicLink) -> bool:
-		return l.from == from and l.to == to or belt and l.from == to and l.to == from)
+		return l.from == from and l.to == to or tie != "" and l.from == to and l.to == from)
 	var taker := MachineCatalog.def_of(decor_by_id(to))
 	var latch := taker != null and MachineCatalog.has_reset(taker.kind)
-	var port: Variant = ("belt" if belt else "") if at < 0 else "reset" if latch and links[at].port == "" else null
+	var port: Variant = tie if at < 0 else "reset" if tie == "" and latch and links[at].port == "" else null
 	_begin()
 	if at >= 0:
 		links.remove_at(at)
@@ -468,7 +472,7 @@ func add_links(more: Array, ids: Variant = null) -> void:
 		var pair := Vector2i(from, to)
 		if not there.has(pair) and _link_problem(from, to, by_id.get(from), by_id.get(to)) == "":
 			there[pair] = true
-			links.append(LogicLink.new(from, to, "belt" if _is_pulley(by_id[from]) else l.port))
+			links.append(LogicLink.new(from, to, l.port if _tie(by_id[from]) == "" else _tie(by_id[from])))
 
 
 # ---------- terrain ----------

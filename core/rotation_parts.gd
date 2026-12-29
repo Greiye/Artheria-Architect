@@ -10,7 +10,7 @@ extends RefCounted
 
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
-		SAW, BLADE, CRUSHER, RAM, BOULDER }
+		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -55,6 +55,8 @@ const PARTS := {
 		"load": 1.0, "hint": "Creeps out up to 3 m while its shaft turns, back when reversed. Two can face each other."},
 	"mech_boulder": {"kind": Kind.BOULDER, "name": "Boulder", "w": 1.5, "d": 1.5, "price": 120,
 		"load": 1.0, "hint": "Held back while its shaft turns. Rolls when the shaft stops, so put a clutch before it."},
+	"mech_dynamo": {"kind": Kind.DYNAMO, "name": "Dynamo", "w": 0.5, "d": 0.5, "price": 70,
+		"load": 1.0, "hint": "Makes electric power, more the faster it turns. Link cables to it."},
 }
 
 
@@ -117,7 +119,7 @@ static func shape_of(decor: Dictionary) -> Shape:
 		Kind.CRANK: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.TREADWHEEL: s.ends = [[s.centre - s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.WINDMILL: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
-		Kind.RAM: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
+		Kind.RAM, Kind.DYNAMO: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
 		Kind.MILLSTONE, Kind.CRUSHER: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.CLUTCH, Kind.GEARSHIFT:
@@ -173,7 +175,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		if end != null: point = end
 	match kind:
 		Kind.MILLSTONE, Kind.CRUSHER: dir = Vector3.UP
-		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK, Kind.RAM, Kind.BOULDER:
+		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK, Kind.RAM, Kind.BOULDER, Kind.DYNAMO:
 			if n.y == 0 or (kind == Kind.CRANK and target and n.y > 0): dir = n
 			elif kind == Kind.WINDMILL or n.y < 0: return {}
 			else: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]

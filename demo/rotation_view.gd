@@ -176,6 +176,7 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.CRUSHER: put.call("crusher", here, rotor, 1.0)
 		K.RAM: put.call("ram", here, rotor, facing)
 		K.BOULDER: put.call("boulder", here, rotor, facing)
+		K.DYNAMO: put.call("dynamo", here, rotor, facing)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -349,6 +350,13 @@ static func _build(piece: String) -> ArrayMesh:
 			for x in [-1.1, 1.1]: m.box(Vector3(0.22, 2.46, 0.16), Vector3(x, 0, -0.16), DARK, false)
 			for y in [-1.12, 0.0, 1.12]: m.box(Vector3(2.46, 0.22, 0.14), Vector3(0, y, -0.16), WOOD, false)
 			m.box(Vector3(0.12, 0.12, 0.12), Vector3(0, 0, -0.2), WOOD)
+		"dynamo":
+			m.box(Vector3(0.12, 0.12, 0.2), Vector3(0, 0, -0.15), WOOD)
+			m.box(Vector3(0.44, 0.44, 0.06), Vector3(0, 0, -0.1), DARK, false)
+			m.box(Vector3(0.44, 0.06, 0.36), Vector3(0, -0.2, 0.06), DARK, false)
+			m.rod(0.15, 0.24, 0.06, Color(0.62, 0.36, 0.20), true, 12)
+			for i in 6: m.box(Vector3(0.03, 0.05, 0.26), Vector3(0.155, 0, 0.06), IRON, true, TAU * i / 6)
+			for x in [-0.2, 0.2]: m.box(Vector3(0.05, 0.36, 0.28), Vector3(x, 0, 0.06), Color(0.6, 0.16, 0.12), false)
 		"boulder":
 			m.box(Vector3(1.4, 0.1, 1.4), Vector3(0, -0.7, 0), DARK, false)
 			m.box(Vector3(1.3, 1.3, 0.1), Vector3(0, -0.05, -0.66), WOOD, false)
