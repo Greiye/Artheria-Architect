@@ -31,6 +31,7 @@ static func run(t: TestRun) -> void:
 	_boxes(t)
 	_where(t)
 	_day(t)
+	_real(t)
 
 
 static func _moods(t: TestRun) -> void:
@@ -97,3 +98,40 @@ static func _day(t: TestRun) -> void:
 	for seg in DayCycle.SEGMENTS:
 		night = night and (DayCycle.at(DayCycle.hour_of(seg)).day < 0.5) == (seg >= 8)
 	t.check(night, "day: segments 8 to 15 are night, as for the pawn and the night sensor")
+
+
+# Rooms as detected in the two example buildings: boxes stay inside the room, and a
+# mood comes back from a save.
+static func _real(t: TestRun) -> void:
+	for name: String in ["tavern", "parkour-yard"]:
+		var world: BuildWorld = BuildingExport.parse(TestRun.fixture(name)).world
+		var found := Rooms.new(world)
+		found.find()
+		var settings := RoomSettings.new(world)
+		settings.resolve(found.list)
+		var inside := true
+		var filled := 1.0
+		var count := 0
+		for room in found.list:
+			var ceiling := {}
+			for i in room.space.size():
+				ceiling[room.space[i]] = room.ceilings[i]
+			var boxes := RoomMood.boxes(room)
+			count += boxes.size()
+			var area := 0.0
+			for b in boxes:
+				area += b.size.x * b.size.z
+				for x in range(roundi(b.position.x * 2), roundi(b.end.x * 2)):
+					for z in range(roundi(b.position.z * 2), roundi(b.end.z * 2)):
+						inside = inside and b.end.y <= ceiling.get(Vector2i(x, z), -INF) + 0.001
+			filled = minf(filled, area / (room.space.size() * 0.25))
+		t.check(inside and is_equal_approx(filled, 1.0), "mood: %s, boxes fill the rooms and stay inside" % name)
+		t.check(count <= 64, "mood: %s, %d rooms take %d boxes" % [name, found.list.size(), count])
+		print("  %s: %d rooms, %d boxes" % [name, found.list.size(), count])
+		var mood := RoomMood.clean(RoomMood.PRESETS[1].mood)
+		settings.set_value(found.list[0], RoomMood.KEY, mood)
+		var again := BuildWorld.new()
+		again.load_save(JsonText.parse(JsonText.stringify(world.serialize())))
+		var loaded := RoomSettings.new(again)
+		loaded.resolve(found.list)
+		t.check(RoomMood.clean(loaded.get_value(found.list[0], RoomMood.KEY)) == mood, "mood: %s, survives a save" % name)
