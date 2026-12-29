@@ -7,6 +7,9 @@ class_name LogicSim
 const STEP_SECONDS := 0.05
 
 
+enum Phase { READY, WARNING, STRIKING, SPENT }
+
+
 class Part:
 	var id: int
 	var type: String
@@ -25,6 +28,8 @@ class Part:
 	var due := -1  ## step at which the running timer ends
 	var open := 0.0  ## 0 shut to 1 open
 	var blocked: bool
+	var phase := Phase.READY  ## of a trap
+	var strikes := 0
 	var box: AABB
 
 
@@ -71,6 +76,8 @@ func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void
 			if p.time <= 0:
 				p.time = def.time
 			p.state = def.stored and _flag(d, "on")
+			if def.kind == MachineCatalog.Kind.TRAP:
+				p.time = Traps.rearm_of(d)
 		_index[p.id] = _parts.size()
 		_parts.append(p)
 	for l: BuildWorld.LogicLink in world.links:
@@ -92,6 +99,10 @@ func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void
 				p.open = q.open
 				p.due = q.due
 				p.blocked = q.blocked
+				p.phase = q.phase
+				p.strikes = q.strikes
+				if p.phase == Phase.SPENT and p.due < 0 and p.time > 0:
+					p.phase = Phase.READY  # was set to fire once, no longer is
 				if p.due >= 0:
 					_wake(i, p.due)
 		p.output = p.state != p.invert
@@ -134,6 +145,7 @@ func _settle(carried: Dictionary) -> void:
 			p.was_on = _any(p.inputs)
 		if _follows(p):
 			p.state = _any(p.inputs)
+			p.output = p.state != p.invert
 			if p.def != null and p.def.moves:
 				if not carried.has(i):
 					p.open = _target(p)
@@ -173,11 +185,23 @@ func time_of(id: int) -> float:
 	return p.time if p != null else 0.0
 
 
+## What a trap is doing: a Phase.
+func phase_of(id: int) -> Phase:
+	var p := _find(id)
+	return p.phase if p != null else Phase.READY
+
+
+## How often a trap has struck.
+func strikes_of(id: int) -> int:
+	var p := _find(id)
+	return p.strikes if p != null else 0
+
+
 ## Boxes of the doors a body can't get through right now, by id.
 func shut_doors() -> Dictionary[int, AABB]:
 	var shut: Dictionary[int, AABB] = {}
 	for p in _parts:
-		if p.def != null and p.def.moves and p.open < 0.9:
+		if p.def != null and p.def.moves and p.open < 0.9 and p.kind != MachineCatalog.Kind.TRAPDOOR:
 			shut[p.id] = p.box
 	return shut
 
@@ -188,17 +212,19 @@ func clear_zone(id: int) -> AABB:
 	var p := _find(id)
 	if p == null or p.def == null or not p.def.moves:
 		return DecorShape.NONE
+	if p.kind == MachineCatalog.Kind.TRAPDOOR:  # the lid swings up through the hole
+		return AABB(p.box.position - Vector3(0, 1.7, 0), p.box.size + Vector3(0, 1.7, 0))
 	var pad := p.def.size.x if p.kind == MachineCatalog.Kind.DOOR else 0.3
 	return AABB(p.box.position - Vector3(pad, 0, pad), p.box.size + Vector3(2 * pad, 0, 2 * pad))
 
 
 # ---------- from outside ----------
-## Pull a lever or press a button. False for anything else.
+## Pull a lever, press a button, open or shut a chest. False for anything else.
 func use(id: int) -> bool:
 	var p := _find(id)
 	if p == null or p.def == null or not p.def.usable:
 		return false
-	if p.kind == MachineCatalog.Kind.LEVER:
+	if p.def.stored:
 		_set_state(_index[id], not p.state)
 	else:
 		_set_state(_index[id], true)
@@ -206,9 +232,9 @@ func use(id: int) -> bool:
 	return true
 
 
-## Someone is, or is no longer, on a pressure plate.
+## Someone is, or is no longer, on a pressure plate or in a tripwire.
 func set_pressed(id: int, on: bool) -> void:
-	if _index.has(id) and _find(id).kind == MachineCatalog.Kind.PLATE:
+	if _index.has(id) and _find(id).kind in [MachineCatalog.Kind.PLATE, MachineCatalog.Kind.TRIPWIRE]:
 		_set_state(_index[id], on)
 
 
@@ -268,10 +294,14 @@ func _move(dt: float) -> void:
 	for i: int in _moving.keys():
 		var p := _parts[i]
 		var target := _target(p)
-		if target < p.open and p.blocked:  # hold still where it is
-			_moving.erase(i)
-			continue
-		p.open = move_toward(p.open, target, dt / p.def.travel)
+		if target < p.open and p.blocked:
+			if p.kind == MachineCatalog.Kind.TRAPDOOR:
+				target = 1.0  # let them fall, not stand on a half-open lid
+			else:  # hold still where it is
+				_moving.erase(i)
+				continue
+		var falls := target < p.open and p.kind == MachineCatalog.Kind.PORTCULLIS
+		p.open = move_toward(p.open, target, dt / p.def.travel * (3 if falls else 1))
 		if p.open == target:
 			_moving.erase(i)
 
@@ -297,11 +327,11 @@ func _gate(p: Part) -> bool:
 
 ## Lights, doors and whatever else only takes a signal.
 static func _follows(p: Part) -> bool:
-	return p.def == null or not p.def.has_output
+	return p.def == null or not p.def.has_output and p.kind != MachineCatalog.Kind.TRAP
 
 
 static func _target(p: Part) -> float:
-	return 1.0 if p.state else 0.0
+	return 1.0 if p.output else 0.0  # inverted: open until the signal comes
 
 
 func _wake(i: int, at: int) -> void:
@@ -310,9 +340,39 @@ func _wake(i: int, at: int) -> void:
 	_timers[at].append(i)
 
 
-func _arm(i: int) -> void:
-	_parts[i].due = _step + maxi(1, roundi(_parts[i].time / STEP_SECONDS))
+func _arm(i: int, seconds := -1.0) -> void:
+	if seconds < 0:
+		seconds = _parts[i].time
+	_parts[i].due = _step + maxi(1, roundi(seconds / STEP_SECONDS))
 	_wake(i, _parts[i].due)
+
+
+## Ready, a warning, the strike, then spent until the time is up or a reset comes.
+## Still on by then, it goes again. A reset that stays on keeps it safe.
+func _run_trap(i: int, on: bool, due: bool) -> bool:
+	var p := _parts[i]
+	var row: Dictionary = Traps.TABLE[p.type]
+	if due:
+		p.due = -1
+		match p.phase:
+			Phase.WARNING:
+				p.phase = Phase.STRIKING
+				p.strikes += 1
+				_arm(i, row.hold)
+			Phase.STRIKING:
+				p.phase = Phase.SPENT
+				if p.time > 0:
+					_arm(i, p.time)
+			Phase.SPENT:
+				p.phase = Phase.READY
+	var reset := _any(p.resets)
+	if reset and p.phase == Phase.SPENT:
+		p.phase = Phase.READY
+		p.due = -1
+	if on and not reset and p.phase == Phase.READY:
+		p.phase = Phase.WARNING
+		_arm(i, row.warn)
+	return p.phase == Phase.STRIKING
 
 
 func _evaluate(i: int) -> bool:
@@ -350,6 +410,8 @@ func _evaluate(i: int) -> bool:
 			if due:
 				p.due = -1
 				return false
+		Kind.TRAP:
+			return _run_trap(i, on, due)
 	return p.state  # lever, plate, sensor: set from outside
 
 

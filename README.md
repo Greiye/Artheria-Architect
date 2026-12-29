@@ -69,7 +69,7 @@ Capture args: `--segment=N --walls-down --zoom=N
 ## Machines: logic gates and moving doors
 
 The **Machines** tab places parts and links their on/off signals. Nothing
-needs electricity. Press **Gatehouse** (key 3) for a working example.
+needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 
 | Group | Parts |
 |---|---|
@@ -93,9 +93,30 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
   `time`), links are the optional world field `links`: `[from, to]` or
   `[from, to, "reset"]`, by decor id. The games do not run machines yet.
 
+## Traps
+
+Also in the **Machines** tab. Open **Examples > Trap hall** (key 5), press Play and walk
+to the chest at the far end.
+
+| Group | Parts |
+|---|---|
+| Hidden triggers | Tripwire (its wire runs to the wall opposite, up to 6 m), hidden plate (looks like the floor it lies on), rigged chest (on while open) |
+| Traps | Floor spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
+| Doors | **Adjust** a door or portcullis to hold it open until its signal comes, so it shuts behind you |
+
+- A trap warns, strikes, and is ready again after its time. **Adjust** steps that time;
+  the last step is once only. A second link from the same sender is its reset, and a
+  reset that stays on keeps the trap safe.
+- Red boxes show the danger zones while building. In Play they and the lamps are
+  hidden, and hits on the player are counted. Nothing is ever hurt.
+- `core/traps.gd` holds harm, strength, warning and reach as plain numbers.
+  `Traps.hazards(world)` lists them in the format liquids use, plus timing. They are not in
+  exported files yet, because the games can't run the triggers and would take a trap
+  for one that is always on.
+
 ## Rotating machines: shafts, cogs and belts
 
-Also in the **Machines** tab, with rules close to Create's. Press **Mill** (key 4) for
+Also in the **Machines** tab, with rules close to Create's. Open **Examples > Mill** (key 4) for
 a windmill and a treadwheel that grind grain.
 
 | Group | Parts |

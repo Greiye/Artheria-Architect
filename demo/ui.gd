@@ -23,6 +23,15 @@ const STRUCTURE: Array[String] = [
 ]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
 
+const EXAMPLES := {
+	"seed": "Seed house",
+	"yard": "Parkour yard",
+	"tavern": "Tavern",
+	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"mill": "Mill: a windmill and a treadwheel grind grain",
+	"traps": "Trap hall: a corridor to walk in Play",
+}
+
 var m: Main
 var tab := "Build"
 var group := {"Build": "Structure", "Furnish": "House"}  ## chosen group per tab
@@ -104,7 +113,7 @@ static func _box(bg: Color, border := 0) -> StyleBoxFlat:
 
 func _theme() -> Theme:
 	var t := Theme.new()
-	for type: String in ["Button", "OptionButton"]:
+	for type: String in ["Button", "OptionButton", "MenuButton"]:
 		t.set_stylebox("normal", type, _plain)
 		t.set_stylebox("hover", type, _box(Color(0.20, 0.24, 0.25, 0.95)))
 		t.set_stylebox("pressed", type, _marked)
@@ -167,11 +176,7 @@ func _build_top(root: Control) -> void:
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
 		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
 		button("New", m.open_empty),
-		button("Seed", m.open_scene.bind("seed"), "Key 0"),
-		button("Yard", m.open_scene.bind("yard"), "Key 1"),
-		button("Tavern", m.open_scene.bind("tavern"), "Key 2"),
-		button("Gatehouse", m.open_scene.bind("gatehouse"), "Key 3: levers, gates and a portcullis"),
-		button("Mill", m.open_scene.bind("mill"), "Key 4: a windmill and a treadwheel grind grain"),
+		_examples(),
 		_play,
 	]:
 		top_left.add_child(b)
@@ -209,6 +214,20 @@ func _build_top(root: Control) -> void:
 	row.add_child(button("Advance segment", m.advance_segment))
 	row.add_child(toggle("Auto-maintain", true, func(on: bool) -> void: m.pawn.auto_maintain = on,
 			"8 s idle: pawn seeks the current segment's station"))
+
+
+## The built-in scenes, in the order of their keys.
+func _examples() -> MenuButton:
+	var b := MenuButton.new()
+	b.text = "Examples"
+	b.flat = false
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (EXAMPLES.size() - 1)
+	var names := EXAMPLES.keys()
+	for i in names.size():
+		b.get_popup().add_item("%d  %s" % [i, EXAMPLES[names[i]]])
+	b.get_popup().index_pressed.connect(func(i: int) -> void: m.open_scene(names[i]))
+	return b
 
 
 static func _row(parent: Control, separation := 6) -> HBoxContainer:
@@ -338,7 +357,7 @@ func _tools() -> Array:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
 				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
 			]
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]

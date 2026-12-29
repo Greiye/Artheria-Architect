@@ -14,7 +14,7 @@ const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats",
 	"decor", "markers", "roofs", "stations", "links"]
 
 
-## Output of one machine part feeds another. Port is "", "reset" on a latch,
+## Output of one machine part feeds another. Port is "", "reset" on a latch or trap,
 ## or "belt" between two pulleys, which carries rotation instead of a signal.
 class LogicLink:
 	var from: int
@@ -281,6 +281,19 @@ func place_decor(entry: Dictionary) -> int:
 	return id
 
 
+## A trapdoor and the hole it covers, as one edit. Ask Traps.trapdoor_problem first.
+func place_trapdoor(entry: Dictionary) -> int:
+	var id := _next_decor_id()
+	entry["id"] = id
+	_begin()
+	for k in Traps.trapdoor_cells(entry):
+		_set_node(k, null)
+	decor.append(entry)
+	_settle()
+	_commit()
+	return id
+
+
 func remove_decor(id: int) -> bool:
 	var i := decor_index(id)
 	if i < 0:
@@ -410,7 +423,7 @@ static func _is_pulley(d: Variant) -> bool:
 	return DecorShape.type_of(d) == "mech_pulley"
 
 
-## Link two parts, or step an existing link on: on a latch set, reset, none;
+## Link two parts, or step an existing link on: on a latch or trap set, reset, none;
 ## anywhere else on, none. Returns the new port ("" is plain or set, "belt" between
 ## pulleys), or null when the link is gone. Ask link_problem first.
 func cycle_link(from: int, to: int) -> Variant:
@@ -418,7 +431,7 @@ func cycle_link(from: int, to: int) -> Variant:
 	var at := links.find_custom(func(l: LogicLink) -> bool:
 		return l.from == from and l.to == to or belt and l.from == to and l.to == from)
 	var taker := MachineCatalog.def_of(decor_by_id(to))
-	var latch := taker != null and taker.kind == MachineCatalog.Kind.LATCH
+	var latch := taker != null and MachineCatalog.has_reset(taker.kind)
 	var port: Variant = ("belt" if belt else "") if at < 0 else "reset" if latch and links[at].port == "" else null
 	_begin()
 	if at >= 0:
