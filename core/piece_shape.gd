@@ -1,0 +1,72 @@
+## The solid volume of a piece, as convex parts in its own space: a box, optionally
+## cut by slopes (gables, ridges, hips). A door frame is two jambs and a lintel, so
+## the way through is open; everything else is its box.
+class_name PieceShape
+
+## No span: the line misses the part.
+const MISS := Vector2(INF, -INF)
+
+
+## Faces of a convex part: inside means normal . p <= offset for each.
+class Part:
+	var normals := PackedVector3Array()
+	var offsets := PackedFloat64Array()
+
+	func _init(box: AABB, slopes := []) -> void:
+		var hi := box.end
+		var lo := box.position
+		for face: Array in [[Vector3.RIGHT, hi.x], [Vector3.LEFT, -lo.x], [Vector3.UP, hi.y],
+				[Vector3.DOWN, -lo.y], [Vector3.BACK, hi.z], [Vector3.FORWARD, -lo.z]] + slopes:
+			normals.append(face[0])
+			offsets.append(face[1])
+
+
+static var _cache := {}
+
+
+static func parts(def_id: String) -> Array:
+	if not _cache.has(def_id):
+		_cache[def_id] = _make(Catalog.pieces[def_id])
+	return _cache[def_id]
+
+
+static func _make(d: Catalog.PieceDef) -> Array:
+	var h := d.size / 2
+	var box := AABB(-h, d.size)
+	match d.shape:
+		"gable":
+			return [Part.new(box, [[Vector3(2 * h.y, h.x, 0), h.x * h.y], [Vector3(-2 * h.y, h.x, 0), h.x * h.y]])]
+		"ridge":
+			return [Part.new(box, [[Vector3(0, h.z, 2 * h.y), h.z * h.y], [Vector3(0, h.z, -2 * h.y), h.z * h.y]])]
+		"hip":
+			return [Part.new(box, [[Vector3(h.y, h.x, 0), 0.0], [Vector3(0, h.z, h.y), 0.0]])]
+		"door":
+			const JAMB := 0.1  # as MeshBuilder draws it
+			return [
+				Part.new(AABB(-h, Vector3(JAMB, d.size.y, d.size.z))),
+				Part.new(AABB(Vector3(h.x - JAMB, -h.y, -h.z), Vector3(JAMB, d.size.y, d.size.z))),
+				Part.new(AABB(Vector3(-h.x, h.y - JAMB, -h.z), Vector3(d.size.x, JAMB, d.size.z))),
+			]
+	return [Part.new(box)]
+
+
+## Heights (low, high) where the vertical line through (x, z) enters and leaves a
+## part placed by a transform, or MISS.
+static func column(at: Transform3D, part: Part, x: float, z: float) -> Vector2:
+	var dx := x - at.origin.x
+	var dz := z - at.origin.z
+	var lo := -INF
+	var hi := INF
+	for i in part.offsets.size():
+		var n := at.basis * part.normals[i]
+		var left := part.offsets[i] - n.x * dx - n.z * dz
+		if absf(n.y) < 1e-6:
+			if left < 0:
+				return MISS
+		elif n.y > 0:
+			hi = minf(hi, left / n.y)
+		else:
+			lo = maxf(lo, left / n.y)
+		if lo >= hi:
+			return MISS
+	return Vector2(at.origin.y + lo, at.origin.y + hi)
