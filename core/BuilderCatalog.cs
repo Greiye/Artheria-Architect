@@ -9,10 +9,15 @@ namespace ArtheriaCreate.Core;
 // Station/OpenSegments/Approach: furniture-station data (see Stations.cs).
 // OpenSegments are Dawnwalker segments (day 0-7, night 8-15); Approach is
 // the stand-here offset in metres in front (0 = footprint depth/2 + 0.5).
+// Model is a key of PropModels (a GLB under assets/props); Color tints the
+// stand-in box if the file is missing. Flat pieces can be walked over.
+// Solids replaces the model's bounding box where a body fits inside it.
 public sealed record DecorDef(string Name, string Rule, int FpW, int FpD,
     double H, int Price, string Color,
     string? Station = null, int[]? OpenSegments = null, double Approach = 0,
-    bool Pickupable = false);
+    bool Pickupable = false,
+    string? Model = null, double Scale = 1, string Group = "House",
+    bool Flat = false, LocalBox[]? Solids = null);
 
 public sealed record StampDef(string Name, int Sx, int Sy, int Sz,
     Func<int, int, int, bool>? Filter = null, string Group = "blocks");
@@ -20,35 +25,134 @@ public sealed record StampDef(string Name, int Sx, int Sy, int Sz,
 public static class BuilderCatalog
 {
     // Floor/wall/ceiling/surface decor from JS DECOR (electrical omitted:
-    // Power tab is slice 3). Colour is the proxy-box tint until GLB props.
+    // Power tab is slice 3).
     public static readonly IReadOnlyDictionary<string, DecorDef> Decor =
         new Dictionary<string, DecorDef>
     {
         ["table"]     = new("Dining table", "floor", 2, 2, 0.78, 40, "#8a6238",
-            Station: "eat", OpenSegments: new[] { 1, 7 }),
-        ["chair"]     = new("Chair", "floor", 1, 1, 0.95, 20, "#7a5630"),
+            Station: "eat", OpenSegments: new[] { 1, 7 }, Model: "furniture/table"),
+        ["chair"]     = new("Chair", "floor", 1, 1, 0.95, 20, "#7a5630", Model: "furniture/chair"),
         ["bed"]       = new("Bed", "floor", 2, 4, 0.6, 90, "#7a4a5a",
-            Station: "sleep", OpenSegments: new[] { 8, 9, 10, 11, 12, 13, 14, 15 }),
-        ["chest"]     = new("Chest", "floor", 2, 1, 0.5, 35, "#6f4a2c"),
-        ["barrel"]    = new("Barrel", "floor", 1, 1, 0.9, 15, "#8a6a4a"),
-        ["bookshelf"] = new("Bookshelf", "floor", 2, 1, 1.9, 60, "#5d4028"),
-        ["rug"]       = new("Rug", "floor", 4, 3, 0.02, 30, "#8a3a3a"),
-        ["hearth"]    = new("Hearth", "floor", 2, 2, 1.0, 80, "#6a6a6a"),
+            Station: "sleep", OpenSegments: new[] { 8, 9, 10, 11, 12, 13, 14, 15 }, Model: "furniture/bed"),
+        ["chest"]     = new("Chest", "floor", 2, 1, 0.5, 35, "#6f4a2c", Model: "furniture/chest"),
+        ["barrel"]    = new("Barrel", "floor", 1, 1, 0.9, 15, "#8a6a4a", Model: "furniture/barrel"),
+        ["bookshelf"] = new("Bookshelf", "floor", 2, 1, 1.9, 60, "#5d4028", Model: "furniture/bookshelf"),
+        ["rug"]       = new("Rug", "floor", 4, 3, 0.02, 30, "#8a3a3a", Model: "furniture/rug", Flat: true),
+        ["hearth"]    = new("Hearth", "floor", 2, 2, 1.0, 80, "#6a6a6a", Model: "furniture/hearth"),
         ["stove"]     = new("Stove", "floor", 2, 2, 1.0, 85, "#4a4a52",
-            Station: "cook", OpenSegments: new[] { 0, 1, 6, 7 }),
+            Station: "cook", OpenSegments: new[] { 0, 1, 6, 7 }, Model: "furniture/stove"),
         ["storageShelf"] = new("Storage shelf", "floor", 2, 1, 1.9, 55, "#6b4e2e",
-            Station: "storage", OpenSegments: new[] { 0, 1, 2, 3, 4, 5, 6, 7 }),
-        ["workbench"] = new("Workbench", "floor", 3, 2, 0.9, 50, "#7d5c36"),
-        ["fern"]      = new("Potted fern", "floor", 1, 1, 0.9, 15, "#3f7a3a"),
-        ["torch"]     = new("Torch", "wall", 1, 1, 0.5, 5, "#c98a3a"),
-        ["banner"]    = new("Banner", "wall", 1, 1, 1.4, 25, "#8a2f3a"),
-        ["painting"]  = new("Painting", "wall", 1, 1, 0.6, 45, "#4a5a7a"),
-        ["lantern"]   = new("Lantern", "ceiling", 1, 1, 0.55, 20, "#c9a44a"),
-        ["candle"]    = new("Candle", "surface", 1, 1, 0.2, 3, "#e8dcc0", Pickupable: true),
-        ["mug"]       = new("Mug", "surface", 1, 1, 0.12, 2, "#9a5a3a", Pickupable: true),
-        ["books"]     = new("Books", "surface", 1, 1, 0.15, 6, "#5a4a7a", Pickupable: true),
-        ["pot"]       = new("Small plant", "surface", 1, 1, 0.3, 5, "#4a7a44", Pickupable: true),
+            Station: "storage", OpenSegments: new[] { 0, 1, 2, 3, 4, 5, 6, 7 }, Model: "furniture/storageShelf"),
+        ["workbench"] = new("Workbench", "floor", 3, 2, 0.9, 50, "#7d5c36", Model: "furniture/workbench"),
+        ["fern"]      = new("Potted fern", "floor", 1, 1, 0.9, 15, "#3f7a3a", Model: "furniture/fern"),
+        ["torch"]     = new("Torch", "wall", 1, 1, 0.5, 5, "#c98a3a", Model: "furniture/torch"),
+        ["banner"]    = new("Banner", "wall", 1, 1, 1.4, 25, "#8a2f3a", Model: "furniture/banner"),
+        ["painting"]  = new("Painting", "wall", 1, 1, 0.6, 45, "#4a5a7a", Model: "furniture/painting"),
+        ["lantern"]   = new("Lantern", "ceiling", 1, 1, 0.55, 20, "#c9a44a", Model: "furniture/lantern"),
+        ["candle"]    = new("Candle", "surface", 1, 1, 0.2, 3, "#e8dcc0", Pickupable: true, Model: "furniture/candle"),
+        ["mug"]       = new("Mug", "surface", 1, 1, 0.12, 2, "#9a5a3a", Pickupable: true, Model: "furniture/mug"),
+        ["books"]     = new("Books", "surface", 1, 1, 0.15, 6, "#5a4a7a", Pickupable: true, Model: "furniture/books"),
+        ["pot"]       = new("Small plant", "surface", 1, 1, 0.3, 5, "#4a7a44", Pickupable: true, Model: "furniture/pot"),
+        ["wallshelf"]  = new("Wall shelf", "wall", 1, 1, 0.1, 20, "#7a5232", Model: "furniture/wallshelf"),
+        ["chandelier"] = new("Chandelier", "ceiling", 2, 2, 0.7, 70, "#3d4047", Model: "furniture/chandelier"),
+        // Work stations: open through the working day (segments 2-5).
+        ["forge"]       = new("Forge and anvil", "floor", 4, 3, 2.2, 160, "#6a6a6a",
+            Station: "blacksmith", OpenSegments: new[] { 2, 3, 4, 5 },
+            Model: "furniture/forge", Group: "Work"),
+        ["doctorTable"] = new("Doctor's cot", "floor", 2, 4, 1.75, 120, "#e3dac6",
+            Station: "doctor", OpenSegments: new[] { 2, 3, 4, 5 },
+            Model: "furniture/doctorTable", Group: "Work"),
+        // Kits from the web version, same ids and sizes, so its saves load here.
+        // Dungeon: KayKit Dungeon Remastered 1.0 (CC0), drawn at half size.
+        ["propChest"] = new("Dungeon chest", "floor", 2, 2, 0.65, 60, "#7a5232",
+            Model: "dungeon/kaykit-chest", Group: "Dungeon", Scale: 0.5),
+        ["propBarrel"] = new("Dungeon barrel", "floor", 1, 1, 0.51, 15, "#7a5232",
+            Model: "dungeon/kaykit-barrel_small", Group: "Dungeon", Scale: 0.5),
+        ["propCrate"] = new("Dungeon crate", "floor", 2, 2, 0.75, 20, "#7a5232",
+            Model: "dungeon/kaykit-box_large", Group: "Dungeon", Scale: 0.5),
+        ["propTrunk"] = new("Dungeon trunk", "floor", 1, 1, 0.36, 25, "#7a5232",
+            Model: "dungeon/kaykit-trunk_medium_B", Group: "Dungeon", Scale: 0.5),
+        ["propTableLong"] = new("Long table", "floor", 2, 4, 0.5, 50, "#7a5232",
+            Station: "eat", OpenSegments: new[] { 1, 7 },
+            Model: "dungeon/kaykit-table_long", Group: "Dungeon", Scale: 0.5),
+        ["propChair"] = new("Dungeon chair", "floor", 1, 1, 0.61, 20, "#7a5232",
+            Model: "dungeon/kaykit-chair", Group: "Dungeon", Scale: 0.5),
+        ["propShelf"] = new("Dungeon shelf", "wall", 2, 1, 0.23, 30, "#7a5232",
+            Model: "dungeon/kaykit-shelf_large", Group: "Dungeon", Scale: 0.5),
+        ["propBed"] = new("Dungeon bed", "floor", 3, 4, 0.85, 90, "#7a5232",
+            Station: "sleep", OpenSegments: new[] { 8, 9, 10, 11, 12, 13, 14, 15 },
+            Model: "dungeon/kaykit-bed_decorated", Group: "Dungeon", Scale: 0.5),
+        ["propKeg"] = new("Dungeon keg", "floor", 2, 2, 1.03, 35, "#7a5232",
+            Model: "dungeon/kaykit-keg", Group: "Dungeon", Scale: 0.5),
+        ["propCoinStack"] = new("Coin stack", "floor", 2, 2, 0.58, 200, "#7a5232",
+            Model: "dungeon/kaykit-coin_stack_large", Group: "Dungeon", Scale: 0.5),
+        ["propStool"] = new("Dungeon stool", "floor", 1, 1, 0.25, 10, "#7a5232",
+            Model: "dungeon/kaykit-stool", Group: "Dungeon", Scale: 0.5),
+        ["propCandles"] = new("Triple candles", "floor", 1, 1, 0.44, 8, "#7a5232",
+            Model: "dungeon/kaykit-candle_triple", Group: "Dungeon", Scale: 0.5),
+        // Tavern and cave: this project's own generated kits.
+        ["tavernRoundTable"] = new("Round table", "floor", 3, 3, 0.92, 40, "#7d5a34",
+            Station: "eat", OpenSegments: new[] { 1, 7 },
+            Model: "tavern/tavern-round-table", Group: "Tavern"),
+        ["tavernLongTable"] = new("Long table", "floor", 5, 2, 0.93, 55, "#7d5a34",
+            Station: "eat", OpenSegments: new[] { 1, 7 },
+            Model: "tavern/tavern-long-table", Group: "Tavern"),
+        ["tavernBench"] = new("Bench", "floor", 4, 1, 0.51, 25, "#7d5a34",
+            Model: "tavern/tavern-bench", Group: "Tavern"),
+        ["tavernStool"] = new("Stool", "floor", 1, 1, 0.53, 12, "#7d5a34",
+            Model: "tavern/tavern-stool", Group: "Tavern"),
+        ["tavernBarCounter"] = new("Curved bar counter", "floor", 9, 4, 1.42, 220, "#7d5a34",
+            Model: "tavern/tavern-bar-counter", Group: "Tavern"),
+        ["tavernBarrelShelf"] = new("Barrel shelf", "floor", 6, 2, 2.21, 180, "#7d5a34",
+            Model: "tavern/tavern-barrel-shelf", Group: "Tavern"),
+        ["tavernBarrel"] = new("Barrel", "floor", 2, 2, 0.87, 30, "#7d5a34",
+            Model: "tavern/tavern-barrel", Group: "Tavern"),
+        ["tavernBarrelStack"] = new("Barrel stack", "floor", 4, 3, 1.67, 90, "#7d5a34",
+            Model: "tavern/tavern-barrel-stack", Group: "Tavern"),
+        ["tavernCauldron"] = new("Cauldron", "floor", 3, 3, 1.53, 140, "#7d5a34",
+            Station: "cook", OpenSegments: new[] { 0, 1, 6, 7 },
+            Model: "tavern/tavern-cauldron", Group: "Tavern"),
+        ["tavernFireplace"] = new("Fireplace", "floor", 5, 3, 2.79, 260, "#7d5a34",
+            Model: "tavern/tavern-fireplace", Group: "Tavern"),
+        ["tavernDragonHead"] = new("Dragon-head fireplace", "floor", 6, 5, 3.43, 600, "#7d5a34",
+            Model: "tavern/tavern-dragon-head", Group: "Tavern"),
+        ["tavernRailing"] = new("Balcony railing", "floor", 6, 1, 1.26, 70, "#7d5a34",
+            Model: "tavern/tavern-railing", Group: "Tavern"),
+        ["tavernStairs"] = new("Tavern stairs", "floor", 4, 6, 2.68, 160, "#7d5a34",
+            Model: "tavern/tavern-stairs", Group: "Tavern",
+            Solids: StairBoxes()),
+        ["tavernNoticeBoard"] = new("Notice board", "floor", 4, 1, 2.09, 45, "#7d5a34",
+            Model: "tavern/tavern-notice-board", Group: "Tavern"),
+        ["tavernLantern"] = new("Lantern post", "floor", 2, 2, 2.24, 35, "#7d5a34",
+            Model: "tavern/tavern-lantern", Group: "Tavern"),
+        ["tavernTabletopSet"] = new("Mugs + plates", "floor", 2, 2, 0.35, 10, "#7d5a34",
+            Model: "tavern/tavern-tabletop-set", Group: "Tavern", Flat: true),
+        ["tavernPlankFloor"] = new("Wood plank floor", "floor", 8, 8, 0.1, 30, "#7d5a34",
+            Model: "tavern/tavern-plank-floor", Group: "Tavern", Flat: true),
+        ["tavernStoneFloor"] = new("Stone tile floor", "floor", 8, 8, 0.1, 35, "#7d5a34",
+            Model: "tavern/tavern-stone-floor", Group: "Tavern", Flat: true),
+        ["caveFacade"] = new("Cave facade", "floor", 19, 5, 5.0, 300, "#527a3e",
+            Model: "cave/cave-facade", Group: "Cave",
+            Solids: new LocalBox[] { new(new(-4.75, 0, -1.1), new(-2.2, 5.6, 1.1)), new(new(2.2, 0, -1.1), new(4.75, 5.6, 1.1)), new(new(-2.2, 4, -1.1), new(2.2, 5.6, 1.1)) }),
+        ["caveTunnel"] = new("Cave tunnel", "floor", 9, 14, 4.6, 200, "#527a3e",
+            Model: "cave/cave-tunnel", Group: "Cave",
+            Solids: new LocalBox[] { new(new(-2.3, 0, -3.5), new(-2, 4.8, 3.5)), new(new(2, 0, -3.5), new(2.3, 4.8, 3.5)), new(new(-2, 0, -3.5), new(2, 4.8, -3.3)), new(new(-2, 4, -3.5), new(2, 4.8, 3.5)) }),
+        ["caveVines"] = new("Vine curtain", "floor", 17, 1, 5.5, 60, "#527a3e",
+            Model: "cave/vine-curtain", Group: "Cave", Flat: true),
+        ["fernCluster"] = new("Fern cluster", "floor", 4, 4, 0.95, 20, "#527a3e",
+            Model: "cave/fern-cluster", Group: "Cave"),
+        ["mossBoulder"] = new("Moss boulder", "floor", 3, 2, 0.85, 30, "#527a3e",
+            Model: "cave/moss-boulder", Group: "Cave"),
     };
+
+    // The six treads of the tavern stairs model, so they can be climbed.
+    private static LocalBox[] StairBoxes()
+    {
+        var steps = new LocalBox[6];
+        for (int i = 0; i < 6; i++)
+            steps[i] = new(new(-0.75, 0, 0.83 - i * 0.42), new(0.75, 0.25 + i * 0.25, 1.27 - i * 0.42));
+        return steps;
+    }
 
     // Cell stamps from JS STAMPS + PARKOUR_STAMPS (sizes in 0.5 m cells).
     public static readonly IReadOnlyDictionary<string, StampDef> Stamps =

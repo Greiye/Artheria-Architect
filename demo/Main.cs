@@ -170,7 +170,10 @@ public partial class Main : Node3D
         // Furniture stations: pawn cooks/eats/stores/sleeps here.
         _world.PlaceDecor(BuilderOps.DecorJson("stove", new Vec3(-3, 0.5, 2.5), Math.PI / 2));
         _world.PlaceDecor(BuilderOps.DecorJson("storageShelf", new Vec3(3.25, 0.5, 2.5), -Math.PI / 2));
-        _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(1.5, 1.8, 3.8), 0));
+        _world.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(1.5, 2, 3.925), Math.PI));
+        // Work stations: the doctor's cot inside, the forge in the open west of the house.
+        _world.PlaceDecor(BuilderOps.DecorJson("doctorTable", new Vec3(2.9, 0.5, 0.5), -Math.PI / 2));
+        _world.PlaceDecor(BuilderOps.DecorJson("forge", new Vec3(-6, 0, 0), -Math.PI / 2));
         _target = new Vector3(0, 1.2f, 0);
         _dist = 24f;
         AfterLoad();
@@ -359,6 +362,9 @@ public partial class Main : Node3D
     {
         Vector3 o = _camera.ProjectRayOrigin(screen);
         Vector3 d = _camera.ProjectRayNormal(screen);
+        // Walls down: start below the cut, so hidden roofs and walls can't be hit.
+        if (HideCut() is { } cut && o.Y > cut && d.Y < -0.0001f)
+            o += d * (((float)cut - 0.001f - o.Y) / d.Y);
         float bestT = float.MaxValue;
         Hit best = default;
         if (d.Y < -0.0001f)
@@ -434,6 +440,7 @@ public partial class Main : Node3D
         tHit = tmin;
         normal = axis switch
         {
+            -1 => Vector3.Up, // ray starts inside: the walls-down cut runs through it
             0 => new Vector3(sign, 0, 0),
             1 => new Vector3(0, sign, 0),
             _ => new Vector3(0, 0, sign),
@@ -532,11 +539,6 @@ public partial class Main : Node3D
         return best;
     }
 
-    private Vec3 DecorTarget(Hit hit) => new(
-        Math.Round(hit.Point.X / 0.5) * 0.5,
-        Math.Max(0, hit.Point.Y),
-        Math.Round(hit.Point.Z / 0.5) * 0.5);
-
     private void UpdateGhost(Vector2 screen)
     {
         var hit = Raycast(screen);
@@ -567,9 +569,8 @@ public partial class Main : Node3D
             }
             case ToolKind.Decor:
             {
-                var json = BuilderOps.DecorJson(_toolId, DecorTarget(hit), _yawSteps * BuildWorld.StepRad);
-                var b = MeshBuilder.DecorBounds(json)!.Value;
-                _renderer.SetGhost(new List<(Vector3, Vector3)> { (V(b.min), V(b.max)) }, true);
+                var (pos, yaw, valid) = DecorPlacement(hit);
+                _renderer.SetDecorGhost(_toolId, pos, yaw, valid);
                 break;
             }
             case ToolKind.Paint:
@@ -634,8 +635,18 @@ public partial class Main : Node3D
             }
             case ToolKind.Decor:
             {
-                var pos = DecorTarget(hit);
-                _world.PlaceDecor(BuilderOps.DecorJson(_toolId, pos, _yawSteps * BuildWorld.StepRad));
+                var (pos, yaw, valid) = DecorPlacement(hit);
+                if (!valid)
+                {
+                    _hintLabel.Text = BuilderCatalog.Decor[_toolId].Rule switch
+                    {
+                        "wall" => "Point at the side of a wall.",
+                        "ceiling" => "Needs a ceiling or roof above.",
+                        _ => "Point at a floor.",
+                    };
+                    break;
+                }
+                _world.PlaceDecor(BuilderOps.DecorJson(_toolId, pos, yaw));
                 _renderer.RebuildChunks(_world, MeshBuilder.ChunksForBox(
                     pos - new Vec3(2, 0, 2), pos + new Vec3(2, 2, 2)), HideCut());
                 RebuildHitBoxes();

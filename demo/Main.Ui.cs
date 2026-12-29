@@ -180,6 +180,13 @@ public partial class Main
             _groupBtns.Add((b, g));
             _groupRow.AddChild(b);
         }
+        foreach (string group in FurnishGroups)
+        {
+            string g = group;
+            var b = MakeBtn(g, () => { _furnishGroup = g; RebuildTools(); RefreshButtonStates(); });
+            _groupBtns.Add((b, g));
+            _groupRow.AddChild(b);
+        }
 
         var scroll = new ScrollContainer
         {
@@ -300,12 +307,17 @@ public partial class Main
         }
         else if (_tab == "Furnish")
         {
-            foreach (var (id, def) in BuilderCatalog.Decor)
+            foreach (var (id, def) in BuilderCatalog.Decor.Where(d => d.Value.Group == _furnishGroup))
                 yield return (ToolKind.Decor, id, def.Name, def.Station is { } tag
                     ? $"Station: {tag}. Click to place. R rotates. Pawn/NPCs use it on the segment clock."
                     : def.Pickupable
-                        ? "Pickup-ready small prop (metadata only; this demo has no player pickup interaction). Click to place. R rotates."
-                        : "Click to place furniture. R rotates.");
+                        ? "Small prop: click a table or shelf. In Play, E picks it up. R rotates."
+                        : def.Rule switch
+                        {
+                            "wall" => "Click a wall. It hangs flat and faces the room.",
+                            "ceiling" => "Click the floor below. It hangs from the ceiling or roof.",
+                            _ => "Click to place furniture. R rotates.",
+                        });
         }
     }
 
@@ -313,7 +325,9 @@ public partial class Main
     {
         foreach (var child in _toolGrid.GetChildren()) child.QueueFree();
         _toolBtns.Clear();
-        _groupRow.Visible = _tab == "Build";
+        _groupRow.Visible = _tab is "Build" or "Furnish";
+        foreach (var (btn, id) in _groupBtns)
+            btn.Visible = FurnishGroups.Contains(id) == (_tab == "Furnish");
         foreach (var (kind, id, label, hint) in ToolDefs())
         {
             var k = kind; string i = id, h = hint;
@@ -341,7 +355,7 @@ public partial class Main
                         id == current ? 1 : 0));
         }
         Mark(_tabBtns, _tab);
-        Mark(_groupBtns, _group);
+        Mark(_groupBtns, _tab == "Furnish" ? _furnishGroup : _group);
         Mark(_toolBtns, $"{_tool}:{_toolId}");
         foreach (var (btn, id) in _matBtns)
         {
