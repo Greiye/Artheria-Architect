@@ -13,13 +13,9 @@ enum Channel { DECAY, GROWTH }
 const CELL := 0.5
 const RADII := { "small": 0.6, "medium": 1.25, "large": 2.5 }
 
-# Cell keys are packed like BuildWorld's, so a step along an axis is an addition.
-const _OFF := 1024
-const _SPAN := 2048
-const _YS := 512
-const _YOFF := 128
-const _DX := _SPAN * _YS
-const _DZ := _YS
+# One cell along x or z, as NodeKey packs keys.
+const _DX := 2048 * 512
+const _DZ := 512
 const _LEVELS := 17 # saved levels are 0-15, times this
 
 ## key -> decay | growth << 8. Cells with neither are absent.
@@ -36,17 +32,8 @@ var _reach_keys := PackedInt64Array()
 var _reach_falloff := PackedFloat32Array()
 
 
-static func key(x: int, y: int, z: int) -> int:
-	return ((x + _OFF) * _SPAN + (z + _OFF)) * _YS + y + _YOFF
-
-
-static func cell_of(k: int) -> Vector3i:
-	var t := k / _YS
-	return Vector3i(t / _SPAN - _OFF, k % _YS - _YOFF, t % _SPAN - _OFF)
-
-
 static func key_at(p: Vector3) -> int:
-	return key(floori(p.x / CELL), floori(p.y / CELL), floori(p.z / CELL))
+	return NodeKey.cell(floori(p.x / CELL), floori(p.y / CELL), floori(p.z / CELL))
 
 
 func is_empty() -> bool:
@@ -121,6 +108,18 @@ func apply(edits: Dictionary, forward: bool) -> void:
 	version += 1
 
 
+## Lay another set of levels over this one, its keys shifted. Returns edits as
+## end_stroke does.
+func stamp(from: Weathering, shift: int) -> Dictionary:
+	var edits := {}
+	for k in from.levels:
+		var old: int = levels.get(k + shift, 0)
+		if old != from.levels[k]:
+			edits[k + shift] = [old, from.levels[k]]
+	apply(edits, true)
+	return edits
+
+
 static func _round(v: int) -> int:
 	return roundi(v / float(_LEVELS)) * _LEVELS
 
@@ -153,7 +152,7 @@ func _find_reach(hit: Vector3, normal: Vector3, radius: float,
 	while head < queue.size():
 		var k := queue[head]
 		head += 1
-		var centre := (Vector3(cell_of(k)) + Vector3.ONE * 0.5) * CELL
+		var centre := (Vector3(NodeKey.cell_of(k)) + Vector3.ONE * 0.5) * CELL
 		var d := maxf(0.0, centre.distance_to(at) - CELL * 0.5)
 		if d >= radius and k != start:
 			continue
@@ -186,7 +185,7 @@ func to_json() -> Array:
 	var keys := levels.keys()
 	var cells: Array[Vector3i] = []
 	for k: int in keys:
-		cells.append(cell_of(k))
+		cells.append(NodeKey.cell_of(k))
 	cells.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
 		if a.y != b.y: return a.y < b.y
 		if a.z != b.z: return a.z < b.z
@@ -196,7 +195,7 @@ func to_json() -> Array:
 	for c in cells:
 		if c != next:
 			rows.append([c.x, c.y, c.z, ""])
-		var v := levels[key(c.x, c.y, c.z)]
+		var v := levels[NodeKey.cell(c.x, c.y, c.z)]
 		rows[-1][3] += "%x%x" % [roundi((v & 255) / float(_LEVELS)), roundi((v >> 8) / float(_LEVELS))]
 		next = c + Vector3i(1, 0, 0)
 	return rows
@@ -221,4 +220,4 @@ func load_json(data: Variant) -> void:
 		for i in text.length() / 2:
 			var d := text.substr(i * 2, 1).hex_to_int() * _LEVELS
 			var g := text.substr(i * 2 + 1, 1).hex_to_int() * _LEVELS
-			_put(key(int(row[0]) + i, int(row[1]), int(row[2])), d | g << 8)
+			_put(NodeKey.cell(int(row[0]) + i, int(row[1]), int(row[2])), d | g << 8)

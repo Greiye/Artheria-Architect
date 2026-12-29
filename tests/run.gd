@@ -7,6 +7,7 @@ const SUITES := {
 	"features": preload("feature_tests.gd"),
 	"nav": preload("nav_tests.gd"),
 	"logic": preload("logic_tests.gd"),
+	"weather": preload("weather_tests.gd"),
 }
 
 

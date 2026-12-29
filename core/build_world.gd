@@ -11,7 +11,7 @@ const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
 const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links"]
+	"decor", "markers", "roofs", "stations", "links", "weather"]
 
 
 ## Output of one machine part feeds another. Port is "" except "reset" on a latch.
@@ -33,6 +33,7 @@ class EditRecord:
 	var lists_before: Dictionary[StringName, Array] = {}
 	var lists_after: Dictionary[StringName, Array] = {}
 	var ground := {}
+	var weather := {}
 	## Machine parts that had something to hold on to before the ground moved.
 	var mounted: Array[int] = []
 
@@ -54,6 +55,8 @@ var roofs: Array = []:
 				_roof_defs[i] = r
 ## Signal links between machine parts (decor ids), see LogicSim.
 var links: Array = []
+## Decay and overgrowth on the surfaces.
+var weathering := Weathering.new()
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -77,6 +80,7 @@ func can_redo() -> bool:
 # ---------- one edit ----------
 func _begin() -> void:
 	end_terrain_stroke()  # an open brush stroke is its own undo step
+	end_weather_stroke()
 	_rec = EditRecord.new()
 	for list in TRACKED:
 		_rec.lists_before[list] = get(list).duplicate()
@@ -99,12 +103,16 @@ func _commit() -> Array[int]:
 			r.lists_before.erase(list)
 		else:
 			r.lists_after[list] = get(list).duplicate()
-	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty()):
-		_undo.append(r)
-		if _undo.size() > UNDO_LIMIT:
-			_undo.pop_front()
-		_redo.clear()
+	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty() and r.weather.is_empty()):
+		_keep(r)
 	return r.collapsed
+
+
+func _keep(r: EditRecord) -> void:
+	_undo.append(r)
+	if _undo.size() > UNDO_LIMIT:
+		_undo.pop_front()
+	_redo.clear()
 
 
 ## Throw the open edit away and put everything back.
@@ -124,6 +132,7 @@ func _restore(r: EditRecord, forward: bool) -> void:
 			_restore_decor(lists[list])
 		else:
 			set(list, lists[list].duplicate())
+	weathering.apply(r.weather, forward)
 	if r.ground.is_empty():
 		update_support()
 	else:
@@ -149,6 +158,7 @@ func _restore_decor(list: Array) -> void:
 
 func undo() -> bool:
 	end_terrain_stroke()
+	end_weather_stroke()
 	if _undo.is_empty():
 		return false
 	var r: EditRecord = _undo.pop_back()
@@ -159,6 +169,7 @@ func undo() -> bool:
 
 func redo() -> bool:
 	end_terrain_stroke()
+	end_weather_stroke()
 	if _redo.is_empty():
 		return false
 	var r: EditRecord = _redo.pop_back()
@@ -537,6 +548,23 @@ func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: Strin
 	return ""
 
 
+# ---------- decay and overgrowth ----------
+## One brush dab on a surface; an amount below 0 cleans. Dabs collect until
+## end_weather_stroke, so a whole drag is one undo step. Nothing is rebuilt.
+func brush_weather(channel: Weathering.Channel, hit: Vector3, normal: Vector3, radius: float, amount: float) -> bool:
+	if not weathering.in_stroke():
+		end_terrain_stroke()
+	return weathering.dab(channel, hit, normal, radius, amount, cells, walls)
+
+
+func end_weather_stroke() -> void:
+	var edits := weathering.end_stroke()
+	if not edits.is_empty():
+		var r := EditRecord.new()
+		r.weather = edits
+		_keep(r)
+
+
 # ---------- smooth roofs ----------
 ## Readable roofs. They are shared: copy one before changing it.
 func roof_defs() -> Array[RoofDef]:
@@ -719,6 +747,7 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	if not part.world.roof_defs().is_empty():
 		roofs = roofs + part.world.roof_defs().map(
 				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
+	_rec.weather = weathering.stamp(part.world.weathering, shift)
 	if not _rec.ground.is_empty():
 		recompute()
 	_settle()
@@ -784,6 +813,8 @@ func serialize(include_extra := true) -> Dictionary:
 	if not links.is_empty():
 		save["links"] = links.map(func(l: LogicLink) -> Array:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	if not weathering.is_empty():
+		save["weather"] = weathering.to_json()
 	if include_extra:
 		save.merge(extra_fields.duplicate(true), true)
 	return save
@@ -838,6 +869,7 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	weathering.load_json(data.get("weather"))
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):

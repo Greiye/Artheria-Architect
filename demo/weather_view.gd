@@ -36,7 +36,7 @@ func sync(w: Weathering) -> void:
 		return
 	if fits:
 		for k in w.dirty:
-			if not _inside(Weathering.cell_of(k)) and w.levels.has(k):
+			if not _inside(NodeKey.cell_of(k)) and w.levels.has(k):
 				fits = false
 				break
 	if fits:
@@ -59,7 +59,7 @@ func _write(c: Vector3i, v: int) -> void:
 func _update(w: Weathering) -> void:
 	var touched := {}
 	for k in w.dirty:
-		var c := Weathering.cell_of(k)
+		var c := NodeKey.cell_of(k)
 		if _inside(c):
 			_write(c, w.levels.get(k, 0))
 			touched[c.y - _origin.y] = true
@@ -71,7 +71,7 @@ func _rebuild(w: Weathering) -> void:
 	var lo := Vector3i.MAX
 	var hi := Vector3i.MIN
 	for k in w.levels:
-		var c := Weathering.cell_of(k)
+		var c := NodeKey.cell_of(k)
 		lo = lo.min(c)
 		hi = hi.max(c)
 	_origin = lo - Vector3i(PAD, 2, PAD)
@@ -83,7 +83,7 @@ func _rebuild(w: Weathering) -> void:
 		bytes.resize(_size.x * _size.z * 2)
 		_layers.append(bytes)
 	for k in w.levels:
-		var c := Weathering.cell_of(k)
+		var c := NodeKey.cell_of(k)
 		if _inside(c):
 			_write(c, w.levels[k])
 	var images: Array[Image] = []

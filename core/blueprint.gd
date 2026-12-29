@@ -81,6 +81,11 @@ static func make(from: BuildWorld, keys: Array, p_name: String) -> Blueprint:
 	b.world.decor = move_decor(from.decor.filter(func(d: Variant) -> bool:
 		return d is Dictionary and mine.call(d.get("pos"), 0.3)), 0, -lo)
 	b.world.add_links(from.links)  # only those with both ends inside
+	# Surfaces take their age from the air cell in front, so one cell further out.
+	var near := box.grow(C / 2)
+	for c in from.weathering.levels:
+		if near.has_point((Vector3(NodeKey.cell_of(c)) + Vector3.ONE / 2) * C):
+			b.world.weathering.levels[QuarterTurn.key(c, 0, -lo)] = from.weathering.levels[c]
 	b.world.markers = move_markers(from.markers.filter(func(m: Variant) -> bool: return mine.call(m, 0.5)), 0, -lo)
 	b.world.roofs = from.roof_defs().filter(func(r: RoofDef) -> bool:
 		return box.grow(0.1).has_point(Vector3((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2))
@@ -106,6 +111,8 @@ func turn(r: int) -> Turned:
 				Vector3(at.x, p.pos.y, at.y), QuarterTurn.yaw(p.yaw, r), p.pitch_steps, p.roll_steps))
 	w.decor = move_decor(world.decor, r, Vector3i.ZERO)
 	w.add_links(world.links)
+	for k in world.weathering.levels:
+		w.weathering.levels[QuarterTurn.key(k, r)] = world.weathering.levels[k]
 	w.markers = move_markers(world.markers, r, Vector3i.ZERO)
 	w.roofs = world.roof_defs().map(func(f: RoofDef) -> Dictionary: return f.turned(r).to_json())
 	t.ground = ground
@@ -188,6 +195,8 @@ func to_json() -> Dictionary:
 	var o := {"format": FORMAT, "version": VERSION, "name": name, "size": [size.x, size.y]}
 	if save.has("links"):
 		o["links"] = save.links
+	if save.has("weather"):
+		o["weather"] = save.weather
 	for field: String in ["cells", "walls", "pieces", "decor", "roofs", "markers", "mats"]:
 		o[field] = save.get(field, [])
 	if ground > 0:
