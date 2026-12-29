@@ -66,6 +66,15 @@ static func run(t: RefCounted) -> void:
 	t.check(works.load_table(JSON.stringify(BuildingExport.to_json(Scenes.make("traps")).machines)) and not works.marks
 			and works.listing().size() == works.site.decor.size() and works.listing().any(func(row: Array) -> bool: return row[4]),
 			"a game can load the table as text")
+	var fell := []
+	works.dropped.connect(func(id: int, body: int) -> void: fell.append([id, body]))
+	var at := {}
+	for row: Array in works.listing():
+		at.get_or_add(row[1], []).append(row)
+	var over: Vector3 = at["trap_trapdoor"][0][3] + Vector3(0, 0.05, 0)
+	for i in 60:
+		works.step(1 / 30.0, [3, BODY], [at["logic_hidden_plate"][2][3], over])
+	t.check(fell == [[at["trap_trapdoor"][0][0], BODY]], "trapdoor: says once who stood on it %s" % str(fell))
 	works.free()
 
 	var plain := BuildingExport.to_json(Scenes.make("seed"))

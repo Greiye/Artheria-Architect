@@ -8,6 +8,8 @@ extends Node3D
 ## A trap hurt a body. amount is health: a whole hit, or this frame's share of damage
 ## that runs on. first: a new strike, not more of the last one.
 signal harmed(id: int, body: int, harm: String, amount: float, first: bool)
+## A trapdoor starts to open under a body.
+signal dropped(id: int, body: int)
 
 const Part := MachineCatalog.Kind
 const ACCENT := Color(0.16, 0.75, 0.72)
@@ -307,6 +309,11 @@ func _step_signals(delta: float) -> void:
 		var open := sim.openness(id)
 		var node := _movers[id]
 		if _lids.has(id):
+			if open > 0 and traps.is_shut(id):
+				var above := PartShape.saved_bounds(site.part(id)).grow(0.1)
+				for i in feet.size():
+					if above.has_point(feet[i]):
+						dropped.emit(id, bodies[i])
 			traps.swing(id, open)
 		elif _doors.has(id):
 			if node.rotation.y != -open * PI / 2:

@@ -252,6 +252,10 @@ func swing(id: int, open: float) -> void:
 		_movers[id].rotation.z = angle
 
 
+func is_shut(id: int) -> bool:
+	return _movers[id].rotation.z == 0
+
+
 func open_chest(id: int, open: bool) -> void:
 	_movers[id].rotation_degrees.x = -75.0 if open else 0.0
 
