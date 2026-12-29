@@ -142,6 +142,9 @@ static func _pieces() -> Dictionary[String, PieceDef]:
 		"eave45": _p("Eave trim 45", "roof", 1, 2, 0.08, 0.5, {pitch = -PI / 4, tags = ["roofkit"]}),
 		# Frames for carved 1 m holes.
 		"doorFrame": _p("Door + frame", "opening", 2, 1, 2, 0.15, {shape = "door", tags = ["opening"]}),
+		# Hung by reactions: the leaves stand open, so people walk through.
+		"doorOpen": _p("Open door", "opening", 2, 1, 2, 0.15, {shape = "doorOpen", tags = ["opening"]}),
+		"doorOpenWide": _p("Open double door", "opening", 4, 2, 2, 0.15, {shape = "doorOpen", tags = ["opening"]}),
 		"windowFrame": _p("Window frame", "opening", 1, 1, 1, 0.15, {shape = "window", tags = ["opening"]}),
 		"zipLine": _p("Zip line 8m", "cable", 2, 0.04, 0.04, sqrt(68.0),
 				{pitch = -atan2(2, 8), passable = true}),

@@ -61,6 +61,8 @@ func play() -> void:
 	m.camera.dist = 12
 	m.camera.target = position + Vector3.UP
 	m.camera.look()
+	m.hidden.playing = true
+	m.moods.playing = true
 	m.tools.cancel()
 	m.ui.refresh_buttons()
 	m.say("Play: WASD move, into a ladder to climb · Shift sprint · Space jump · E use or pick/drop · Esc return to build")
@@ -72,6 +74,8 @@ func stop(restore := true) -> void:
 		return
 	playing = false
 	visible = false
+	m.hidden.playing = false
+	m.moods.playing = false
 	_jump = false
 	_hold("")
 	m.ui.refresh_buttons()
@@ -136,6 +140,7 @@ func _physics_process(delta: float) -> void:
 		var to := Vector3(ladder.x - position.x, 0, ladder.z - position.z).normalized()
 		velocity.y = CLIMB if move.dot(to) > 0.5 else maxf(velocity.y, -CLIMB)
 	move_and_slide()
+	m.hidden.enter(position)
 	if move != Vector3.ZERO:
 		rotation.y = atan2(-move.x, -move.z)
 	m.camera.target = position + Vector3.UP

@@ -26,7 +26,7 @@ class Palette:
 		return _index[css]
 
 
-static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> MeshData:
+static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims := false) -> MeshData:
 	const C := Catalog.CELL
 	var m := MeshData.new()
 	var pal := Palette.new()
@@ -49,7 +49,7 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> Mes
 			if Catalog.pieces[p.def_id].kind == "stairs":
 				stairs.append(p)
 			else:
-				_add_piece(m, p, pal.colors[mats[k]], pal.uvs[mats[k]])
+				_add_piece(m, p, pal.colors[mats[k]], pal.uvs[mats[k]], world.joined.get(k - NodeKey.PIECE, 0))
 			continue
 		if k < 0:
 			var b := (-k - 1) >> 1
@@ -131,6 +131,8 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> Mes
 				m.face([o, o + du, o + du + dv, o + dv], normal, pal.colors[tint], pal.uvs[tint])
 			else:
 				m.face([o, o + dv, o + du + dv, o + du], normal, pal.colors[tint], pal.uvs[tint])
+	if trims:
+		Trims.add(m, world, chunk, hide_above)
 	if not stairs.is_empty():
 		m.solid_end = m.indices.size()
 		m.ramps = MeshData.new()
@@ -162,7 +164,7 @@ const CHANNEL := [[1, 2, 3, 4, 0], [6, 5, 9, 8, 7], [0, 1, 6, 5], [1, 2, 7, 6], 
 	[4, 0, 5, 9]]
 
 
-static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2) -> void:
+static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2, open := 0) -> void:
 	var size := Catalog.pieces[p.def_id].size
 	var h := size / 2
 	var solid := func(corners: Array, faces: Array, interior: Vector3) -> void:
@@ -186,8 +188,8 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 				corners.append_array([Vector3(x, h.y, -h.z), Vector3(x, low, 0), Vector3(x, h.y, h.z),
 						Vector3(x, -h.y, h.z), Vector3(x, -h.y, -h.z)])
 			solid.call(corners, CHANNEL, Vector3(0, -h.y + 0.05, 0))
-		"door", "window":
-			for b in frame_boxes(p.def_id):
+		"door", "doorOpen", "window":
+			for b in frame_boxes(p.def_id, open):
 				m.hexahedron(b, p.at, color, uv)
 		"ladder":
 			for b in Ladders.ladder_boxes(size):
@@ -205,19 +207,40 @@ static func _add_stairs(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: 
 
 
 ## Jambs and lintel, then a sill and glazing bars or a door leaf and its handle.
-static func frame_boxes(def_id: String) -> Array[AABB]:
+## `open`: sides of a window that run on into the next one, see FrameFitter; those get
+## half a glazing bar.
+static func frame_boxes(def_id: String, open := 0) -> Array[AABB]:
 	const J := 0.1
+	const BAR := 0.03  # half a glazing bar
 	var size := Catalog.pieces[def_id].size
 	var h := size / 2
+	if Catalog.pieces[def_id].shape == "window":
+		var bars: Array[AABB] = [
+			AABB(Vector3(-BAR, -h.y, -BAR), Vector3(2 * BAR, size.y, 2 * BAR)),
+			AABB(Vector3(-h.x, -BAR, -BAR), Vector3(size.x, 2 * BAR, 2 * BAR)),
+		]
+		for side: Array in [[FrameFitter.LEFT, 0, -1], [FrameFitter.RIGHT, 0, 1], [FrameFitter.DOWN, 1, -1],
+				[FrameFitter.UP, 1, 1]]:
+			var joined: bool = open & side[0] != 0
+			var axis: int = side[1]
+			var wide := BAR if joined else J
+			var at := -h
+			var box := size
+			if joined:
+				at.z = -BAR
+				box.z = 2 * BAR
+			box[axis] = wide
+			if side[2] > 0:
+				at[axis] = h[axis] - wide
+			bars.append(AABB(at, box))
+		return bars
 	var boxes: Array[AABB] = [
 		AABB(-h, Vector3(J, size.y, size.z)),
 		AABB(Vector3(h.x - J, -h.y, -h.z), Vector3(J, size.y, size.z)),
 		AABB(Vector3(-h.x, h.y - J, -h.z), Vector3(size.x, J, size.z)),
 	]
-	if Catalog.pieces[def_id].shape == "window":
-		boxes.append(AABB(-h, Vector3(size.x, J, size.z)))
-		boxes.append(AABB(Vector3(-0.03, -h.y, -0.03), Vector3(0.06, size.y, 0.06)))
-		boxes.append(AABB(Vector3(-h.x, -0.03, -0.03), Vector3(size.x, 0.06, 0.06)))
+	if Catalog.pieces[def_id].shape == "doorOpen":
+		boxes.append_array(PieceShape.open_leaves(size))
 	else:
 		boxes.append(AABB(Vector3(-h.x + J, -h.y, -0.03), Vector3(size.x - 2 * J, size.y - J, 0.06)))
 		boxes.append(AABB(Vector3(h.x - J - 0.16, -0.05, 0.03), Vector3(0.08, 0.08, 0.06)))

@@ -19,7 +19,9 @@ through the shared building-file contract.
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
-  present but disabled. Wall/room drag between grid points; stamps,
+  present but disabled. Wall/room drag between grid points; Floor lays
+  one slab per drag (flush on the ground, on top of walls, or extending the floor
+  it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
   walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
@@ -70,7 +72,7 @@ building file; a new station type is one decor def row. Work stations: forge
 (`blacksmith`) and doctor's cot (`doctor`), open segments 2-5; the pawn works the
 forge at segment 3 and the cot at 4 when the building has them. The demo pawn lives in the seed house on a segment table
 (cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
-the nearest open station, and idle auto-maintain (toggle, default on)
+the open station in the best-rated room (the nearest among equals), and idle auto-maintain (toggle, default on)
 seeks after 8 s without input. The pawn takes the shortest walk
 (`core/nav_grid.gd`): through doorways, up stairs, ramps and single blocks, and
 around furniture. A blue line shows the way, edits re-route it, and the segment
@@ -82,10 +84,60 @@ open. It climbs ladders, but does not jump.
 Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
 
+## Rooms
+
+A closed, roofed space is a room, named and rated by its furniture. **Rooms** in the
+top bar tints the floors and lists them, best first; click one to see its bonus and
+what the next star takes. Below the list: why a station is not in a room.
+
+- Closed: openings up to 2 m wide with wall above them count as doorways, a sill with
+  wall above as a window, and a machine door or portcullis always closes its gap.
+  Wider or full-height gaps join two spaces. At least 2 m2 of floor, half of it built
+  floor, 90% under a roof. Every storey and cellar is looked at.
+- Stars: the right furniture, enough extras, then space and light. 2 stars give +10%,
+  3 stars +25%. The numbers and room types are the tables in `core/room_types.gd`.
+- The pawn walks to the best-rated room it can reach. Exports carry a `rooms` field
+  (see below); no game reads it yet.
+- `core/rooms.gd` copies what it needs (about 4 ms for the tavern) and searches on a
+  worker thread (about 0.1 s), 0.3 s after the last edit.
+- Other per-room tools add their controls to `RoomPanel.rows`. Capture arg: `--rooms`.
+
+### Hidden rooms
+
+Select a room and switch on **Hidden until a door opens**. While you build it looks
+as usual; in Play it is a dark block until a swing door or portcullis in its walls
+starts to open, or the player gets in some other way. It then stays visible until
+the next Play.
+
+- Doors are found by where they stand (`core/hidden_rooms.gd`): nothing to link.
+- Per-room choices are saved in the world field `roomSettings`,
+  `[{"at": [x, y, z], "hidden": true}]`, on a half-metre floor cell of the room
+  (`core/room_settings.gd`). Undo and blueprints include them.
+- In an export, a hidden room's item in `rooms` has `"hidden": true` and `"doors"`,
+  the decor ids of the doors that reveal it. The games don't read these yet.
+
+### Room mood: light, fog and sound
+
+Select a room and pick a mood (Cosy, Smoky tavern, Cold crypt, Damp cave, Eerie, Holy)
+or set light, fog and sound yourself. A room without a mood looks as before.
+
+- Light is a `ReflectionProbe` box that only replaces the ambient light, so it stays
+  behind walls and casts no shadows. Fog is one box with an analytic shader. Rooms are
+  split into few boxes, up to 64 light boxes in view (`core/room_mood.gd`,
+  `demo/room_mood_view.gd`). Godot prepares the light boxes one by one: a big building
+  takes a second or two to light up after loading.
+- Sound fades between rooms. It follows the player in Play and the selected room while
+  its panel is open. The loops are CC0, 1.6 MB in all (`assets/sounds/CREDITS.md`).
+- Saved in `roomSettings` as `"mood": {...}`, with undo and blueprints. The games don't
+  read it yet.
+
+The sun, moon, sky and distance haze follow the segment clock (`core/day_cycle.gd`,
+`demo/day_rig.gd`). **Keep daylight** beside the clock holds the sun at 10:00 for building.
+
 ## Machines: logic gates and moving doors
 
 The **Machines** tab places parts and links their on/off signals. Nothing
-needs electricity. Press **Gatehouse** (key 3) for a working example.
+needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 
 | Group | Parts |
 |---|---|
@@ -108,6 +160,115 @@ needs electricity. Press **Gatehouse** (key 3) for a working example.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
   `time`), links are the optional world field `links`: `[from, to]` or
   `[from, to, "reset"]`, by decor id. The games do not run machines yet.
+
+## Decay and overgrowth brushes
+
+**Edit > Decay, Overgrowth, Clean.** Hold and drag over built surfaces; Shift
+cleans. Size is small, medium or large (0.6, 1.25, 2.5 m). One drag is one undo
+step. Blueprints, saves and exports carry it.
+
+- Only the look changes: no mesh, collider or support. Decay adds grime, cracks
+  and worn patches (plaster to brick, iron to rust, planks to dark wood);
+  overgrowth adds a green stain, then moss, thickest on top faces.
+- `core/weathering.gd` keeps two levels per 0.5 m cell of air beside a surface,
+  so the two sides of a thin wall age apart. `demo/weather_view.gd` uploads them
+  as a small texture array and `demo/shaders/weather.gdshaderinc` draws them.
+- Saved as the optional world field `weather`: rows of `[x, y, z, "dgdg..."]`
+  along x, one hex digit each of decay and growth per cell. Neither game draws it
+  yet. Furniture models and terrain don't age.
+
+## Traps
+
+Also in the **Machines** tab. Open **Examples > Trap hall** (key 5), press Play and walk
+to the chest at the far end.
+
+| Group | Parts |
+|---|---|
+| Hidden triggers | Tripwire (its wire runs to the wall opposite, up to 6 m), hidden plate (looks like the floor it lies on), rigged chest (on while open) |
+| Signal traps | Floor spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
+| Doors | **Adjust** a door or portcullis to hold it open until its signal comes, so it shuts behind you |
+
+- A trap warns, strikes, and is ready again after its time. **Adjust** steps that time;
+  the last step is once only. A second link from the same sender is its reset, and a
+  reset that stays on keeps the trap safe.
+- **Driven by a shaft:** saw, swinging blade, crusher, closing wall and boulder. Open
+  **Examples > Machine hall** (key 6). Start or stop them with a clutch. The boulder is the
+  other way round: a turning shaft holds it back, and it rolls when the shaft stops.
+- Red boxes show the danger zones while building. In Play they and the lamps are
+  hidden, and hits on the player are counted. Nothing is ever hurt.
+- `core/traps.gd` holds harm, strength, warning and reach as plain numbers.
+  `core/mech_traps.gd` works out where the driven ones are.
+  `Traps.hazards(world)` lists them in the format liquids use, plus timing. They are not in
+  exported files yet, because the games can't run the triggers and would take a trap
+  for one that is always on.
+
+## Rotating machines: shafts, cogs and belts
+
+Also in the **Machines** tab, with rules close to Create's. Open **Examples > Mill** (key 4) for
+a windmill and a treadwheel that grind grain.
+
+| Group | Parts |
+|---|---|
+| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub) |
+| Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
+| Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
+| Use power | Millstone |
+
+- **Place:** parts sit on a 0.5 m grid and hold on to each other, so click the end
+  of a shaft to extend it in mid-air. R turns a part.
+- **Hold H** over a part, or with one in hand, for a moving demo of how it works.
+- **Speed and power:** a small cog driven by a large one turns twice as fast. What
+  a part costs rises with its speed; a network that asks for more than its sources
+  give stops and shows amber. Sources that fight, impossible loops and anything over
+  256 rpm jam and show red. Point at a part with **Use** to read its numbers.
+- **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
+  steps a sensor through its speeds.
+- Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
+  `[from, to, "belt"]`. The games do not run machines yet.
+- `core/rotation_parts.gd` has the part table and placement, `core/rotation_sim.gd`
+  solves a network only when something in it changes, and `demo/rotation_view.gd`
+  spins everything on the GPU.
+
+## Electricity: dynamo, cables, shock floors and turrets
+
+**Machines > Electric** and **Machines > Traps**. Open **Examples > Vault** (key 7): a windmill's
+dynamo and a battery run shock floors and two turrets, and a lever cuts the power.
+
+| Part | What it does |
+|---|---|
+| Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
+| Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
+| Relay | Passes power. A signal switches it; **Adjust** picks on or off |
+| Insulator | Holds a cable up |
+| Shock floor | Uses 4. While live, 25 shock damage a second |
+| Turret | Uses 4. While live, turns to the player it can see within 9 m and shoots, 10 a hit |
+
+- **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
+- A network short of power with empty batteries goes dark until it has enough again.
+- Point at a part with **Use** to read what its network makes, uses and stores.
+- Saves: decor `elec_*`, `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
+  `[from, to, "cable"]`. The games do not run electricity yet.
+- `core/electric_sim.gd` solves networks only when parts, links or switches change,
+  `core/turret.gd` aims, `demo/electric_view.gd` draws.
+
+## Moving structures: winch, drawbridge and lift
+
+**Machines > Moving**. Open **Examples > Castle** (key 9): the bridge and gate shut at night, and two
+levers call a lift up the tower.
+
+| Part | What it does |
+|---|---|
+| Winch | **Link** its rope to a portcullis, up to 10 m. Raises it 1 m a turn; signals no longer move that gate |
+| Drawbridge | A 2.5 x 4 m deck, flush with the part's top. Up or down in 3 turns |
+| Lift | A 2.5 x 2 m platform, 1.5 m a turn. **Adjust** sets 2 to 10 m; it stops with headroom under a ceiling |
+
+- A shaft turning one way moves them out, the other way back, and they stay where it stops. Put a
+  gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
+- Nothing closes on the player or the pawn: a gate, bridge or lift waits until they have moved. A lift
+  carries the player in Play. The pawn does not plan its way over bridges or lifts yet.
+- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
+  `[from, to, "rope"]`. The games do not run them yet.
+- `core/movers.gd` moves them, `demo/mover_view.gd` draws.
 
 ## Slice status
 
@@ -177,7 +338,7 @@ Support is updated only around an edit: on the tavern, placing and undoing an
 880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
 on a worker thread. Colliders are made when Play starts, not on every edit.
 
-**Next:** electrical, pawn builder; slice 4 walk mode.
+**Next:** machines in exported files and the games, pawn builder; slice 4 walk mode.
 
 ## Export contract
 
@@ -195,7 +356,8 @@ on a worker thread. Colliders are made when Play starts, not on every edit.
 ```
 
 Optional wrapper fields (`power`, `fittings`, `decorDefs`) and optional world
-fields (`wires`, `wired`) pass through unchanged. `roofs` is written from the
+fields (`wires`, `wired`) pass through unchanged. `rooms` is worked
+out on export (type, name, stars, bonus, floor, area, cells, stations). `roofs` is written from the
 world's smooth roofs; `terrain` stays in saves and is left out of exports. Readers centre the footprint, ground the lowest point, and turn
 `front` toward the street.
 
@@ -241,6 +403,52 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   lowest point, so one with a cellar ends up raised by the cellar's depth.
 - New meshes (`core/roof_def.gd`, `core/terrain_mesh.gd`) wind clockwise seen from
   outside, Godot's front face.
+
+## Reacting doorways
+
+Paint a path (Terrain tab) up to a building and a doorway opens where it meets the
+wall; paint it through a wall and you get an open way, 2 m wide for a wide path. An
+outline shows it while you paint. Erase the path and the wall comes back.
+
+- **X** on an automatic doorway puts the wall back, paint included, and that spot then
+  stays plain; X again lets it react. **React** in the top bar turns new ones off.
+  Undo takes back the path and its doorway in one step.
+- Nothing opens where part of the building would fall, where something hangs or stands
+  in the way, or onto a floor more than one step up; the hint line says why. A doorway
+  you change by hand is yours from then on. Blueprints and loading never open anything.
+- `core/doorway_finder.gd` decides where, `core/reactions.gd` remembers what stood there,
+  `BuildWorld._react` changes the blocks inside the edit's own undo step. Only blocks
+  near the edit are looked at: 0.6 ms for a 5 m path in the tests.
+- Saves carry an optional world field `reactions`; exports leave it out and keep the
+  doorways as ordinary openings with a `doorOpen` or `doorOpenWide` piece.
+
+## Reacting windows
+
+With a window or door in hand, point at the side of a wall: it snaps in, and a click cuts
+the hole and hangs it. Taking it out closes the wall again.
+
+- Windows edge to edge are drawn as one, up to 3 m wide and 2 m tall. They stay separate
+  pieces in the save and in exports.
+- A window at floor level becomes an open door when there is floor or ground on both
+  sides and wall above.
+- **X** undoes the last of these that happened: a door goes back to a window, a joined
+  window to separate ones, any other to plain wall. X again brings it back.
+- Nothing is cut where part of the building would fall: in a small house, stone and marble carry 2 m of
+  windows, the other materials 3 m. Tilted, nudged or away from a wall, and with
+  **React** off, frames are placed freely as before.
+- `core/frame_fitter.gd` finds the holes and the joined windows. Cutting a window's hole
+  takes about 3 ms on the tavern.
+
+## Trims
+
+Openings the building made get a frame, ways through a curved top, masonry gets corner
+stones on every other row, and walls get a stone footing where they meet the ground.
+
+- `core/trims.gd` works them out from the blocks when a chunk is drawn. They go into the
+  chunk's own mesh, so there are no extra draw calls, and are never saved or exported.
+- Frames are stone on masonry and timber on everything else. Openings turned plain,
+  carved by hand or stamped from a blueprint have none.
+- **Textures** in the top bar turns them off together with the textures.
 
 ## Gables, roof kit, openings, flames
 
