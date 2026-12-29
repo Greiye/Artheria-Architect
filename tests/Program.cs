@@ -346,7 +346,9 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
 }
 
 
-// ---- winding regression: every emitted triangle faces outward ----
+// ---- winding regression: every triangle is clockwise seen from outside, Godot's
+// front side. So cross(b-a, c-a) points against the stored outward normal.
+// Counter-clockwise loses the near faces and turns collision inside out. ----
 {
     bool Outward(MeshData m)
     {
@@ -365,7 +367,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
             int n0 = m.Indices[i] * 3;
             double dot = cr[0] * m.Normals[n0] + cr[1] * m.Normals[n0 + 1]
                          + cr[2] * m.Normals[n0 + 2];
-            if (dot <= 0) return false;
+            if (dot >= 0) return false;
         }
         return m.Triangles > 0;
     }
@@ -374,6 +376,17 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
     var cellMesh = MeshBuilder.BuildAll(wc).Values.First();
     Check(cellMesh.Triangles == 12 && Outward(cellMesh),
         $"winding: isolated cell 6 faces outward ({cellMesh.Triangles} tris)");
+    // Independent of the stored normals: a closed clockwise solid has a
+    // negative signed volume, so a 0.5 m cell must measure -0.125.
+    double volume = 0;
+    for (int i = 0; i < cellMesh.Indices.Length; i += 3)
+    {
+        double X(int k, int axis) => cellMesh.Vertices[cellMesh.Indices[i + k] * 3 + axis];
+        volume += (X(0, 0) * (X(1, 1) * X(2, 2) - X(1, 2) * X(2, 1))
+                 + X(0, 1) * (X(1, 2) * X(2, 0) - X(1, 0) * X(2, 2))
+                 + X(0, 2) * (X(1, 0) * X(2, 1) - X(1, 1) * X(2, 0))) / 6;
+    }
+    Check(Math.Abs(volume + 0.125) < 1e-9, $"winding: cell is a clockwise solid ({volume:F3})");
     var ww = new BuildWorld();
     ww.Place(new[] { NodeKey.Wall(0, 0, 0, 0) }, "plaster");
     Check(Outward(MeshBuilder.BuildAll(ww).Values.First()),
@@ -400,7 +413,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
           && Math.Abs(Catalog.Pieces["gable45Wide"].Sy - 4) < 1e-12
           && Catalog.Pieces["gable30Block"].Sz == 0.5,
         $"gable: rise span/2*tan(pitch) (30:{g30.Sy:F3} 45:{g45.Sy:F3})");
-    // Every kit shape emits outward-wound triangles (vs stored normals).
+    // Every kit shape emits triangles that are clockwise from outside.
     foreach (string id in new[]
              {
                  "gable30", "gable45Wide", "ridge30", "ridge45", "hip30",
@@ -430,7 +443,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
                             u[0] * v[1] - u[1] * v[0] };
             int n0 = mesh.Indices[i] * 3;
             if (cr[0] * mesh.Normals[n0] + cr[1] * mesh.Normals[n0 + 1]
-                + cr[2] * mesh.Normals[n0 + 2] <= 0) outward = false;
+                + cr[2] * mesh.Normals[n0 + 2] >= 0) outward = false;
         }
         Check(pid > 0 && outward, $"roofkit: {id} placed pid={pid} outward={outward} tris={mesh.Triangles}");
     }
