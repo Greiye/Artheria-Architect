@@ -653,8 +653,8 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "ceiling: underside of the floor piece overhead, only where it covers");
     int stairs = w.PlacePiece("stairs", "wood", new Vec3(0, 1.5, -1), 0);
     if (w.Pieces.TryGetValue(stairs, out var sp))
-        Check(BuilderOps.PieceColumn(sp, 0, -1) is { } mid && Math.Abs((mid.lo + mid.hi) / 2 - 1.5) < 1e-6
-              && Math.Abs(mid.hi - mid.lo - 0.2 * Math.Sqrt(2)) < 1e-6 && BuilderOps.PieceColumn(sp, 3, 0) is null,
+        Check(PieceShape.Column(sp, PieceShape.Parts("stairs")[0], 0, -1) is { } mid && Math.Abs((mid.lo + mid.hi) / 2 - 1.5) < 1e-6
+              && Math.Abs(mid.hi - mid.lo - 0.2 * Math.Sqrt(2)) < 1e-6 && PieceShape.Column(sp, PieceShape.Parts("stairs")[0], 3, 0) is null,
             "pieces: vertical line through a 45 degree board");
 
     w = new BuildWorld();
@@ -675,6 +675,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
 }
 
 LogicTests.All(Check);
+NavTests.Run(Check);
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

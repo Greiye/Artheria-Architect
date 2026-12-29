@@ -55,8 +55,13 @@ building file; a new station type is one decor def row. Work stations: forge
 forge at segment 3 and the cot at 4 when the building has them. The demo pawn lives in the seed house on a segment table
 (cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
 the nearest open station, and idle auto-maintain (toggle, default on)
-seeks after 8 s without input. Pawn movement is straight-line (no
-pathfinding yet). Capture args: `--segment=N --walls-down --zoom=N
+seeks after 8 s without input. The pawn takes the shortest walk
+(`core/NavGrid.cs`): through doorways, up stairs, ramps and single blocks, and
+around furniture. A blue line shows the way, edits re-route it, and the segment
+panel lists stations it can't walk to ("No way to: ..."), which is a quick check
+that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
+block. Door slabs count as open; it does not jump, climb or use ladders.
+Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
 
 ## Machines: logic gates and moving doors

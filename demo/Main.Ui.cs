@@ -395,6 +395,7 @@ public partial class Main
             $"walls {_world.Walls.Count:N0} pieces {_world.Pieces.Count} decor {_world.Decor.Count}";
         RebuildMachines();
         RebuildFlames();
+        (_nav, _sinceEdit) = (null, 0); // the ways through may have changed
         _undoBtn.Disabled = !_world.CanUndo;
         _redoBtn.Disabled = !_world.CanRedo;
         RefreshSegmentUi();
