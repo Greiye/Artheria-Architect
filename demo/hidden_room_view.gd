@@ -22,9 +22,7 @@ func set_cut(hide_above_y: float) -> void:
 
 ## all: every room found, hidden or not.
 func sync(hidden: HiddenRooms, all: Array[Rooms.Room]) -> void:
-	for old: MeshInstance3D in _covers.values():
-		old.queue_free()
-	_covers.clear()
+	clear()
 	for room in hidden.rooms:
 		if hidden.is_revealed(room):
 			continue
@@ -41,9 +39,22 @@ func reveal(room: Rooms.Room) -> void:
 	if cover == null:
 		return
 	_covers.erase(room)
+	if not cover.is_inside_tree():
+		cover.queue_free()
+		return
 	var fade := cover.create_tween()
 	fade.tween_method(func(v: float) -> void: cover.set_instance_shader_parameter("shown", v), 1.0, 0.0, FADE)
 	fade.tween_callback(cover.queue_free)
+
+
+func clear() -> void:
+	for cover: MeshInstance3D in _covers.values():
+		cover.queue_free()
+	_covers.clear()
+
+
+func count() -> int:
+	return _covers.size()
 
 
 ## Reaches the ceiling over every column, so nothing shows above it under a sloped roof.
