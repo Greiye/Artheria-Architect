@@ -27,14 +27,32 @@ through the shared building-file contract.
 - Tests (headless, no Godot needed):
   `dotnet run --project tests -c Release`
 
+## Furniture models
+
+Furnish has five groups: House and Work (24 models made here by
+`tools/gen-furniture.mjs`), and Dungeon, Tavern and Cave (35 models from the web
+version, same ids and sizes, so web saves load with their props). Floor pieces
+snap to the half-metre grid, wall pieces hang flat on the wall you click and face
+the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
+red means it can't go there.
+
+- `core/PropModels.cs` lists every model's size and is generated: after adding or
+  changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
+- `core/DecorShape.cs` turns a def and its yaw into bounds and solid boxes; picking,
+  collision and flames all use it.
+- `demo/PropRenderer.cs` draws each model part as one MultiMesh, so 23 barrels are
+  one draw call. A missing file is drawn as a plain box.
+- Licences: `assets/props/CREDITS.md`.
+
 ## Furniture stations + segment pawn
 
 Bed (`sleep`, night), stove (`cook`, day 0/1/6/7), dining table (`eat`,
 day 1/7) and storage shelf (`storage`, all day) are stations on the
 16-segment Dawnwalker clock (day 0-7, night 8-15). Placing one exports a
 station (tag, pos, facing, approach point, open segments) in the save and
-building file; new station types (doctor, blacksmith, ...) are one decor
-def row. The demo pawn lives in the seed house on a segment table
+building file; a new station type is one decor def row. Work stations: forge
+(`blacksmith`) and doctor's cot (`doctor`), open segments 2-5; the pawn works the
+forge at segment 3 and the cot at 4 when the building has them. The demo pawn lives in the seed house on a segment table
 (cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
 the nearest open station, and idle auto-maintain (toggle, default on)
 seeks after 8 s without input. Pawn movement is straight-line (no
@@ -78,8 +96,7 @@ Known slice-1 simplifications vs the JS core:
 - Nudge keys, middle-click copy, corner snap (above). CI runs the tests.
 
 **Slice 2 — builder.**
-- Full builder UI above; seed house plot; decor placement (proxy boxes,
-  GLB props later); paint/replace/carve; walls-down; save/load/export.
+- Full builder UI above; seed house plot; decor placement; paint/replace/carve; walls-down; save/load/export.
 - Delta atlas texturing: one shared shader material, vertex colour +
   atlas tile in UV, triplanar world-space sampling at 32 texels/m (same
   method as JS `deltaAtlas.js`). The atlas PNG ships in-project at
@@ -95,7 +112,7 @@ Known slice-1 simplifications vs the JS core:
   Pickups work within 2 m; drop while standing. Esc returns to the builder
   and restores the pre-play layout.
 - Performance design: one merged mesh per 32 m chunk, cell faces culled
-  and greedy-merged, edge walls merged into runs, pieces/decor baked in.
+  and greedy-merged, edge walls merged into runs, pieces baked in.
   Edits rebuild only dirty chunks; ghost is one pooled mesh; camera/ghost
   update allocates nothing per frame.
 

@@ -269,6 +269,7 @@ public partial class Main
             foreach (var m in MeshBuilder.BuildAll(_turned.World).Values) ChunkRenderer.ToArrayMesh(m, _turnedMesh);
             var roofs = RoofDef.Mesh(_turned.World.RoofDefs());
             if (!roofs.IsEmpty) ChunkRenderer.ToArrayMesh(roofs, _turnedMesh);
+            _renderer.Props.AppendModels(_turned.World, _turnedMesh);
         }
         var t = _turned;
         double c = Catalog.Cell;

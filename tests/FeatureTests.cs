@@ -10,7 +10,7 @@ static class FeatureTests
 {
     public static void Run(Action<bool, string> check)
     {
-        Turns(check); Blueprints(check); Ground(check); Cellars(check); Roofs(check); Exports(check);
+        Turns(check); Blueprints(check); Ground(check); Cellars(check); Roofs(check); Exports(check); Furniture(check);
     }
 
     static bool Near(double a, double b, double e = 1e-6) => Math.Abs(a - b) < e;
@@ -28,6 +28,37 @@ static class FeatureTests
             if (x.Length < 1e-9 || x.X * n.X + x.Y * n.Y + x.Z * n.Z >= 0) return false;
         }
         return m.Indices.Length > 0;
+    }
+
+    static void Furniture(Action<bool, string> check)
+    {
+        // A wall torch and a forge, turned: the models and the forge's approach
+        // point must land where the building's own geometry lands.
+        var w = new BuildWorld();
+        w.Place(BuilderOps.RoomKeys(-4, -4, 4, 4, 0, 5, thin: true), "wood");
+        w.PlaceDecor(BuilderOps.DecorJson("torch", new Vec3(1.5, 1.5, 1.925), Math.PI));
+        w.PlaceDecor(BuilderOps.DecorJson("forge", new Vec3(-0.5, 0, 0), -Math.PI / 2));
+        bool ok = true;
+        for (int r = 0; r < 4; r++)
+        {
+            var turned = new BuildWorld();
+            foreach (var d in Blueprint.MoveDecor(w.Decor, r, 2, 1, 0, null)) turned.Decor.Add(d);
+            Vec3 T(Vec3 p) { var (x, z) = QuarterTurn.Point(p.X, p.Z, r); return new Vec3(x + 1, p.Y + 0.5, z); }
+            for (int i = 0; i < 2; i++)
+            {
+                var a = MeshBuilder.DecorBounds(w.Decor[i])!.Value;
+                var b = MeshBuilder.DecorBounds(turned.Decor[i])!.Value;
+                ok &= Near(T((a.min + a.max) * 0.5), (b.min + b.max) * 0.5, 1e-6);
+            }
+            ok &= Near(T(Stations.Derive(w)[0].Approach), Stations.Derive(turned)[0].Approach, 1e-6);
+        }
+        check(ok, "blueprint: models and work spots turn with the building");
+
+        check(BuilderOps.CeilingAbove(w, new Vec3(0, 0, 0)) is null, "ceiling: open house has none");
+        w.PlaceRoof(w.RoofOver(w.StructureAt(w.AllNodes().First()), false, 45, "thatch")!);
+        double eaves = w.RoofDefs().First().Y;
+        check(BuilderOps.CeilingAbove(w, new Vec3(0, 0, 0)) is { } y && Near(y, eaves)
+            && BuilderOps.CeilingAbove(w, new Vec3(9, 0, 0)) is null, "ceiling: a smooth roof counts as one");
     }
 
     static void Turns(Action<bool, string> check)
