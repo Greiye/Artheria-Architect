@@ -59,10 +59,14 @@ func pick(p_kind: Kind, p_id: String) -> void:
 	nudge = Vector3.ZERO
 	if kind == Kind.ROOF and mat == "plaster":  # the default material makes a poor roof
 		mat = "thatch"
-	if id == "climbPole":
+	if _stands_upright():
 		pitch_steps = 0
 		roll_steps = 0
 	cancel()
+
+
+func _stands_upright() -> bool:
+	return kind == Kind.PIECE and (id == "climbPole" or Catalog.pieces[id].shape == "ladder")
 
 
 func cancel() -> void:
@@ -288,7 +292,7 @@ func _keys(hit: Picker.Hit) -> Array[int]:
 
 
 func _probe(pos: Vector3) -> BuildWorld.PieceNode:
-	var upright := id == "climbPole"
+	var upright := _stands_upright()
 	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps)
 
 
@@ -303,9 +307,45 @@ func _frame_site(hit: Picker.Hit) -> DoorwayFinder.Site:
 
 ## The piece in hand, resting on the hit surface however it is tilted.
 func _piece(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	if Catalog.pieces[id].shape == "ladder":
+		var ladder := _ladder(hit)
+		if ladder != null:
+			return ladder
 	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
 	pos.y -= _probe(Vector3(pos.x, 0, pos.z)).box.position.y
 	return _probe(_snap_to_corners(pos) + nudge)
+
+
+## A ladder flat against the wall that was clicked, or that is close to the clicked
+## floor, with its foot on the floor. Null away from walls.
+func _ladder(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	const BESIDE := 0.5
+	var wall := hit
+	if hit.normal.y > 0.5:
+		wall = null
+		var least := BESIDE
+		for d: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			var from := hit.point + Vector3.UP
+			var side := m.picker.cast(from, d, m.cut())
+			if side != null and _is_block(side.key) and side.point.distance_to(from) < least:
+				least = side.point.distance_to(from)
+				wall = side
+	if wall == null or not _is_block(wall.key) or wall.normal.y != 0:
+		return null
+	var n := wall.normal
+	var size := Catalog.pieces[id].size
+	var pos := wall.point.snapped(Vector3(0.5, 0, 0.5))
+	var axis := n.abs().max_axis_index()
+	pos[axis] = wall.point[axis] + n[axis] * size.z / 2
+	var foot := m.picker.cast(Vector3(pos.x, hit.point.y + 0.01, pos.z) + n * 0.2, Vector3.DOWN, m.cut())
+	if foot == null:
+		return null
+	pos.y = foot.point.y + size.y / 2
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z))
+
+
+static func _is_block(key: int) -> bool:
+	return key != Picker.NOTHING and not NodeKey.is_piece(key)
 
 
 ## Join corners with a placed piece when they are within 0.25 m.

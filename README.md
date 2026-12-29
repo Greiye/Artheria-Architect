@@ -80,7 +80,7 @@ panel lists stations it can't walk to ("No way to: ..."), which is a quick check
 that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
 block. Machine doors and portcullises block while shut
 (the pawn waits or goes round, it doesn't work levers); plain door slabs count as
-open. It does not jump, climb or use ladders.
+open. It climbs ladders, but does not jump.
 Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
 
@@ -360,6 +360,21 @@ fields (`wires`, `wired`) pass through unchanged. `rooms` is worked
 out on export (type, name, stars, bonus, floor, area, cells, stations). `roofs` is written from the
 world's smooth roofs; `terrain` stays in saves and is left out of exports. Readers centre the footprint, ground the lowest point, and turn
 `front` toward the street.
+
+## Stairs, ladders and templates
+
+- **Stairs** (Build, Structure) rise 2, 1 or 0.5 m, to add up to any floor height.
+  They are drawn as steps and walked as a ramp (`MeshData.ramps`), because a body
+  can't step up a riser.
+- **Ladders** are 2 or 3 m and stack. Click a wall, or the floor beside one, and the
+  ladder leans on it. A floor above needs a 1 x 1 m hole. In Play, walk into a ladder
+  to climb; let go and you slide down slowly.
+- The pawn takes both. `core/nav_grid.gd` links the floors an upright ladder passes
+  where a body fits (`core/ladders.gd`).
+- **Templates** are ready-made buildings in the Blueprints tab. They are ordinary
+  blueprint files in `assets/templates/`, written by `node tools/gen-templates.mjs`; any
+  blueprint file put there shows up in the list. Four-story house: 10 x 8 m, stairs to
+  every floor, a ladder to the roof. `--scene=fourstory` opens it.
 
 ## Blueprints, terrain, smooth roofs
 

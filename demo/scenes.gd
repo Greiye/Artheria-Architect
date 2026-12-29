@@ -16,6 +16,7 @@ const VIEWS := {
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
+	"fourstory": {target = Vector3(0, 5.5, 0), dist = 27.0, yaw = 0.55, pitch = 0.45},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -25,7 +26,8 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		return BuildingExport.parse(FileAccess.get_file_as_string(FIXTURES[name]))
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
-		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
+		"features": ["Features", _features], "fourstory": ["Four-story house", _four_story],
+		"gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 	}
@@ -133,6 +135,12 @@ static func _features(w: BuildWorld) -> void:
 	w.place(BuilderOps.room_keys(17, -29, 29, -19, top, 6, true), "wood")
 	w.place_roof(w.roof_over(w.nodes_in_rect(17, -29, 29, -19).keys().filter(NodeKey.is_wall), true, 45, "brick"))
 	w.dig_cellar(8, 6, 20, 16, 6, "stone")
+
+
+## The four-story template, on its own.
+static func _four_story(w: BuildWorld) -> void:
+	var part := BlueprintFolder.new().find("Four-story house").turn(0)
+	w.stamp(part, Vector3i(-part.footprint.size.x / 2, 0, -part.footprint.size.y / 2))
 
 
 ## A stone wall with a portcullis two levers raise, a side door on a button, and
