@@ -445,6 +445,7 @@ public partial class Main
             $"rebuild {_renderer.LastRebuildMs:F1} ms · cells {_world.Cells.Count:N0} " +
             $"walls {_world.Walls.Count:N0} pieces {_world.Pieces.Count} decor {_world.Decor.Count}";
         RebuildFlames();
+        (_nav, _sinceEdit) = (null, 0); // the ways through may have changed
         _undoBtn.Disabled = !_world.CanUndo;
         _redoBtn.Disabled = !_world.CanRedo;
         RefreshSegmentUi();

@@ -2,9 +2,12 @@
 // building using furniture stations (core/Stations.cs). Segment table:
 // cook/eat/storage/cook/eat by day, sleep at night. Idle auto-maintain:
 // 8 s without input (toggle, default on) and the pawn seeks the current
-// segment's station; any input cancels an auto-seek. Movement is
-// straight-line to the approach point — no pathfinding in this demo.
+// segment's station; any input cancels an auto-seek. It walks the shortest
+// way over core/NavGrid.cs: through doors, up stairs, around furniture.
+// Edits rebuild the grid a moment later, so a walk in progress re-routes.
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using ArtheriaCreate.Core;
 using Godot;
@@ -17,7 +20,12 @@ public partial class Main
     private Label _segmentLabel = null!;
     private Label _stationLabel = null!;
     private int _segment;               // 0-7 day, 8-15 night
-    private Vector3? _pawnTarget;
+    private readonly List<Vector3> _pawnPath = new(); // corners still ahead
+    private NavGrid? _nav;              // null = the building changed
+    private double _sinceEdit;
+    private float _pawnFloor = 0.5f;    // height of the floor under it
+    private readonly List<string> _cutOff = new(); // stations it can't walk to
+    private MeshInstance3D _pathLine = null!;
     private Station? _pawnStation;
     private bool _pawnAutoSeek;
     private bool _autoMaintain = true;
@@ -235,6 +243,17 @@ public partial class Main
         };
         _pawn.AddChild(nose);
         AddChild(_pawn);
+        _pathLine = new MeshInstance3D
+        {
+            Mesh = new ImmediateMesh(),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.35f, 0.8f, 1f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            },
+        };
+        AddChild(_pathLine);
     }
 
     // Segment panel lives on its own layer: visible even in minimal-UI
@@ -282,11 +301,14 @@ public partial class Main
             ? "Home: maintainable (sleep/cook/eat/storage)"
             : $"Home: missing {string.Join(", ", missing)}";
         string pawn = _pawnStation is { } s
-            ? _pawnTarget is not null
+            ? _pawnPath.Count > 0
                 ? $"Pawn: walking to {s.Tag} ({s.DecorType})"
                 : $"Pawn: at {s.Tag} ({s.DecorType})"
-            : $"Pawn: no open {tag} station";
-        _stationLabel.Text = $"{home}\n{pawn}";
+            : stations.Any(s => s.Tag == tag && s.IsOpen(_segment))
+                ? $"Pawn: can't get to {tag}, the way is blocked"
+                : $"Pawn: no open {tag} station";
+        _stationLabel.Text = $"{home}\n{pawn}"
+            + (_cutOff.Count > 0 ? $"\nNo way to: {string.Join(", ", _cutOff)}" : "");
     }
 
     private void AdvanceSegment()
@@ -296,28 +318,72 @@ public partial class Main
         SeekSegmentStation(auto: false);
     }
 
-    /// <summary>Send the pawn to the nearest open station for this segment.</summary>
+    /// <summary>Send the pawn to the open station for this segment that is the
+    /// shortest walk away, and note which stations it can't reach at all.</summary>
     private void SeekSegmentStation(bool auto)
     {
         var stations = Stations.Derive(_world);
         string tag = Stations.PawnTagForSegment(_segment, stations);
-        var from = new Vec3(_pawn.Position.X, _pawn.Position.Y, _pawn.Position.Z);
-        _pawnStation = Stations.NearestOpen(stations, tag, _segment, from);
+        var at = new Vec3(_pawn.Position.X, _pawnFloor, _pawn.Position.Z);
+        _nav ??= new NavGrid(_world, new[] { at }, ground: _world.Terrain.IsLevel ? null : _world.Terrain.HeightAt);
+        int start = _nav.Nearest(at, 1);
+        if (start < 0) // built over, or left behind by another building: step aside
+        {
+            start = _nav.Nearest(at);
+            var free = V(_nav.PointOf(start));
+            (_pawn.Position, _pawnFloor) = (free, free.Y);
+        }
+        var ways = _nav.WaysFrom(start);
+        _pawnStation = null;
         _pawnAutoSeek = auto;
-        _pawnTarget = _pawnStation is { } s
-            ? new Vector3((float)s.Approach.X, (float)s.Approach.Y, (float)s.Approach.Z)
-            : null;
+        _pawnPath.Clear();
+        _cutOff.Clear();
+        int goal = -1;
+        foreach (var s in stations)
+        {
+            int spot = _nav.SpotFor(s, ways);
+            if (spot < 0) _cutOff.Add(BuilderCatalog.Decor[s.DecorType].Name);
+            else if (s.Tag == tag && s.IsOpen(_segment)
+                     && (goal < 0 || ways.Distance[spot] < ways.Distance[goal]))
+                (goal, _pawnStation) = (spot, s);
+        }
+        if (goal >= 0)
+            foreach (var p in _nav.PathTo(goal, ways).Skip(goal == start ? 0 : 1)) _pawnPath.Add(V(p));
+        DrawPath();
         RefreshSegmentUi();
+    }
+
+    private void DrawPath()
+    {
+        var line = (ImmediateMesh)_pathLine.Mesh;
+        line.ClearSurfaces();
+        // A flat ribbon a little above the floor; a one-pixel line vanishes when zoomed out.
+        var ribbon = new List<Vector3>();
+        var a = new Vector3(_pawn.Position.X, _pawnFloor, _pawn.Position.Z);
+        foreach (var b in _pawnPath)
+        {
+            var side = (b - a).Cross(Vector3.Up);
+            if (side.LengthSquared() < 1e-6f) continue;
+            side = side.Normalized() * 0.04f;
+            ribbon.AddRange(new[] { a - side, b - side, b + side, a - side, b + side, a + side });
+            a = b;
+        }
+        if (ribbon.Count == 0) return; // an empty surface is an error
+        line.SurfaceBegin(Mesh.PrimitiveType.Triangles);
+        foreach (var v in ribbon) line.SurfaceAddVertex(v + Vector3.Up * 0.04f);
+        line.SurfaceEnd();
     }
 
     private void NoteInput()
     {
         _idleSeconds = 0;
-        if (_pawnAutoSeek && _pawnTarget is not null)
+        if (_pawnAutoSeek && _pawnPath.Count > 0)
         {
             // Input cancels an auto-maintain seek before it commits further.
-            _pawnTarget = null;
+            _pawnPath.Clear();
+            _pawnStation = null;
             _pawnAutoSeek = false;
+            DrawPath();
             RefreshSegmentUi();
         }
     }
@@ -325,39 +391,41 @@ public partial class Main
     private void ProcessPawn(double delta)
     {
         _idleSeconds += delta;
-        if (_autoMaintain && _idleSeconds >= 8 && _pawnTarget is null
-            && (_pawnStation is null
-                || _pawnStation.Tag != Stations.PawnTagForSegment(_segment, Stations.Derive(_world))))
-            SeekSegmentStation(auto: true);
-
-        if (_pawnTarget is { } target)
+        _sinceEdit += delta;
+        if (_nav is null && _sinceEdit > 0.3) SeekSegmentStation(_pawnAutoSeek); // after a burst of edits
+        else if (_autoMaintain && _idleSeconds >= 8 && _pawnPath.Count == 0 && _pawnStation is null)
         {
-            Vector3 flat = new(target.X, _pawn.Position.Y, target.Z);
-            Vector3 to = flat - _pawn.Position;
-            float dist = to.Length();
-            float step = 2.2f * (float)delta;
-            if (dist <= step)
-            {
-                _pawn.Position = new Vector3(target.X, target.Y, target.Z);
-                _pawnTarget = null;
-                _pawnAutoSeek = false;
-                FaceStation();
-                RefreshSegmentUi();
-            }
-            else
-            {
-                _pawn.Position += to.Normalized() * step;
-                _pawn.Rotation = new Vector3(0, Mathf.Atan2(to.X, to.Z), 0);
-            }
+            _idleSeconds = 0;
+            SeekSegmentStation(auto: true);
         }
-        else
+
+        if (_pawnPath.Count == 0)
         {
             // Idle bob at the station.
             _pawnBob += delta;
-            float baseY = _pawnStation is { } s ? (float)s.Approach.Y : _pawn.Position.Y;
             _pawn.Position = new Vector3(_pawn.Position.X,
-                baseY + Mathf.Sin((float)_pawnBob * 2.4f) * 0.03f, _pawn.Position.Z);
+                _pawnFloor + Mathf.Sin((float)_pawnBob * 2.4f) * 0.03f, _pawn.Position.Z);
+            return;
         }
+        float step = 2.2f * (float)delta;
+        var at = new Vector3(_pawn.Position.X, _pawnFloor, _pawn.Position.Z);
+        while (step > 0 && _pawnPath.Count > 0)
+        {
+            var to = _pawnPath[0] - at;
+            float dist = to.Length();
+            if (new Vector2(to.X, to.Z).LengthSquared() > 1e-6f)
+                _pawn.Rotation = new Vector3(0, Mathf.Atan2(to.X, to.Z), 0);
+            if (dist > step) { at += to / dist * step; break; }
+            at = _pawnPath[0];
+            step -= dist;
+            _pawnPath.RemoveAt(0);
+        }
+        (_pawn.Position, _pawnFloor) = (at, at.Y);
+        DrawPath();
+        if (_pawnPath.Count > 0) return;
+        _pawnAutoSeek = false;
+        FaceStation();
+        RefreshSegmentUi();
     }
 
     private void FaceStation()
