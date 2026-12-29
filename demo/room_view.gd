@@ -32,6 +32,7 @@ var _world: BuildWorld = null
 var _wait := -1.0  # seconds left, below 0 = nothing to do
 var _busy: Rooms = null
 var _task := -1
+var _stale := false  # _busy looks at a building that was closed
 var _tint := MeshInstance3D.new()
 var _labels: Array[Label3D] = []
 
@@ -49,9 +50,25 @@ func _init() -> void:
 
 
 ## The building changed, or another one was loaded.
-func refresh(world: BuildWorld, delay := DELAY) -> void:
-	_world = world
-	_wait = delay
+func refresh(world: BuildWorld) -> void:
+	_wait = DELAY
+	if world != _world:
+		_world = world
+		_stale = true
+		if rooms != null:
+			rooms = null
+			_draw_rooms()
+			changed.emit()
+
+
+## Decor id of each station in a rated room -> stars.
+func station_stars() -> Dictionary[int, int]:
+	var stars: Dictionary[int, int] = {}
+	if rooms != null:
+		for r in rooms.list:
+			for id in r.stations:
+				stars[id] = r.stars
+	return stars
 
 
 func _process(delta: float) -> void:
@@ -63,6 +80,7 @@ func _process(delta: float) -> void:
 		return
 	_wait -= delta
 	if _wait < 0:
+		_stale = false
 		_busy = Rooms.new(_world)
 		_task = WorkerThreadPool.add_task(_busy.find)
 
@@ -76,8 +94,11 @@ func _exit_tree() -> void:
 func _finish() -> void:
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
-	rooms = _busy
+	var found := _busy
 	_busy = null
+	if _stale:
+		return
+	rooms = found
 	_draw_rooms()
 	changed.emit()
 
@@ -148,5 +169,6 @@ func _label(r: Rooms.Room) -> void:
 	l.render_priority = 2  # over the tint
 	l.outline_render_priority = 1
 	l.position = r.middle() + Vector3.UP * 1.2
+	l.visibility_range_end = 12.0 * sqrt(r.area)  # or names pile up when zoomed out
 	add_child(l)
 	_labels.append(l)
