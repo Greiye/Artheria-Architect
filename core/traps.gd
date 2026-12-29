@@ -13,6 +13,14 @@ const TABLE := {
 	"trap_flame": {harm = "fire", damage = 30.0, warn = 0.4, hold = 1.5, reach = 3.0,
 		box = AABB(Vector3(-0.3, -0.15, 0.1), Vector3(0.6, 0.6, 0))},
 }
+## Driven by a shaft instead of a signal, see MechTraps. reach: how far the head goes.
+const MECHANICAL := {
+	"mech_saw": {harm = "slash", damage = 40.0},
+	"mech_blade": {harm = "slash", hit = 40.0, reach = 3.5},
+	"mech_crusher": {harm = "crush", hit = 60.0, reach = 3.0},
+	"mech_ram": {harm = "crush", damage = 60.0, reach = 3.0},
+	"mech_boulder": {harm = "crush", hit = 80.0, reach = 20.0},
+}
 const WIRE := AABB(Vector3(-0.03, 0.03, 0.06), Vector3(0.06, 0.06, 0))
 const WIRE_REACH := 6.0
 const BODY_RADIUS := 0.28
@@ -21,6 +29,36 @@ const BODY_HEIGHT := 1.7
 
 static func is_trap(type: String) -> bool:
 	return TABLE.has(type)
+
+
+static func row_of(type: String) -> Dictionary:
+	return TABLE[type] if TABLE.has(type) else MECHANICAL.get(type, {})
+
+
+## Everything a mechanical trap's head passes through.
+static func mech_zone(s: RotationParts.Shape, reach: float, swing := MechTraps.SWING) -> AABB:
+	const Kind := RotationParts.Kind
+	var side := MechTraps.across(s)
+	var along := RotationParts.axis_vector(s.axis)
+	var half: Vector3
+	var at := s.centre
+	match s.kind:
+		Kind.SAW:
+			half = (Vector3.ONE - along) * 0.5 + along * 0.08
+		Kind.BLADE:
+			var low := reach + MechTraps.BLADE.y / 2
+			at.y -= low / 2
+			half = side * (sin(swing) * reach + 0.3) + Vector3.UP * low / 2 + along * 0.1
+		Kind.CRUSHER:
+			at.y -= 0.5 + reach / 2
+			half = Vector3(MechTraps.PRESS, reach, MechTraps.PRESS) / 2
+		Kind.RAM:
+			at += s.dir * (0.25 + reach / 2)
+			half = (side + Vector3.UP) * MechTraps.SLAB / 2 + along * reach / 2
+		_:
+			at += s.dir * reach / 2 + Vector3.DOWN * 0.1
+			half = Vector3.ONE * MechTraps.BOULDER_RADIUS + along * reach / 2
+	return AABB(at - half, half * 2)
 
 
 ## Where the part hurts, or where a tripwire's wire runs, in the world. Meant for
@@ -63,7 +101,9 @@ static func touches(box: AABB, feet: Vector3) -> bool:
 
 
 ## Every trap as plain numbers, in the format liquids use for their hazards:
-## {id, kind, harm, hit or damage, warn, hold, rearm (0 = once), min, max}.
+## {id, kind, harm, hit or damage, warn, hold, rearm (0 = once), min, max}. A
+## mechanical trap has driven = true in place of the times, and the box is all its
+## head can reach.
 static func hazards(world: BuildWorld) -> Array:
 	var out := []
 	for d: Variant in world.decor:
@@ -74,6 +114,13 @@ static func hazards(world: BuildWorld) -> Array:
 		var box := zone(world, d)
 		var h := {"id": DecorShape.id_of(d), "kind": type, "harm": row.harm, "warn": row.warn, "hold": row.hold,
 				"rearm": rearm_of(d), "min": _row(box.position), "max": _row(box.end)}
+		var how := "hit" if row.has("hit") else "damage"
+		h[how] = row[how]
+		out.append(h)
+	for t in MechTraps.new(RotationSim.new(world.decor, world.links), world).traps:
+		var row: Dictionary = MECHANICAL[t.type]
+		var box := MechTraps.swept(t)
+		var h := {"id": t.id, "kind": t.type, "harm": row.harm, "driven": true, "min": _row(box.position), "max": _row(box.end)}
 		var how := "hit" if row.has("hit") else "damage"
 		h[how] = row[how]
 		out.append(h)

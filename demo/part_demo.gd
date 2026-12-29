@@ -12,6 +12,8 @@ const STEP_SECONDS := 2.5
 var _type := ""
 var _sim: RotationSim
 var _view: RotationView
+var _mech: MechTraps
+var _heads := TrapHeads.new()
 var _signals := Signals.new()
 var _lines: Array = []
 var _step := -1
@@ -56,6 +58,7 @@ func _ready() -> void:
 	box.add_child(_text)
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_viewport.add_child(_camera)
+	_viewport.add_child(_heads)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.7, 0.9, 0)
 	sun.light_energy = 1.5
@@ -87,6 +90,11 @@ func open(type: String) -> bool:
 	_act = scene.get("act", Callable())
 	var box := RotationParts.bounds_of(decor[0])
 	for d: Dictionary in decor: box = box.merge(RotationParts.bounds_of(d))
+	_mech = MechTraps.new(_sim)
+	for t in _mech.traps:
+		t.reach = scene.get("reach", t.reach)
+		box = box.merge(MechTraps.swept(t))
+	_heads.rebuild(_mech)
 	var turned := Basis.from_euler(Vector3(-0.45, 0.6, 0))
 	_camera.transform = Transform3D(turned, box.get_center() + turned.z * 12)
 	var seen := Transform3D(turned.inverse(), Vector3.ZERO) * box
@@ -115,6 +123,8 @@ func _process(delta: float) -> void:
 		if _act.is_valid(): _act.call(_sim, _signals, step)
 	_sim.update(delta, _signals)
 	_view.refresh()
+	_mech.update(delta)
+	_heads.refresh()
 
 
 # ---------- scenes ----------
@@ -182,6 +192,26 @@ static func scene_of(type: String) -> Dictionary:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
 				"lines": ["While its shaft turns, the sensor sends a signal.", "Link it to a gate, door or light.",
 					"Adjust sets the lowest speed that counts."], "act": wind}
+		RotationParts.Kind.SAW:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
+				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}
+		RotationParts.Kind.BLADE:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)], "reach": 2.0,
+				"lines": ["The blade swings across its axle, once there and back a turn.",
+					"It hangs down to just above the floor, 3.5 m at most.", "A clutch before it stops it where it is."], "act": wind}
+		RotationParts.Kind.CRUSHER:
+			return {"parts": [_part(1, "mech_crank", Vector3(0, 1.5, 0), Y), _part(2, type, Vector3.ZERO, Y)], "reach": 1.5,
+				"lines": ["Drive a crusher from above. It slams down once a turn.", "Which way it is turned makes no difference."],
+				"act": wind}
+		RotationParts.Kind.RAM:
+			return {"parts": [_part(1, "mech_crank", Vector3.ZERO, -X, {"inv": true}), _part(2, type, X, X)], "reach": 2.5,
+				"lines": ["The wall moves half a metre a turn, 3 m at most.", "It crushes what is caught between it and something solid.",
+					"Reverse it to pull it back, for example with a gearshift."], "act": wind}
+		RotationParts.Kind.BOULDER:
+			return {"parts": [crank, _part(2, type, X * 2, X)], "reach": 4.0,
+				"lines": ["While its shaft turns, the boulder is hauled back and held.", "Then the shaft stops.",
+					"The boulder rolls until it meets a wall, 20 m at most."],
+				"act": func(sim: RotationSim, _s: Signals, i: int) -> void: if i == 0: sim.use(1)}
 		_:
 			return {"parts": [_part(1, "mech_crank", Vector3(2, 4.5, 2), Y), _part(2, "mech_cog", Vector3(2, 3.5, 2), Y),
 					_part(3, "mech_large_cog", Vector3(1, 3.5, 1), Y), _part(4, "mech_cog", Vector3(1, 2.5, 1), Y),

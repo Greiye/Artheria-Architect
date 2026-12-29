@@ -171,6 +171,11 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.TREADWHEEL: put.call("treadwheel", here, rotor, facing)
 		K.WINDMILL: put.call("windmill", here, rotor, facing)
 		K.MILLSTONE: put.call("millstone", here, rotor, 1.0)
+		K.SAW: put.call("saw", here, rotor, 1.0)
+		K.BLADE: put.call("blade", here, rotor, 1.0)
+		K.CRUSHER: put.call("crusher", here, rotor, 1.0)
+		K.RAM: put.call("ram", here, rotor, facing)
+		K.BOULDER: put.call("boulder", here, rotor, facing)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -326,6 +331,29 @@ static func _build(piece: String) -> ArrayMesh:
 			for i in 3: m.box(Vector3(0.05, 1.12, 0.02), Vector3(0, 0, 0.245), STONE.darkened(0.35), true, TAU * i / 6)
 			m.box(Vector3(0.12, 0.12, 0.3), Vector3(0, 0, 0.35), WOOD)
 			m.box(Vector3(0.3, 0.3, 0.12), Vector3(0.62, 0, -0.24), WOOD, false)
+		"saw":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.rod(0.43, 0.035, 0, IRON.lightened(0.35), true, 24)
+			m.rod(0.14, 0.12, 0, IRON, true, 12)
+			for i in 16: m.box(Vector3(0.09, 0.09, 0.03), Vector3(0.44, 0, 0), IRON.lightened(0.45), true, TAU * i / 16)
+		# The rest are frames: TrapHeads draws and moves their heads.
+		"blade":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.rod(0.15, 0.2, 0, IRON, true, 12)
+		"crusher": # local z is up
+			m.box(Vector3(1.46, 1.46, 0.5), Vector3(0, 0, 0.1), DARK, false)
+			for x in [-0.62, 0.62]:
+				for y in [-0.62, 0.62]: m.box(Vector3(0.18, 0.18, 0.6), Vector3(x, y, 0.1), IRON, false)
+			m.box(Vector3(0.12, 0.12, 0.2), Vector3(0, 0, 0.4), WOOD)
+		"ram":
+			for x in [-1.1, 1.1]: m.box(Vector3(0.22, 2.46, 0.16), Vector3(x, 0, -0.16), DARK, false)
+			for y in [-1.12, 0.0, 1.12]: m.box(Vector3(2.46, 0.22, 0.14), Vector3(0, y, -0.16), WOOD, false)
+			m.box(Vector3(0.12, 0.12, 0.12), Vector3(0, 0, -0.2), WOOD)
+		"boulder":
+			m.box(Vector3(1.4, 0.1, 1.4), Vector3(0, -0.7, 0), DARK, false)
+			m.box(Vector3(1.3, 1.3, 0.1), Vector3(0, -0.05, -0.66), WOOD, false)
+			for x in [-0.7, 0.7]: m.box(Vector3(0.08, 0.5, 1.4), Vector3(x, -0.45, 0), DARK, false)
+			m.box(Vector3(0.12, 0.12, 0.12), Vector3(0, 0, -0.7), WOOD)
 	return m.done()
 
 

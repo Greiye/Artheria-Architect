@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints,
-			_machines, _rotating, _traps, _pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
+			_machines, _rotating, _traps, _works, _pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -103,7 +103,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "features", "roofkit", "rotation"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "features", "roofkit", "rotation"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -411,6 +411,41 @@ func _traps() -> void:
 	t.check(JsonText.num(m.world.decor_by_id(spikes.id).time) == 10, "adjust: spikes ready again after 10 s")
 	await _click(Vector3(-0.9, 2.01, 1.1))
 	t.check(Traps.rearm_of(m.world.decor_by_id(spikes.id)) == 0, "adjust: or only once")
+
+
+func _works() -> void:
+	m.segment = 0
+	m.open_scene("works")
+	await _frames(20)
+	var of := func(type: String) -> MechTraps.Trap:
+		return m.machines.mech.traps.filter(func(p: MechTraps.Trap) -> bool: return p.type == type)[0]
+	var id := (of.call("mech_ram") as MechTraps.Trap).id
+	t.check(m.machines.turning.nets.all(func(n: RotationSim.Net) -> bool: return n.state == RotationSim.State.OK),
+			"machine hall: nothing is jammed or overloaded")
+	t.check(of.call("mech_boulder").armed and m.machines.turning.speed_of(id) == 0, "machine hall: boulder held, wall waiting")
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(-3.5, 0.05, 0.25)
+	await _frames(60)
+	t.check(m.machines.traps.hits >= 1 and m.ui.hint.text.contains("Boulder"), "machine hall: the plate lets the boulder roll over the player")
+	m.player.position = Vector3(3, 0.05, 0.25)
+	await _frames(60)
+	t.check(of.call("mech_ram").pos > 0, "machine hall: the second plate sets the wall going")
+	m.player.position = Vector3(7, 0.05, 0.25)
+	await _frames(240)
+	t.check(m.player.position.x < 6.95 and m.player.position.y < 0.5, "machine hall: the wall pushes the player along")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.6, "yaw": 0.5, "dist": 12.0})
+	m.tools.pick(Kind.PART, "mech_ram")
+	await _click(Vector3(0.1, 0, 0.1))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_ram", "closing wall: placed on the ground")
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible and m.machines.demo._mech.traps.size() == 1, "closing wall: has a demo")
+	await _hold(KEY_H, false)
 
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no
