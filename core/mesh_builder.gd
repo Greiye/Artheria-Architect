@@ -26,7 +26,7 @@ class Palette:
 		return _index[css]
 
 
-static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> MeshData:
+static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims := false) -> MeshData:
 	const C := Catalog.CELL
 	var m := MeshData.new()
 	var pal := Palette.new()
@@ -126,6 +126,8 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF) -> Mes
 				m.face([o, o + du, o + du + dv, o + dv], normal, pal.colors[tint], pal.uvs[tint])
 			else:
 				m.face([o, o + dv, o + du + dv, o + du], normal, pal.colors[tint], pal.uvs[tint])
+	if trims:
+		Trims.add(m, world, chunk, hide_above)
 	return m
 
 

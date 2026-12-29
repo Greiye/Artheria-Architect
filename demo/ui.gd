@@ -158,7 +158,7 @@ func _build_top(root: Control) -> void:
 	for b: Button in [
 		_undo, _redo,
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
-		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
+		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
 		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
 		button("New", m.open_empty),
 		button("Seed", m.open_scene.bind("seed"), "Key 0"),

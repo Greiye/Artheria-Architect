@@ -114,6 +114,12 @@ func changed() -> void:
 	ui.refresh_segment()
 
 
+func set_details(on: bool) -> void:
+	ChunkRenderer.set_textures(on)
+	blocks.trims = on
+	changed()
+
+
 static func _same(a: Array, b: Array) -> bool:
 	if a.size() != b.size():
 		return false

@@ -262,6 +262,17 @@ the hole and hangs it. Taking it out closes the wall again.
 - `core/frame_fitter.gd` finds the holes and the joined windows. Cutting a window's hole
   takes about 3 ms on the tavern.
 
+## Trims
+
+Openings the building made get a frame, ways through a curved top, masonry gets corner
+stones on every other row, and walls get a stone footing where they meet the ground.
+
+- `core/trims.gd` works them out from the blocks when a chunk is drawn. They go into the
+  chunk's own mesh, so there are no extra draw calls, and are never saved or exported.
+- Frames are stone on masonry and timber on everything else. Openings turned plain,
+  carved by hand or stamped from a blueprint have none.
+- **Textures** in the top bar turns them off together with the textures.
+
 ## Gables, roof kit, openings, flames
 
 - Gable walls complement roof30/roof45 (span 2/4/8 m, thin 0.15 / block
