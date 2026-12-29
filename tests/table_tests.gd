@@ -43,12 +43,14 @@ static func run(t: RefCounted) -> void:
 		if site == null:
 			continue
 		t.check(str(Traps.hazards(site)) == str(Traps.hazards(file.world)), "%s: the same danger zones" % name)
-		# Over the ground floor, past every ground-floor trap, clear of the turret's own sight.
+		# Back and forth over the floor with the plates.
 		var box := AABB()
 		for d: Variant in site.decor:
 			box = box.merge(PartShape.saved_bounds(d)) if box.has_surface() else PartShape.saved_bounds(d)
+		var plates: Array = site.decor.filter(func(d: Dictionary) -> bool: return d.type in ["logic_plate", "logic_hidden_plate"])
+		var floor_y: float = PartShape.pos_of(plates[0]).y if not plates.is_empty() else 0.0
 		var path := func(i: int) -> Vector3:
-			return Vector3(lerpf(box.position.x, box.end.x, fmod(i / 90.0, 1)), 0.0, lerpf(box.position.z, box.end.z, fmod(i / 1200.0, 1)))
+			return Vector3(lerpf(box.position.x, box.end.x, fmod(i / 90.0, 1)), floor_y, lerpf(box.position.z, box.end.z, fmod(i / 1200.0, 1)))
 		if name == "vault":
 			path = func(_i: int) -> Vector3: return Vector3(50, 0, 50)
 		var baked := _run(site, 1200, path)
