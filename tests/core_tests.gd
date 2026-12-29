@@ -44,12 +44,14 @@ static func _files(t: TestRun) -> void:
 		var original := TestRun.canon(JsonText.parse(text))
 		var file := BuildingExport.parse(text)
 		t.check(file.error == "" and not file.world.cells.is_empty(), "%s: loads" % name)
-		# "stations" is worked out from the decor; these older files lack it.
+		# "stations" and "rooms" are worked out; these older files lack them.
 		var out := BuildingExport.to_json(file)
 		out.world.erase("stations")
+		out.erase("rooms")
 		t.check(TestRun.canon(out) == original, "%s: exports what it read" % name)
 		out = BuildingExport.to_json(BuildingExport.parse(BuildingExport.export_text(file)))
 		out.world.erase("stations")
+		out.erase("rooms")
 		t.check(TestRun.canon(out) == original, "%s: a second round trip is stable" % name)
 		# The games read whole numbers with a strict integer reader.
 		t.check(not RegEx.create_from_string("[0-9]\\.0[,\\]}]").search(BuildingExport.export_text(file)),
