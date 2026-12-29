@@ -8,6 +8,7 @@ enum Kind {
 	AND, OR, XOR, NOT,  # gates: any number of inputs
 	LATCH, TOGGLE, DELAY, PULSE,  # memory and time
 	DOOR, PORTCULLIS,  # outputs that move
+	ROTATING,  # shafts, cogs and what they drive: see RotationParts
 }
 
 const TIME_STEPS: Array[float] = [0.25, 0.5, 1, 2, 5, 10]
@@ -59,8 +60,18 @@ static func _m(name: String, kind: Kind, w: float, h: float, d: float, price: in
 	return m
 
 
+## The rotating parts carry their own table; here they only say how they meet signals.
+static func _rotating(type: String) -> MachineDef:
+	var row: Dictionary = RotationParts.PARTS[type]
+	var m := _m(row.name, Kind.ROTATING, row.w, row.w, row.d, row.price, row.hint)
+	m.has_input = RotationParts.takes_signal(row.kind)
+	m.has_output = row.kind == RotationParts.Kind.SENSOR
+	m.usable = row.kind == RotationParts.Kind.CRANK
+	return m
+
+
 static func _parts() -> Dictionary[String, MachineDef]:
-	return {
+	var all: Dictionary[String, MachineDef] = {
 		"logic_lever": _m("Lever", Kind.LEVER, 0.3, 0.4, 0.2, 10, "Stays where you put it."),
 		"logic_button": _m("Button", Kind.BUTTON, 0.25, 0.25, 0.1, 10,
 				"On for its set time after each press.", 1),
@@ -82,6 +93,9 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"mech_portcullis": _m("Portcullis", Kind.PORTCULLIS, 2, 3, 0.12, 120,
 				"Raised while its input is on. Fits a 2 m gap.", 0, 1.8),
 	}
+	for type: String in RotationParts.PARTS:
+		all[type] = _rotating(type)
+	return all
 
 
 ## Ordinary decor that a link can switch (always lit without one).

@@ -1,7 +1,7 @@
-## Machine parts as live nodes, the signal sim that drives them, and the place, link,
-## adjust and use tools. A frame only steps the sim (idle circuits evaluate nothing)
-## and moves doors that are part-way; lamps and link colours change when a signal
-## does. All links are one draw call.
+## Machine parts as live nodes, the sims that drive them (signals and rotation), and
+## the place, link, adjust and use tools. A frame only steps the sims (idle circuits
+## evaluate nothing) and moves doors that are part-way; lamps and link colours change
+## when a signal does. All links are one draw call; RotationView draws what turns.
 class_name Machines
 extends Node3D
 
@@ -23,6 +23,10 @@ static var _materials: Dictionary[Color, StandardMaterial3D] = {}
 
 var m: Main
 var sim := LogicSim.new(BuildWorld.new())
+var turning := RotationSim.new([])
+var view := RotationView.new()
+var _world: BuildWorld  # the one turning was made for
+var demo := PartDemo.new()  # shown by the UI while H is held
 
 var _shown := -1  # sim.version the lamps show
 var _root := Node3D.new()
@@ -32,6 +36,7 @@ var _movers: Dictionary[int, Node3D] = {}  # doors and portcullises
 var _doors: Dictionary[int, bool] = {}  # the ones that swing
 var _levers: Dictionary[int, Node3D] = {}
 var _plates: Dictionary[int, AABB] = {}
+var _wheels: Dictionary[int, AABB] = {}  # where to walk in each treadwheel
 var _link_points: Dictionary[int, Vector3] = {}  # every part and light: its middle
 var _links := MultiMeshInstance3D.new()
 var _preview := MeshInstance3D.new()
@@ -43,6 +48,7 @@ var _lamp_off := StandardMaterial3D.new()
 func _init(main: Main) -> void:
 	m = main
 	add_child(_root)
+	add_child(view)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
 	_lamp_on.emission = ACCENT
@@ -81,11 +87,14 @@ static func _link_material() -> StandardMaterial3D:
 ## After the decor or the links changed. Running timers and half-open doors carry on.
 func sync() -> void:
 	sim = LogicSim.new(m.world, m.is_night(), sim)
+	turning = RotationSim.new(m.world.decor, m.world.links, turning if _world == m.world else null)
+	_world = m.world
+	view.rebuild(turning, m.world.decor, m.world.links)
 	_shown = -1
 	_root.queue_free()
 	_root = Node3D.new()
 	add_child(_root)
-	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _levers, _plates, _link_points]:
+	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _levers, _plates, _wheels, _link_points]:
 		known.clear()
 	for d: Variant in m.world.decor:
 		var def := MachineCatalog.def_of(d)
@@ -96,9 +105,12 @@ func sync() -> void:
 		_link_points[id] = box.get_center()
 		if def == null:
 			continue
+		if d.type == "mech_treadwheel":
+			_wheels[id] = RotationParts.worker_zone(d)
 		var node := Node3D.new()
 		node.position = Vector3(box.get_center().x, box.position.y, box.get_center().z)
-		node.rotation.y = DecorShape.yaw_of(d)
+		if def.kind != Part.ROTATING:
+			node.rotation.y = DecorShape.yaw_of(d)
 		_root.add_child(node)
 		_nodes[id] = node
 		_build(node, id, def, d, box)
@@ -112,6 +124,7 @@ func sync() -> void:
 func apply_cut() -> void:
 	for id in _nodes:
 		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id)
+	view.set_cut(minf(m.cut(), 1e6))
 
 
 static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -148,6 +161,10 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 	var dp := def.size.z
 	var lamp_at := Vector3(0, h - 0.05, dp / 2 + 0.01)
 	match def.kind:
+		Part.ROTATING:  # RotationView draws it; here only the lamp of those with a signal
+			if def.has_input or def.has_output:
+				_lamps[id] = _block(root, Vector3(0.09, 0.05, 0.09), Vector3(0, box.size.y - 0.04, 0), IRON)
+			return
 		Part.DOOR:  # hinged on the left edge, swings towards the front
 			var leaf := _leaf(Vector3(w - 0.04, h - 0.02, 0.08), Vector3(w / 2 - 0.02, h / 2, 0))
 			leaf.position.x = -w / 2 + 0.02
@@ -220,7 +237,9 @@ func _place_links() -> void:
 	many.instance_count = m.world.links.size()
 	for i in m.world.links.size():
 		var l: BuildWorld.LogicLink = m.world.links[i]
-		many.set_instance_transform(i, between(_link_points[l.from], _link_points[l.to], LINK_WIDTH))
+		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), _link_points[l.from])
+				if l.port == "belt"  # drawn as a real belt
+				else between(_link_points[l.from], _link_points[l.to], LINK_WIDTH))
 
 
 func _show_signals() -> void:
@@ -245,6 +264,13 @@ func _process(delta: float) -> void:
 	_links.visible = m.ui.tab == "Machines" and not m.player.playing
 	if m.tools.kind != Kind.LINK or not _links.visible:
 		cancel()
+	view.marks = not m.player.playing
+	_show_demo()
+	if not turning.ids.is_empty():
+		for id in _wheels:
+			turning.set_worked(id, _someone_in(_wheels[id]))
+		turning.update(delta, sim)
+		view.refresh()
 	if sim.count() == 0:
 		return
 	sim.set_night(m.is_night())
@@ -270,6 +296,20 @@ func _process(delta: float) -> void:
 	_show_signals()
 
 
+## While H is held: how the part under the cursor works, or else the one in hand.
+func _show_demo() -> void:
+	if m.player.playing or m.ui.tab != "Machines" or not Input.is_physical_key_pressed(KEY_H) \
+			and not Input.is_key_pressed(KEY_H):
+		demo.close()
+		return
+	if demo.visible:
+		return
+	var hit := m.tools.hit_at(m.tools.mouse)
+	var over := "" if hit == null else DecorShape.type_of(m.world.decor_by_id(hit.decor_id))
+	if not demo.open(over) and not demo.open(m.tools.id if m.tools.kind == Kind.PART else ""):
+		m.say("Hold H over a shaft, cog or other rotating part to see how it works.")
+
+
 ## Are the player's or the pawn's feet inside this box?
 func _someone_in(box: AABB) -> bool:
 	return box.has_point(m.pawn.position) or (m.player.playing and box.has_point(m.player.position))
@@ -290,6 +330,10 @@ func _sends(id: int) -> bool:
 	return def != null and def.has_output
 
 
+func _is_pulley(id: int) -> bool:
+	return DecorShape.type_of(m.world.decor_by_id(id)) == "mech_pulley"
+
+
 func _usable(id: int) -> bool:
 	var def := _def(id)
 	return def != null and def.usable
@@ -301,10 +345,29 @@ func _name(id: int) -> String:
 	return def.name if def != null else DecorShape.def_of(d).name if DecorShape.def_of(d) != null else "part"
 
 
+## A rotating part goes on the half-metre grid and snaps to the one it is clicked on.
+func _rotating_target(hit: Picker.Hit) -> Array:
+	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 else null
+	var part := RotationParts.place(m.tools.id, hit.point, hit.normal, m.tools.quarter_turns(),
+			on if RotationParts.is_part(DecorShape.type_of(on)) else {})
+	if part.is_empty():
+		return [part, false]
+	var fits := m.world.mounted(part)
+	if m.tools.id == "mech_windmill":  # the sails need room above the ground
+		var box := DecorShape.bounds(part)
+		fits = fits and box.position.y > m.world.terrain.highest_under(box)
+	for d: Variant in m.world.decor:
+		if fits and MachineCatalog.def_of(d) != null and RotationParts.clash(part, d):
+			fits = false
+	return [part, fits]
+
+
 ## The part in hand where the cursor is: flat on a wall's face, or standing with the
 ## R rotation. [entry, whether it fits]
 func _target(hit: Picker.Hit) -> Array:
 	var def := MachineCatalog.parts[m.tools.id]
+	if def.kind == Part.ROTATING:
+		return _rotating_target(hit)
 	var on_wall := absf(hit.normal.y) < 0.5
 	var snap := 0.5 if def.moves else 0.25
 	var pos := hit.point.snapped(Vector3(snap, 0, snap))
@@ -324,7 +387,9 @@ func _target(hit: Picker.Hit) -> Array:
 	var fits := not (on_wall and def.floor_only) and hit.normal.y > -0.5 and m.world.mounted(part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	for d: Variant in m.world.decor:
-		if fits and MachineCatalog.def_of(d) != null and DecorShape.bounds(d).grow(-0.005).intersects(box):
+		if not fits or MachineCatalog.def_of(d) == null:
+			continue
+		if RotationParts.clash(d, part) if RotationParts.is_part(d.type) else DecorShape.bounds(d).grow(-0.005).intersects(box):
 			fits = false
 	return [part, fits]
 
@@ -335,7 +400,12 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		return false
 	if tool == Kind.PART:
 		var target := _target(hit)
-		m.ghost.show_box(DecorShape.bounds(target[0]), target[1])
+		if target[0].is_empty():
+			m.ghost.clear()
+		elif RotationParts.is_part(m.tools.id):
+			m.ghost.show_mesh(RotationView.still_mesh(target[0]), Vector3.ZERO, target[1])
+		else:
+			m.ghost.show_box(DecorShape.bounds(target[0]), target[1])
 		return true
 	var id := hit.decor_id
 	var over := _link_points.has(id)
@@ -343,10 +413,15 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
+			var state := turning.describe(id)
+			if state != "":
+				m.say(state)
 		elif tool == Kind.LINK and _link_from != 0:
 			ok = id == _link_from or m.world.link_problem(_link_from, id) == ""
+		elif tool == Kind.LINK:
+			ok = _sends(id) or _is_pulley(id)
 		else:
-			ok = _sends(id)
+			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id))
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
 	else:
@@ -375,7 +450,7 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 			m.tools.nudge = Vector3.ZERO
 			m.changed()
 		else:
-			m.say("This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
+			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
 					else "This part needs a wall or floor behind it and free space.")
 	elif tool == Kind.USE:
 		use(id)
@@ -384,8 +459,16 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 	return true
 
 
+func _misfit(part: Dictionary) -> String:
+	if m.tools.id == "mech_windmill" and (part.is_empty() or m.world.mounted(part)):
+		return "A windmill goes high on a wall or on the end of a shaft, with 2.5 m free around its hub."
+	if part.is_empty():
+		return "This part can't go on that side."
+	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other rotating part to hold on to."
+
+
 func use(id: int) -> bool:
-	if not sim.use(id):
+	if not sim.use(id) and not turning.use(id):
 		return false
 	m.say("Used %s." % _name(id))
 	return true
@@ -397,7 +480,10 @@ func _click_link(id: int, pressed: bool) -> void:
 	if _link_from == 0:
 		if not pressed or not part:
 			return
-		if _sends(id):
+		if _is_pulley(id):
+			_link_from = id
+			m.say("Now pick the pulley at the other end of the belt. Esc cancels.")
+		elif _sends(id):
 			_link_from = id
 			m.say("From %s: now pick the part it should drive. Esc cancels." % _name(id))
 		else:
@@ -422,12 +508,30 @@ func _click_link(id: int, pressed: bool) -> void:
 	var what := "Link removed" if port == null else "Linked to reset" if port == "reset" \
 			else "Linked to set" if latch else "Linked"
 	m.changed()
+	if _is_pulley(from):
+		m.say("Belt taken off." if port == null else "Belt on. Link the same two pulleys again to take it off.")
+		return
 	m.say("%s: %s to %s. %s" % [what, _name(from), _name(id),
 			"Link again to step through set, reset, none." if latch else "Link again to remove."])
 
 
 func _adjust(id: int, shift: bool) -> void:
 	var def := _def(id)
+	var kind := turning.kind_of(id)
+	if RotationParts.is_source(kind):
+		m.world.set_decor_field(id, "inv", null if LogicSim._flag(m.world.decor_by_id(id), "inv") else true)
+		m.changed()
+		m.say("%s: now turns the other way." % def.name)
+		return
+	if kind == RotationParts.Kind.SENSOR and not shift:
+		var steps := RotationParts.SENSOR_STEPS
+		var now := steps.find(JsonText.num(m.world.decor_by_id(id).get("rpm")))
+		var least := steps[(now + 1) % steps.size()]
+		m.world.set_decor_field(id, "rpm", least if least > 0 else null)
+		m.changed()
+		m.say("%s: on %s. Shift+click inverts it." % [def.name,
+				"from %d rpm" % int(least) if least > 0 else "at any speed"])
+		return
 	if def == null or not def.has_output:
 		m.say("Nothing to adjust on that part.")
 		return

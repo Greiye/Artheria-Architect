@@ -14,7 +14,8 @@ const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats",
 	"decor", "markers", "roofs", "stations", "links", "roomSettings"]
 
 
-## Output of one machine part feeds another. Port is "" except "reset" on a latch.
+## Output of one machine part feeds another. Port is "", "reset" on a latch,
+## or "belt" between two pulleys, which carries rotation instead of a signal.
 class LogicLink:
 	var from: int
 	var to: int
@@ -318,17 +319,32 @@ func set_room_settings(list: Array) -> void:
 
 
 # ---------- machine parts and their links ----------
-## Is this part on the ground or against a block, wall or piece?
+## Is this part on the ground, against a block, wall or piece, or a rotating part
+## that joins on to another?
 func mounted(part: Variant) -> bool:
-	var box := DecorShape.bounds(part)
+	return _anchored(part) or decor.any(func(d: Variant) -> bool: return _holds(d, part))
+
+
+func _anchored(part: Variant) -> bool:
+	var box := _hold_box(part)
 	return DecorShape.has_bounds(box) and (box.position.y <= terrain.highest_under(box) + 0.05
 			or touches_anything(box))
+
+
+static func _hold_box(part: Variant) -> AABB:
+	return RotationParts.hold_box(part) if RotationParts.is_part(DecorShape.type_of(part)) else DecorShape.bounds(part)
+
+
+## Rotating parts hold each other up, so a drive train can cross a room.
+static func _holds(a: Variant, b: Variant) -> bool:
+	return RotationParts.is_part(DecorShape.type_of(a)) and RotationParts.is_part(DecorShape.type_of(b)) \
+			and not is_same(a, b) and _hold_box(a).grow(PAD).intersects(_hold_box(b))
 
 
 func _mounted_parts() -> Array[int]:
 	var ids: Array[int] = []
 	for d: Variant in decor:
-		if MachineCatalog.def_of(d) != null and mounted(d):
+		if MachineCatalog.def_of(d) != null and _anchored(d):
 			ids.append(DecorShape.id_of(d))
 	return ids
 
@@ -344,18 +360,42 @@ func _drop_fallen_machines(r: EditRecord) -> void:
 	var around := gone[0] if not gone.is_empty() else AABB()
 	for box in gone:
 		around = around.merge(box)
+	var loose: Array[Dictionary] = []
 	for i in range(decor.size() - 1, -1, -1):
 		if MachineCatalog.def_of(decor[i]) == null:
 			continue
 		var held := r.mounted.has(DecorShape.id_of(decor[i]))
 		if not held:
-			var box := DecorShape.bounds(decor[i]).grow(PAD)
+			var box := _hold_box(decor[i]).grow(PAD)
 			held = box.intersects(around) and gone.any(func(b: AABB) -> bool: return box.intersects(b))
-		if held and not mounted(decor[i]):
+		if held and not _anchored(decor[i]):
+			if RotationParts.is_part(decor[i].type):
+				loose.append(decor[i])
+			else:
+				_drop_decor(i)
+	for part in loose:
+		_drop_hanging(part)
+
+
+## A rotating part lost its wall: unless the parts it joins on to reach another
+## one, they all fall together.
+func _drop_hanging(part: Dictionary) -> void:
+	var train: Array[Dictionary] = [part]
+	var at := 0
+	while at < train.size():
+		if _anchored(train[at]):
+			return
+		for d: Variant in decor:
+			if _holds(d, train[at]) and not train.any(func(e: Dictionary) -> bool: return is_same(d, e)):
+				train.append(d)
+		at += 1
+	for d in train:
+		var i := decor_index(DecorShape.id_of(d))
+		if i >= 0:
 			_drop_decor(i)
 
 
-## Can one part's signal feed another? "" = yes, else the reason.
+## Can one part's signal feed another, or a belt join them? "" = yes, else the reason.
 func link_problem(from: int, to: int) -> String:
 	return _link_problem(from, to, decor_by_id(from), decor_by_id(to))
 
@@ -365,6 +405,8 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 		return "A part can't feed itself"
 	if a == null or b == null:
 		return "Part not found"
+	if _is_pulley(a):
+		return RotationParts.belt_problem(a, b)
 	var sender := MachineCatalog.def_of(a)
 	if sender == null or not sender.has_output:
 		return "Start from a part that sends a signal"
@@ -374,14 +416,20 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 	return ""
 
 
+static func _is_pulley(d: Variant) -> bool:
+	return DecorShape.type_of(d) == "mech_pulley"
+
+
 ## Link two parts, or step an existing link on: on a latch set, reset, none;
-## anywhere else on, none. Returns the new port ("" is plain or set), or null when
-## the link is gone. Ask link_problem first.
+## anywhere else on, none. Returns the new port ("" is plain or set, "belt" between
+## pulleys), or null when the link is gone. Ask link_problem first.
 func cycle_link(from: int, to: int) -> Variant:
-	var at := links.find_custom(func(l: LogicLink) -> bool: return l.from == from and l.to == to)
+	var belt := _is_pulley(decor_by_id(from))
+	var at := links.find_custom(func(l: LogicLink) -> bool:
+		return l.from == from and l.to == to or belt and l.from == to and l.to == from)
 	var taker := MachineCatalog.def_of(decor_by_id(to))
 	var latch := taker != null and taker.kind == MachineCatalog.Kind.LATCH
-	var port: Variant = "" if at < 0 else "reset" if latch and links[at].port == "" else null
+	var port: Variant = ("belt" if belt else "") if at < 0 else "reset" if latch and links[at].port == "" else null
 	_begin()
 	if at >= 0:
 		links.remove_at(at)
@@ -407,7 +455,7 @@ func add_links(more: Array, ids: Variant = null) -> void:
 		var pair := Vector2i(from, to)
 		if not there.has(pair) and _link_problem(from, to, by_id.get(from), by_id.get(to)) == "":
 			there[pair] = true
-			links.append(LogicLink.new(from, to, l.port))
+			links.append(LogicLink.new(from, to, "belt" if _is_pulley(by_id[from]) else l.port))
 
 
 # ---------- terrain ----------

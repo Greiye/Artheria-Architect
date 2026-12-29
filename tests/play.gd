@@ -19,8 +19,8 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines,
-			_pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
+	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints,
+			_machines, _rotating, _pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -103,7 +103,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "features", "roofkit", "rotation"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "features", "roofkit", "rotation"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -286,6 +286,78 @@ func _machines() -> void:
 	m.tools.pick(Kind.ADJUST, "adjust")
 	await _click(b)
 	t.check(m.world.decor[1].get("inv") == true, "adjust: a gate is inverted")
+
+
+func _rotating() -> void:
+	m.segment = 0
+	m.open_scene("mill")
+	await _frames(5)
+	var ids := {}
+	for d: Dictionary in m.world.decor:
+		ids[d.type + ("2" if ids.has(d.type) else "")] = d.id
+	var turning := func(id: int) -> float: return absf(m.machines.turning.speed_of(id, 0))
+	t.check(turning.call(ids.mech_millstone) > 0, "mill: the wind turns the millstone")
+	await _click(DecorShape.bounds(m.world.decor_by_id(ids.logic_lever)).get_center())
+	await _frames(30)
+	t.check(turning.call(ids.mech_millstone) == 0 and turning.call(ids.mech_windmill) > 0,
+			"mill: the lever lets the clutch out, the sails go on")
+	t.check(turning.call(ids.mech_treadwheel) == 0, "mill: nobody in the treadwheel yet")
+	m.segment = 1
+	m.advance_segment()
+	await _arrival()
+	await _frames(10)
+	t.check(turning.call(ids.mech_treadwheel) > 0 and turning.call(ids.mech_millstone2) > 0,
+			"mill: the pawn works the treadwheel")
+	m.segment = 0
+
+	_empty({"pitch": 0.45, "yaw": 0.6, "dist": 9.0, "target": Vector3(0, 0.5, 0)})
+	var place := func(type: String, at: Vector3) -> Dictionary:
+		var before := m.world.decor.size()
+		m.tools.pick(Kind.PART, type)
+		await _click(at)
+		return m.world.decor[-1] if m.world.decor.size() == before + 1 else {}
+	var box: Dictionary = await place.call("mech_gearbox", Vector3(0.25, 0, 0.25))
+	t.check(not box.is_empty(), "rotation: a gearbox goes on the floor")
+	var space := RotationParts.hold_box(box)
+	var c := space.get_center()
+	var shaft: Dictionary = await place.call("mech_shaft", Vector3(c.x, c.y, space.end.z))
+	t.check(not shaft.is_empty(), "rotation: a shaft snaps to its side")
+	var next := RotationParts.hold_box(shaft)
+	var tip := Vector3(next.get_center().x, next.get_center().y, next.end.z)
+	var crank: Dictionary = await place.call("mech_crank", tip)
+	t.check(not crank.is_empty(), "rotation: a crank on the end of the shaft, in mid-air")
+	m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(0.75, 0, -1.25), 0.0, false))
+	m.changed()
+	t.check((await place.call("mech_cog", Vector3(0.75, 0, -1.25))).is_empty(), "rotation: not inside a lever")
+	m.tools.pick(Kind.USE, "use")
+	await _click(RotationParts.boxes(crank)[0].get_center())
+	await _frames(3)
+	t.check(turning.call(box.id) > 0, "rotation: turning the crank turns the gearbox")
+	var way := signf(m.machines.turning.speed_of(crank.id, 0))
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(RotationParts.boxes(crank)[0].get_center())
+	await _frames(3)
+	t.check(signf(m.machines.turning.speed_of(crank.id, 0)) == -way, "adjust: a crank is reversed")
+	await _key(KEY_Z, true)
+	t.check(not m.world.decor_by_id(crank.id).has("inv"), "adjust: Ctrl+Z turns it back")
+
+	await _move(_at(RotationParts.boxes(crank)[0].get_center()))
+	await _hold(KEY_H, true)
+	await _frames(2)
+	t.check(m.machines.demo.visible, "H: shows how the part works")
+	await _hold(KEY_H, false)
+	await _frames(2)
+	t.check(not m.machines.demo.visible, "H: gone when released")
+
+	_empty()
+	var one: Dictionary = await place.call("mech_pulley", Vector3(0.25, 0, 0.25))
+	var two: Dictionary = await place.call("mech_pulley", Vector3(0.25, 0, -2.75))
+	t.check(not one.is_empty() and not two.is_empty(), "belt: two pulleys on the floor")
+	m.tools.pick(Kind.LINK, "link")
+	await _drag(RotationParts.boxes(one)[0].get_center(), RotationParts.boxes(two)[0].get_center())
+	t.check(m.world.links.size() == 1 and m.world.links[0].port == "belt", "belt: dragged from pulley to pulley")
+	await _key(KEY_Z, true)
+	t.check(m.world.links.is_empty(), "belt: Ctrl+Z takes it off")
 
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no

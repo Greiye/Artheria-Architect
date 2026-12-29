@@ -79,6 +79,8 @@ static func make(from: BuildWorld, keys: Array, p_name: String) -> Blueprint:
 		return at is Dictionary and JsonText.is_num(at.get("x")) and JsonText.is_num(at.get("y")) \
 				and JsonText.is_num(at.get("z")) and box.grow(pad).has_point(JsonText.vec(at))
 	b.world.decor = move_decor(from.decor.filter(func(d: Variant) -> bool:
+		if RotationParts.is_part(DecorShape.type_of(d)):  # a windmill hangs outside the wall it is on
+			return box.grow(0.05).intersects(RotationParts.hold_box(d))
 		return d is Dictionary and mine.call(d.get("pos"), 0.3)), 0, -lo)
 	b.world.add_links(from.links)  # only those with both ends inside
 	b.world.markers = move_markers(from.markers.filter(func(m: Variant) -> bool: return mine.call(m, 0.5)), 0, -lo)
