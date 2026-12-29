@@ -10,7 +10,8 @@ const VERSION := 1
 const DISTRICTS: Array[String] = ["downtown", "market", "industrial", "residential", "ruined"]
 const FRONTS: Array[String] = ["-z", "+z", "-x", "+x"]
 const SIDE_FRONT := {"n": "-z", "s": "+z", "w": "-x", "e": "+x"}
-const FIELDS: Array[String] = ["format", "version", "name", "front", "weight", "vines", "districts", "world", "rooms", "machines"]
+const FIELDS: Array[String] = ["format", "version", "name", "front", "weight", "vines", "districts", "world", "rooms",
+	"hazards", "machines"]
 
 
 class BuildingFile:
@@ -108,10 +109,14 @@ static func to_json(file: BuildingFile) -> Dictionary:
 		o["vines"] = file.vines
 	var save := world.serialize()
 	save.erase("terrain")  # the games stand buildings on their own ground
+	save.erase("reactions")  # without the path they would close again; the doorways stay
 	_bake_roofs(world, save.cells)
 	o["world"] = save
 	if not world.roofs.is_empty():
 		o["roofs"] = world.roofs.duplicate(true)
+	var hazards := world.liquids.hazards()
+	if not hazards.is_empty():
+		o["hazards"] = hazards  # what hurts, and where
 	var rooms := Rooms.new(world)
 	rooms.find()
 	if not rooms.list.is_empty():

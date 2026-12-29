@@ -12,6 +12,7 @@ class Hit:
 	var key := NOTHING
 	var decor_id := 0
 	var roof := -1
+	var liquid := NOTHING
 	var ground := false
 
 
@@ -47,8 +48,8 @@ func box_of_decor(id: int) -> AABB:
 
 
 ## The nearest thing along a ray, or null. Nothing above the cut is hit but the
-## ground, which is never cut.
-func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false) -> Hit:
+## ground, which is never cut. Without liquids the ray goes through them.
+func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := false) -> Hit:
 	var hit: Hit = null
 	var best := _world.terrain.raycast(o, d, REACH)
 	if best < INF:
@@ -121,6 +122,13 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false) -> Hit:
 		hit = Hit.new()
 		hit.key = found
 		box = _world.box_of(found)
+	if liquids:
+		var wet := _world.liquids.raycast(from, d, best - skip)
+		if not wet.is_empty():
+			best = wet.t + skip
+			hit = Hit.new()
+			hit.liquid = wet.key
+			box = _world.liquids.box_of(wet.key)
 	_placed(hit, o, d, best)
 	# A ray that starts inside, where the cut runs through a box, comes from above.
 	if DecorShape.has_bounds(box) and hit.roof < 0 and best > skip:

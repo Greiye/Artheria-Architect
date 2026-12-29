@@ -11,16 +11,18 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
-	"Build": ["Structure", "Roofs", "Blocks", "Parkour"],
+	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
 	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
+const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, carve a 1 x 1 m hole above it. Ladders stack."
 const STRUCTURE: Array[String] = [
-	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45", "stairs",
+	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45",
+	"stairs", "stairs1", "stairsHalf", "ladder", "ladder3",
 	"gable30", "gable30Block", "gable30Wide", "gable30Half", "gable45", "gable45Block", "gable45Wide",
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
-	"doorFrame", "windowFrame",
+	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
 
@@ -33,6 +35,7 @@ const EXAMPLES := {
 	"traps": "Trap hall: a corridor to walk in Play",
 	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
+	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
 }
 
@@ -181,7 +184,8 @@ func _build_top(root: Control) -> void:
 	for b: Button in [
 		_undo, _redo,
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
-		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
+		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
+		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
 		rooms_button,
 		button("New", m.open_empty),
 		_examples(),
@@ -293,7 +297,7 @@ func _build_dock(root: Control) -> void:
 	scroll.add_child(_tool_grid)
 
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 320
+	right.custom_minimum_size.x = 300
 	halves.add_child(right)
 	right.add_child(label("Material"))
 	var swatches := _row(right, 5)
@@ -301,16 +305,23 @@ func _build_dock(root: Control) -> void:
 		var b := button("", func() -> void:
 			m.tools.mat = mat
 			refresh_buttons(), Catalog.materials[mat].name)
-		b.custom_minimum_size = Vector2(34, 30)
+		b.custom_minimum_size = Vector2(32, 30)
 		_swatches[mat] = b
 		swatches.add_child(b)
 	var t := m.tools
 	var s := m.sites
 	_options(right, "Height", {"1 m": 1, "2 m": 2, "3 m": 3, "4 m": 4}, t, "height")
 	_options(right, "Thickness", {"Thin 0.15 m": true, "Block 0.5 m": false}, t, "thin")
+	var skins := {}
+	for i in Liquids.SKINS.size():
+		skins[Liquids.SKINS[i].name] = i
+	_options(right, "Liquid", skins, m.liquid_tools, "skin")
 	_options(right, "Pitch", {"30°": 30, "45°": 45, "60°": 60}, s, "roof_pitch")
 	_options(right, "Brush", {"1.5 m": 1.5, "3 m": 3.0, "5 m": 5.0, "8 m": 8.0}, s, "brush_size")
 	_options(right, "Strength", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, s, "brush_strength")
+	var w := m.weather
+	_options(right, "Size", {"Small": "small", "Medium": "medium", "Large": "large"}, w, "size")
+	_options(right, "Speed", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, w, "strength")
 	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
@@ -345,9 +356,11 @@ func _tools() -> Array:
 			tools = [
 				[Kind.ROOM, "room", "Room", "Drag a rectangle: perimeter walls + floor."],
 				[Kind.WALL, "wall", "Wall", "Drag between grid points to draw a wall."],
+				[Kind.FLOOR, "floor", "Floor", "Drag a rectangle to lay one floor. Start on a floor to extend it, or on a wall top for the next storey."],
 			]
 			for id in STRUCTURE:
-				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
+				var ladder := Catalog.pieces[id].shape == "ladder"
+				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, LADDER_HINT if ladder else PIECE_HINT])
 		["Build", "Roofs"]:
 			tools = [
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Carve removes a roof."],
@@ -355,6 +368,13 @@ func _tools() -> Array:
 			]
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
+		["Build", "Liquids"]:
+			tools = [
+				[Kind.FILL, "fill", "Fill basin", "Click inside a basin: it fills up to that level. Each click on the surface adds half a metre."],
+				[Kind.POUR, "pour", "Liquid block", "Click for one block, or drag a rectangle. Liquid stays where you put it."],
+				[Kind.RESKIN, "reskin", "Change liquid", "Click a pool to turn all of it into the liquid chosen here."],
+				[Kind.DRAIN, "drain", "Drain", "Click a pool to empty it. Carve takes one block."],
+			]
 		["Build", "Parkour"]:
 			tools = _stamps("parkour", func(id: String) -> String:
 				return "Square 0.5 m-grid module. Adjacent modules merge faces; static collision supports traversal. R rotates." \
@@ -366,6 +386,9 @@ func _tools() -> Array:
 				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
 				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
+				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
+				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
+				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],
 			]
 		["Furnish", _]:
 			for id in BuilderCatalog.decor:
@@ -387,6 +410,10 @@ func _tools() -> Array:
 						if def.floor_only else " Click a wall or floor to place.")])
 		["Blueprints", _]:
 			tools = [[Kind.COPY, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room."]]
+			for name: String in m.sites.blueprints.templates():
+				if not m.sites.blueprints.items.has(name):
+					tools.append([Kind.BLUEPRINT, name, name,
+							"Ready-made building. Click to place it, R turns it 90°. Change it like anything you built."])
 			for name: String in m.sites.blueprints.names():
 				tools.append([Kind.BLUEPRINT, name, name, "Click to place it. R turns it 90°."])
 		["Terrain", _]:
@@ -444,7 +471,7 @@ func rebuild_tools() -> void:
 		_tool_grid.add_child(button("Open folder", m.sites.blueprints.show_in_file_manager,
 				"The saved blueprint files, to rename or share"))
 		var trash := button("Delete", m.sites.trash_blueprint, "Move the selected blueprint to the trash")
-		trash.disabled = m.tools.kind != Kind.BLUEPRINT
+		trash.disabled = m.tools.kind != Kind.BLUEPRINT or not m.sites.blueprints.items.has(m.tools.id)
 		_tool_grid.add_child(trash)
 	for tool: Array in _tools():
 		var b := button(tool[2], func() -> void:
@@ -469,11 +496,15 @@ func refresh_buttons() -> void:
 	m.tools.forget_ghost()
 	var kind := m.tools.kind
 	var brush := kind == Kind.TERRAIN
-	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION]
+	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
+	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
+			Kind.WEATHER]
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush
 	_rows.Strength.visible = brush
+	_rows.Size.visible = kind == Kind.WEATHER
+	_rows.Speed.visible = kind == Kind.WEATHER
 	for c: Array in _choices:
 		_mark(c[0], c[1] == c[2].call())
 	for t: Array in _tool_buttons:

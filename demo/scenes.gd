@@ -16,6 +16,8 @@ const VIEWS := {
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
+	"fourstory": {target = Vector3(0, 5.5, 0), dist = 27.0, yaw = 0.55, pitch = 0.45},
+	"pools": {target = Vector3(0, 1, 0), dist = 21.0, yaw = 0.3, pitch = 0.75},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -25,9 +27,11 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		return BuildingExport.parse(FileAccess.get_file_as_string(FIXTURES[name]))
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
-		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
+		"features": ["Features", _features], "fourstory": ["Four-story house", _four_story],
+		"gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
+		"pools": ["Pools", _pools],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -135,6 +139,12 @@ static func _features(w: BuildWorld) -> void:
 	w.dig_cellar(8, 6, 20, 16, 6, "stone")
 
 
+## The four-story template, on its own.
+static func _four_story(w: BuildWorld) -> void:
+	var part := BlueprintFolder.new().find("Four-story house").turn(0)
+	w.stamp(part, Vector3i(-part.footprint.size.x / 2, 0, -part.footprint.size.y / 2))
+
+
 ## A stone wall with a portcullis two levers raise, a side door on a button, and
 ## torches that light themselves at night.
 static func _gatehouse(w: BuildWorld) -> void:
@@ -161,6 +171,30 @@ static func _gatehouse(w: BuildWorld) -> void:
 	for l: Array in [[left, both], [right, both], [both, either], [plate, either], [either, gate], [press, door],
 			[night, torches[0]], [night, torches[1]]]:
 		w.cycle_link(l[0], l[1])
+
+
+## A dungeon hall with a basin each of water, lava and acid, stepping stones over the
+## lava, and a pond outside.
+static func _pools(w: BuildWorld) -> void:
+	var solid := []
+	for x in range(-20, 21):
+		var along := posmod(x + 19, 13)  # 10 cells of basin, then 3 of walkway
+		var walkway := along >= 10 or x == -20 or x == 20
+		for z in range(-8, 8):
+			for y in 4:
+				var stone := absi(x) < 6 and z >= -2 and z < 1 and along % 4 != 0
+				if walkway or z < -5 or z > 4 or y == 0 or (along < 4 and y == 1) or stone:
+					solid.append(NodeKey.cell(x, y, z))
+	w.place(solid, "stone")
+	w.place(BuilderOps.wall_run_keys(-20, -8, 21, -8, 4, 6, false), "stone")
+	for i in 3:
+		w.pour_liquid(w.liquid_fill(Vector3i(-17 + 13 * i, 3, 3)), i)
+	for x: float in [-3.75, 2.75]:
+		w.place_decor(BuilderOps.decor_json("torch", Vector3(x, 3.25, -3.5), 0))
+	for i in 3:
+		w.brush_terrain(Terrain.BrushOp.LOWER, 0, 8.5, 4, 0.5)
+	w.end_terrain_stroke()
+	w.pour_liquid(w.liquid_fill(Vector3i(0, -2, 17)), 0)
 
 
 ## A windmill turns a millstone through a gearbox, with a clutch on a lever and a

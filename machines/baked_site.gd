@@ -8,7 +8,7 @@ const VERSION := 1
 
 ## By part: the colour of the floor it hides in.
 var floors: Dictionary[int, Color] = {}
-var node: Node3D  ## in whose space the parts stand; its physics world stops a turret's sight
+var works: MachineWorks  ## in whose space the parts stand; its physics world stops a turret's sight
 var mask := 1  ## physics layers that do
 
 
@@ -37,11 +37,17 @@ static func read(table: Variant) -> BakedSite:
 	return site if not site.decor.is_empty() else null
 
 
-## What a turret sees past, at this moment: shut doors block it too.
+## What a turret sees past, at this moment: shut doors block it too, bodies don't.
 func clear_way(from: Vector3, dir: Vector3, reach: float) -> float:
-	if node == null or not node.is_inside_tree():
+	if works == null or not works.is_inside_tree():
 		return reach
-	var a := node.to_global(from)
-	var hit := node.get_world_3d().direct_space_state.intersect_ray(
-			PhysicsRayQueryParameters3D.create(a, node.to_global(from + dir * reach), mask))
+	var a := works.to_global(from)
+	var ray := PhysicsRayQueryParameters3D.create(a, works.to_global(from + dir * reach), mask)
+	var bodies: Array[RID] = []
+	for id in works.bodies:
+		var body := instance_from_id(id) as CollisionObject3D
+		if body != null:
+			bodies.append(body.get_rid())
+	ray.exclude = bodies
+	var hit := works.get_world_3d().direct_space_state.intersect_ray(ray)
 	return reach if hit.is_empty() else a.distance_to(hit.position)

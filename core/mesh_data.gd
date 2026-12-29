@@ -8,6 +8,10 @@ var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 var indices := PackedInt32Array()
+## What a body bumps into where it differs from what is drawn: from index `solid_end` on
+## nothing is solid, and `ramps` is. Stairs are drawn as steps but walked as a slope.
+var solid_end := -1
+var ramps: MeshData = null
 
 
 func triangles() -> int:
@@ -71,6 +75,18 @@ func polyhedron(corners: PackedVector3Array, faces: Array, interior: Vector3, co
 			loop.resize(f.size())
 			normal = -normal
 		face(loop, normal, color, uv)
+
+
+## Triangle corners for a ConcavePolygonShape3D.
+func solid_faces() -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var count := indices.size() if solid_end < 0 else solid_end
+	faces.resize(count)
+	for i in count:
+		faces[i] = vertices[indices[i]]
+	if ramps != null:
+		faces.append_array(ramps.solid_faces())
+	return faces
 
 
 func surface() -> Array:

@@ -5,6 +5,10 @@ extends Node3D
 
 static var material: ShaderMaterial = preload("building_material.tres")
 
+var trims := true:
+	set(on):
+		trims = on
+		_cut = NAN  # draw every chunk again
 var triangles := 0
 var rebuild_ms := 0.0
 
@@ -12,6 +16,7 @@ var _world: BuildWorld
 var _cut := INF
 var _nodes: Dictionary[int, MeshInstance3D] = {}
 var _no_collider: Dictionary[int, bool] = {}  # chunks whose collider is missing or old
+var _solid_faces: Dictionary[int, PackedVector3Array] = {}  # of chunks with stairs, which are walked as ramps
 
 
 func chunk_count() -> int:
@@ -33,7 +38,7 @@ func sync(world: BuildWorld, cut: float) -> void:
 		return
 	var start := Time.get_ticks_usec()
 	for chunk in world.dirty_chunks:
-		_show(chunk, MeshBuilder.build_chunk(world, chunk, cut))
+		_show(chunk, MeshBuilder.build_chunk(world, chunk, cut, trims))
 	world.dirty_chunks.clear()
 	rebuild_ms = (Time.get_ticks_usec() - start) / 1000.0
 
@@ -42,6 +47,7 @@ func _show(chunk: int, data: MeshData) -> void:
 	var node: MeshInstance3D = _nodes.get(chunk)
 	if node != null:
 		triangles -= node.get_meta("triangles")
+	_solid_faces.erase(chunk)
 	if data.is_empty():
 		if node != null:
 			node.queue_free()
@@ -57,9 +63,11 @@ func _show(chunk: int, data: MeshData) -> void:
 	node.set_meta("triangles", data.triangles())
 	triangles += data.triangles()
 	_no_collider[chunk] = true
+	if data.ramps != null:
+		_solid_faces[chunk] = data.solid_faces()
 
 
 func make_solid() -> void:
 	for chunk in _no_collider:
-		Solid.from_mesh(_nodes[chunk])
+		Solid.from_mesh(_nodes[chunk], _solid_faces.get(chunk, PackedVector3Array()))
 	_no_collider.clear()

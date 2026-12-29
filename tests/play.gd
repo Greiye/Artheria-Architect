@@ -19,9 +19,9 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints,
-			_machines, _rotating, _traps, _works, _vault, _castle, _pawn, _rooms, _hidden_rooms, _moods, _plays,
-			_saves]:
+	for part: Callable in [_opens, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
+			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -104,7 +104,8 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "features", "roofkit", "rotation"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle",
+			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -123,7 +124,10 @@ func _builds() -> void:
 	m.tools.pick(Kind.WALL, "wall")
 	await _drag(Vector3(1, 0, 0), Vector3(5, 0, 0))
 	t.check(m.world.walls.size() == 8 * 6, "wall: a 4 m drag is 48 walls")
-	t.check(m.blocks.triangles == 12, "wall: drawn as one box")
+	t.check(m.blocks.triangles == 12 + 2 * 8, "wall: drawn as one box with a footing on both sides")
+	m.set_details(false)
+	t.check(m.blocks.triangles == 12, "wall: Textures off takes the footing away")
+	m.set_details(true)
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.is_empty() and m.blocks.chunk_count() == 0, "Ctrl+Z takes the wall away")
 	await _key(KEY_Y, true)
@@ -159,6 +163,32 @@ func _builds() -> void:
 	await _button(_at(Vector3(1, 0.2, 1)), false, MOUSE_BUTTON_MIDDLE)
 	t.check(m.tools.kind == Kind.PIECE and m.tools.id == "floor" and m.tools.yaw_steps == 0,
 			"middle click takes over a piece")
+
+
+func _lays_floors() -> void:
+	_empty()
+	m.tools.pick(Kind.FLOOR, "floor")
+	await _drag(Vector3(-2, 0, -2), Vector3(3, 0, 1))
+	t.check(m.world.cells.size() == 10 * 6 and m.world.cells.has(NodeKey.cell(-4, -1, -4)), "floor: a 5 x 3 m drag, flush with the ground")
+	t.check(m.blocks.triangles <= 48, "floor: drawn as one surface (%d triangles)" % m.blocks.triangles)
+	await _drag(Vector3(2, 0, 0), Vector3(5, 0, 1))
+	t.check(m.world.cells.size() == 60 + 4 * 2, "floor: a drag from the floor extends it")
+	await _key(KEY_Z, true)
+	t.check(m.world.cells.size() == 60, "floor: one undo step takes the extension away")
+	await _key(KEY_Z, true)
+	t.check(m.world.cells.is_empty(), "floor: and one the whole floor")
+
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var before := m.world.cells.size()
+	m.tools.pick(Kind.FLOOR, "floor")
+	await _drag(Vector3(-2, 3, -2), Vector3(2, 3, 2))
+	t.check(m.world.cells.size() == before, "floor: 4 m of stone upstairs is refused")
+	t.check(m.ui.hint.text.contains("would fall"), "floor: and the hint says why")
+	m.tools.mat = "wood"
+	await _drag(Vector3(-2, 3, -2), Vector3(2, 3, 2))
+	t.check(m.world.cells.size() == before + 64 and m.world.cells.has(NodeKey.cell(0, 6, 0)), "floor: wood lies on the wall tops")
 
 
 func _edits() -> void:
@@ -229,6 +259,121 @@ func _shapes_ground() -> void:
 	t.check(m.world.cells.has(NodeKey.cell(9, 0, -2)), "foundation: filled up")
 
 
+func _weathers() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var face := Vector3(0, 1, -1.925)
+	var air := Vector3(0, 1, -1.75)
+	var triangles := m.blocks.triangles
+	for id: String in ["decay", "overgrowth"]:
+		m.tools.pick(Kind.WEATHER, id)
+		m.weather.size = "small"
+		await _move(_at(face))
+		await _button(_at(face), true)
+		await _frames(20)
+		await _button(_at(face), false)
+	var level := m.world.weathering.level_at(air)
+	t.check(level.x > 0.5 and level.y > 0.5, "brushes: holding the button ages the wall")
+	t.check(m.world.weathering.level_at(air - Vector3(0, 0, 0.5)) == Vector2.ZERO, "brushes: not its other side")
+	t.check(m.blocks.triangles == triangles and m.world.dirty_chunks.is_empty(), "brushes: no mesh is rebuilt")
+	t.check(ChunkRenderer.material.get_shader_parameter("weather_size") != Vector3.ZERO, "brushes: the shader sees it")
+	await _key(KEY_Z, true)
+	level = m.world.weathering.level_at(air)
+	t.check(level.x > 0.5 and level.y == 0, "brushes: Ctrl+Z takes one stroke off")
+	m.tools.pick(Kind.WEATHER, "clean")
+	m.weather.size = "large"
+	await _move(_at(face))
+	await _button(_at(face), true)
+	await _frames(60)
+	await _button(_at(face), false)
+	t.check(m.world.weathering.is_empty(), "brushes: clean takes it off")
+	t.check(ChunkRenderer.material.get_shader_parameter("weather_size") == Vector3.ZERO, "brushes: and the shader stops looking")
+	m.weather.size = "medium"
+
+
+## Paint a path up to a house by hand, then X, undo and the switch.
+func _hangs_windows() -> void:
+	_empty({"yaw": 0.0, "pitch": 0.35})
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-3, 0, -4), Vector3(3, 0, -1))
+	var walls := m.world.walls.size()
+	m.tools.pick(Kind.PIECE, "windowFrame")
+	m.tools.mat = "wood"
+	var left := Vector3(-0.5, 1.75, -0.95)
+	var right := Vector3(0.6, 1.75, -0.95)
+	await _move(_at(left))
+	t.check(m.ghost._boxes.visible and m.world.walls.size() == walls, "windows: the ghost shows it in the wall")
+	await _click(left)
+	t.check(m.world.walls.size() == walls - 4 and m.world.pieces.size() == 1, "windows: a click cuts and hangs it")
+	t.check(m.reactions.get_child_count() == 3, "windows: the wall slides open")
+	await _click(right)
+	t.check(m.world.joined.size() == 2, "windows: a second one beside it joins")
+	await _frames(40)
+	m.tools.pick(Kind.PAINT, "paint")
+	await _move(_at(left))
+	t.check(m.ui.hint.text.contains("became one"), "windows: pointing tells about X")
+	await _key(KEY_X)
+	t.check(m.world.joined.is_empty() and m.world.pieces.size() == 2 and m.reactions.get_child_count() == 1,
+			"windows: X parts them, and no wall moves")
+	await _key(KEY_X)
+	t.check(m.world.joined.size() == 2, "windows: X joins them again")
+	m.tools.pick(Kind.PIECE, "windowFrame")
+	await _click(Vector3(-2, 0.4, -0.95))
+	t.check(m.world.pieces.values().any(func(p: BuildWorld.PieceNode) -> bool: return p.def_id == "doorOpen"),
+			"windows: one at the floor becomes a door")
+	for i in 3:
+		await _key(KEY_Z, true)
+	t.check(m.world.joined.size() == 2 and m.world.pieces.size() == 2, "windows: undo steps back through it")
+
+
+func _reacts() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -4), Vector3(2, 0, -1))
+	var walls := m.world.walls.size()
+	m.tools.pick(Kind.TERRAIN, "paint4")
+	m.sites.brush_size = 1.2
+	await _move(_at(Vector3(0, 0, 5)))
+	await _button(_at(Vector3(0, 0, 5)), true)
+	for i in 60:
+		await _move(_at(Vector3(0, 0, 5 - i * 0.1)))
+	await _frames(8)
+	t.check(m.reactions._shown.size() == 1 and m.world.walls.size() == walls, "react: an outline shows the coming doorway")
+	await _button(_at(Vector3(0, 0, -1)), false)
+	t.check(m.world.reactions.size() == 1 and m.world.walls.size() < walls, "react: letting go opens it")
+	t.check(m.world.dirty_chunks.is_empty() and m.reactions.get_child_count() == 3, "react: drawn, and the halves slide apart")
+	await _frames(40)
+	t.check(m.reactions.get_child_count() == 1, "react: the move ends")
+	m.sites.brush_size = 3.0
+
+	var door := Vector3(0, 1.5, -1)
+	await _move(_at(door))
+	t.check(m.ui.hint.text.contains("X makes it plain"), "react: pointing at it tells about X")
+	await _key(KEY_X)
+	t.check(m.world.walls.size() == walls and m.world.pieces.is_empty(), "react: X puts the wall back")
+	await _key(KEY_X)
+	t.check(m.world.walls.size() < walls, "react: X again lets it react")
+	await _key(KEY_Z, true)
+	await _key(KEY_Z, true)
+	t.check(m.world.reactions.size() == 1 and not m.world.reactions[0].plain, "react: each X is one undo step")
+
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	m.player.position = Vector3(0, 0.1, 1.5)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(70)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.z < -1.5 and m.player.is_on_floor(), "react: the player walks in through the door")
+	await _key(KEY_ESCAPE)
+	m.reactions.set_reacting(false)
+	m.open_empty()
+	t.check(not m.world.react, "react: the switch holds for the next building")
+	m.reactions.set_reacting(true)
+
+
 func _roofs_and_blueprints() -> void:
 	_empty()
 	m.tools.pick(Kind.ROOM, "room")
@@ -287,6 +432,47 @@ func _machines() -> void:
 	m.tools.pick(Kind.ADJUST, "adjust")
 	await _click(b)
 	t.check(m.world.decor[1].get("inv") == true, "adjust: a gate is inverted")
+
+
+func _liquids() -> void:
+	_empty()
+	m.tools.thin = false
+	m.tools.height = 1
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var wet := m.world.liquids.cells
+	m.tools.pick(Kind.FILL, "fill")
+	await _click(Vector3(0, 0, 0))
+	var layer := wet.size()
+	t.check(layer > 40 and m.liquids.triangles() == 8,
+			"fill: one layer, one quad in each of the four chunks it touches")
+	await _click(Vector3(0, Liquids.SURFACE, 0))
+	t.check(wet.size() == 2 * layer, "fill: a click on the surface adds a layer")
+	await _click(Vector3(4, 0, 0))
+	t.check(wet.size() == 2 * layer and m.ui.hint.text.contains("run out"), "fill: none on open ground")
+	m.liquid_tools.skin = 1
+	m.tools.pick(Kind.RESKIN, "reskin")
+	await _click(Vector3(0, 0.5 + Liquids.SURFACE, 0))
+	t.check(wet.values().all(func(s: int) -> bool: return s == 1), "change liquid: water to lava in one click")
+	t.check(m.liquids._lights.filter(func(l: OmniLight3D) -> bool: return l.visible).size() == 1, "lava: lights its room")
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(Vector3(0.2, 0.5 + Liquids.SURFACE, 0.2))
+	t.check(wet.size() == 2 * layer - 1, "carve: takes one liquid block")
+	m.player.start = Vector3(1, 0.55, 0.8)
+	m.player.toggle()
+	await _frames(30)
+	t.check(m.player._health < 100 and m.ui.hint.text.begins_with("Lava!"), "play: lava hurts")
+	m.player.toggle()
+	wet = m.world.liquids.cells  # leaving Play loads the building again
+	m.player.start = Player.START
+	m.tools.pick(Kind.DRAIN, "drain")
+	await _click(Vector3(0, 0.5 + Liquids.SURFACE, 0.8))
+	t.check(wet.is_empty() and m.liquids.triangles() == 0, "drain: empties the pool")
+	m.tools.pick(Kind.POUR, "pour")
+	await _drag(Vector3(3.2, 0, 0.2), Vector3(4.2, 0, 0.7))
+	t.check(wet.size() == 6, "liquid block: a drag places a rectangle")
+	await _key(KEY_Z, true)
+	t.check(wet.is_empty(), "liquid block: one undo step")
 
 
 func _rotating() -> void:
@@ -753,6 +939,57 @@ func _plays() -> void:
 	t.check(m.player.is_on_floor() and absf(m.player.position.y) < 0.05, "play: stands on the ground outside")
 	await _key(KEY_ESCAPE)
 	t.check(not m.player.playing and TestRun.canon(m.world.serialize()) == before, "play: leaving puts everything back")
+
+
+func _climbs() -> void:
+	# A template placed by hand, and the pawn sent to bed on an upper floor.
+	_empty({dist = 45.0})
+	m.tools.pick(Kind.BLUEPRINT, "Four-story house")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.pieces.size() == 27 and m.world.decor.size() == 14, "template: one click places the house")
+	m.pawn.put(Vector3(-2, 0, 8))
+	m.segment = 7
+	m.advance_segment()
+	await _arrival()
+	t.check(m.pawn._cut_off.is_empty() and absf(m.pawn._floor - 6.5) < 0.1, "template: the pawn walks upstairs to bed (%.1f m)" % m.pawn._floor)
+	m.segment = 0
+
+	# Up the first flight, which rises towards +x from (-1, 0.5, -3).
+	m.player.toggle()
+	m.camera.yaw = -PI / 2  # looking along +x
+	m.camera.look()
+	m.player.position = Vector3(-2, 0.55, -3)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(130)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.y > 3.4, "play: up the stairs to the first floor (%.1f m)" % m.player.position.y)
+	# The ladder from the top floor to the roof, at (4, -3.9).
+	m.camera.yaw = 0  # looking along -z
+	m.camera.look()
+	m.player.position = Vector3(4, 9.55, -2.5)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(150)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.y > 12.4, "play: up the ladder (%.1f m)" % m.player.position.y)
+	await _hold(KEY_S, true)
+	await _frames(20)
+	await _hold(KEY_S, false)
+	await _frames(20)
+	t.check(m.player.is_on_floor() and absf(m.player.position.y - 12.5) < 0.05 and m.player.position.z > -3,
+			"play: and off it onto the roof (%.1v)" % m.player.position)
+	await _key(KEY_ESCAPE)
+
+	_empty()
+	m.tools.pick(Kind.WALL, "wall")
+	await _drag(Vector3(-2, 0, 0), Vector3(2, 0, 0))
+	m.tools.pick(Kind.PIECE, "ladder")
+	await _click(Vector3(0.1, 1.2, 0.075))
+	await _click(Vector3(1.1, 0, 0.3))
+	var ladders: Array = m.world.pieces.values()
+	t.check(ladders.size() == 2 and ladders.all(func(p: BuildWorld.PieceNode) -> bool:
+		return absf(p.pos.z - 0.125) < 1e-3 and absf(p.pos.y - 1) < 1e-3), "ladder: leans on the wall clicked, or beside the floor clicked")
 
 
 func _saves() -> void:

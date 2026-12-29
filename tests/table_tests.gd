@@ -15,8 +15,9 @@ static func _run(site: MachineSite, steps: int, path: Callable) -> Array:
 	var out := []
 	for i in steps:
 		if i == 30:
-			for u: Array in works.usable():
-				works.use(u[0])
+			for row: Array in works.listing():
+				if row[4]:
+					works.use(row[0])
 		works.step(1 / 30.0, [BODY], [path.call(i)])
 	for d: Variant in works.site.decor:
 		if MachineCatalog.def_of(d) == null:
@@ -60,6 +61,12 @@ static func run(t: RefCounted) -> void:
 			t.check(baked[-1] >= 2, "%s: hurts who walks through (%d traps)" % [name, baked[-1]])
 		var again := BuildingExport.parse(text)
 		t.check(BuildingExport.export_text(again) == text, "%s: loads and exports the same" % name)
+
+	var works := MachineWorks.new()
+	t.check(works.load_table(JSON.stringify(BuildingExport.to_json(Scenes.make("traps")).machines)) and not works.marks
+			and works.listing().size() == works.site.decor.size() and works.listing().any(func(row: Array) -> bool: return row[4]),
+			"a game can load the table as text")
+	works.free()
 
 	var plain := BuildingExport.to_json(Scenes.make("seed"))
 	t.check(not plain.has("machines"), "a building without machines has no table")

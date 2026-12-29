@@ -178,6 +178,7 @@ func _end_sculpt() -> void:
 	_sculpting = false
 	var fell := m.world.end_terrain_stroke().size()
 	m.changed()
+	m.say_why_not()
 	if fell > 0:
 		m.say("%d parts lost their footing and fell. Undo brings them back." % fell)
 
@@ -238,7 +239,7 @@ func _roof_over(keys: Dictionary[int, bool], rect := Rect2()) -> RoofDef:
 ## Shift in cells that sets the chosen blueprint down at the cursor, or null.
 func _landing(hit: Picker.Hit) -> Variant:
 	const C := Catalog.CELL
-	var blueprint: Blueprint = blueprints.items.get(m.tools.id)
+	var blueprint: Blueprint = blueprints.find(m.tools.id)
 	if blueprint == null:
 		return null
 	var want := [m.tools.quarter_turns(), m.tools.id]

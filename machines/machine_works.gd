@@ -32,7 +32,7 @@ var view := RotationView.new()
 var wiring := ElectricView.new(self)
 var lifting := MoverView.new()
 var traps := TrapView.new(self)
-## The bodies of this step: any numbers that tell them apart, and where their feet are.
+## The bodies of this step: any numbers that tell them apart (in a game their instance ids), and where their feet are.
 ## The first safe ones work plates and doors but can't be hurt.
 var bodies := PackedInt64Array()
 var feet := PackedVector3Array()
@@ -73,12 +73,13 @@ func _init() -> void:
 	_lamp_off.albedo_color = Color(0.10, 0.12, 0.13)
 
 
-## For a game: the machines of a building file. False when there are none it can run.
+## For a game: the "machines" of a building file, parsed or as JSON text. False when
+## there are none it can run. mask: the physics layers that stop a turret's sight.
 func load_table(table: Variant, night := false, mask := 1) -> bool:
-	var baked := BakedSite.read(table)
+	var baked := BakedSite.read(JsonText.parse(table) if table is String else table)
 	if baked == null:
 		return false
-	baked.node = self
+	baked.works = self
 	baked.mask = mask
 	marks = false
 	set_up(baked, night)
@@ -236,7 +237,8 @@ static func _label(def: MachineCatalog.MachineDef, d: Dictionary, time: float) -
 ## A slab that looks like the floor it lies in. around: the floor blocks it touches.
 func like_floor(parent: Node3D, id: int, box: AABB, _around: AABB) -> void:
 	var baked := site as BakedSite
-	_block(parent, box.size, box.get_center(), baked.floors.get(id, Color.GRAY) if baked != null else Color.GRAY)
+	var color: Color = baked.floors.get(id, Color.GRAY) if baked != null else Color.GRAY
+	_block(parent, box.size, box.get_center(), color).set_meta("floor", color)  # for a game to texture as it does its floors
 
 
 ## Stretches a 1 m upright mesh from a to b, for links, ropes and cables.
@@ -342,14 +344,15 @@ func use(id: int) -> bool:
 	return sim.use(id) or turning.use(id)
 
 
-## What use works on: [id, name, middle] each, in this node's space.
-func usable() -> Array:
+## Every part, for a game: [id, type, name, middle, worked by hand, hurts for as long as
+## one stands in it rather than once a strike]. Middles are in this node's space.
+func listing() -> Array:
 	var out := []
 	for d: Variant in site.decor:
 		var def := MachineCatalog.def_of(d)
 		var id := PartShape.id_of(d)
-		if def != null and def.usable and _nodes.has(id):
-			out.append([id, def.name, PartShape.saved_bounds(d).get_center()])
+		if def != null and _nodes.has(id):
+			out.append([id, d.type, def.name, PartShape.saved_bounds(d).get_center(), def.usable, Traps.row_of(d.type).has("damage")])
 	return out
 
 

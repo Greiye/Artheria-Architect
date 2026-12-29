@@ -15,11 +15,13 @@ through the shared building-file contract.
   V roll (Shift+V reverse), F flip 180. Arrows/PgUp/PgDn nudge the ghost
   0.25 m; middle-click copies a placed piece (def/material/rotation);
   ghost corners snap to placed-piece corners within 0.25 m.
-  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `-- --building=<path>` loads
+  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
-  present but disabled. Wall/room drag between grid points; stamps,
+  present but disabled. Wall/room drag between grid points; Floor lays
+  one slab per drag (flush on the ground, on top of walls, or extending the floor
+  it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
   walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
@@ -82,7 +84,7 @@ panel lists stations it can't walk to ("No way to: ..."), which is a quick check
 that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
 block. Machine doors and portcullises block while shut
 (the pawn waits or goes round, it doesn't work levers); plain door slabs count as
-open. It does not jump, climb or use ladders.
+open. It climbs ladders, but does not jump.
 Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
 
@@ -163,6 +165,42 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   `time`), links are the optional world field `links`: `[from, to]` or
   `[from, to, "reset"]`, by decor id. The games do not run machines yet.
 
+## Liquids: water, lava, acid
+
+**Build > Liquids** (key 8 opens an example).
+
+- **Fill basin:** click inside a basin and it fills to that level; each click on
+  the surface adds half a metre. Blocks, walls, wall pieces and ground hold it. If
+  it would run out, nothing is placed. **Liquid block** places single blocks or a
+  dragged rectangle. **Change liquid** turns a whole pool into another one.
+  **Drain** empties it, Carve takes one block. Every click is one undo step.
+- Liquid is still: it never flows, carries nothing and needs no support. A block
+  placed in it pushes it out. Blueprints take it along.
+- The pawn wades through 1 m of water, and keeps out of deeper water, lava and
+  acid. In Play, lava costs 40 health a second and acid 15, out of 100; Space swims.
+- Skins are rows in `Liquids.SKINS` (`core/liquids.gd`): colours, damage, speed.
+- Cost: one mesh per 32 m chunk with merged faces, rebuilt only after an edit; the
+  shaders move it. At most 8 shadowless lamps for lava and acid together.
+- Saves: the optional world field `liquids`, rows `[id, x, y, z, sx, sy, sz]` in
+  cells. Building files also get `hazards`: boxes in metres with `kind`, `harm`,
+  `damage` (health a second), `min`, `max`. The games don't read either yet.
+
+## Decay and overgrowth brushes
+
+**Edit > Decay, Overgrowth, Clean.** Hold and drag over built surfaces; Shift
+cleans. Size is small, medium or large (0.6, 1.25, 2.5 m). One drag is one undo
+step. Blueprints, saves and exports carry it.
+
+- Only the look changes: no mesh, collider or support. Decay adds grime, cracks
+  and worn patches (plaster to brick, iron to rust, planks to dark wood);
+  overgrowth adds a green stain, then moss, thickest on top faces.
+- `core/weathering.gd` keeps two levels per 0.5 m cell of air beside a surface,
+  so the two sides of a thin wall age apart. `demo/weather_view.gd` uploads them
+  as a small texture array and `demo/shaders/weather.gdshaderinc` draws them.
+- Saved as the optional world field `weather`: rows of `[x, y, z, "dgdg..."]`
+  along x, one hex digit each of decay and growth per cell. Neither game draws it
+  yet. Furniture models and terrain don't age.
+
 ## Traps
 
 Also in the **Machines** tab. Open **Examples > Trap hall** (key 5), press Play and walk
@@ -184,8 +222,8 @@ to the chest at the far end.
   hidden, and hits on the player are counted. Nothing is ever hurt.
 - `machines/traps.gd` holds harm, strength, warning and reach as plain numbers.
   `machines/mech_traps.gd` works out where the driven ones are.
-  `Traps.hazards(world)` lists them in the format liquids use, plus timing. They are not in
-  exported files yet, because the games can't run the triggers and would take a trap
+  `Traps.hazards(world)` lists them in the format liquids use, plus timing. Exports carry the
+  traps in `machines` instead: a reader that can't run triggers would take a listed trap
   for one that is always on.
 
 ## Rotating machines: shafts, cogs and belts
@@ -365,6 +403,21 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
 
+## Stairs, ladders and templates
+
+- **Stairs** (Build, Structure) rise 2, 1 or 0.5 m, to add up to any floor height.
+  They are drawn as steps and walked as a ramp (`MeshData.ramps`), because a body
+  can't step up a riser.
+- **Ladders** are 2 or 3 m and stack. Click a wall, or the floor beside one, and the
+  ladder leans on it. A floor above needs a 1 x 1 m hole. In Play, walk into a ladder
+  to climb; let go and you slide down slowly.
+- The pawn takes both. `core/nav_grid.gd` links the floors an upright ladder passes
+  where a body fits (`core/ladders.gd`).
+- **Templates** are ready-made buildings in the Blueprints tab. They are ordinary
+  blueprint files in `assets/templates/`, written by `node tools/gen-templates.mjs`; any
+  blueprint file put there shows up in the list. Four-story house: 10 x 8 m, stairs to
+  every floor, a ladder to the roof. `--scene=fourstory` opens it.
+
 ## Blueprints, terrain, smooth roofs
 
 `-- --scene=features` shows all three.
@@ -392,6 +445,52 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   lowest point, so one with a cellar ends up raised by the cellar's depth.
 - New meshes (`core/roof_def.gd`, `core/terrain_mesh.gd`) wind clockwise seen from
   outside, Godot's front face.
+
+## Reacting doorways
+
+Paint a path (Terrain tab) up to a building and a doorway opens where it meets the
+wall; paint it through a wall and you get an open way, 2 m wide for a wide path. An
+outline shows it while you paint. Erase the path and the wall comes back.
+
+- **X** on an automatic doorway puts the wall back, paint included, and that spot then
+  stays plain; X again lets it react. **React** in the top bar turns new ones off.
+  Undo takes back the path and its doorway in one step.
+- Nothing opens where part of the building would fall, where something hangs or stands
+  in the way, or onto a floor more than one step up; the hint line says why. A doorway
+  you change by hand is yours from then on. Blueprints and loading never open anything.
+- `core/doorway_finder.gd` decides where, `core/reactions.gd` remembers what stood there,
+  `BuildWorld._react` changes the blocks inside the edit's own undo step. Only blocks
+  near the edit are looked at: 0.6 ms for a 5 m path in the tests.
+- Saves carry an optional world field `reactions`; exports leave it out and keep the
+  doorways as ordinary openings with a `doorOpen` or `doorOpenWide` piece.
+
+## Reacting windows
+
+With a window or door in hand, point at the side of a wall: it snaps in, and a click cuts
+the hole and hangs it. Taking it out closes the wall again.
+
+- Windows edge to edge are drawn as one, up to 3 m wide and 2 m tall. They stay separate
+  pieces in the save and in exports.
+- A window at floor level becomes an open door when there is floor or ground on both
+  sides and wall above.
+- **X** undoes the last of these that happened: a door goes back to a window, a joined
+  window to separate ones, any other to plain wall. X again brings it back.
+- Nothing is cut where part of the building would fall: in a small house, stone and marble carry 2 m of
+  windows, the other materials 3 m. Tilted, nudged or away from a wall, and with
+  **React** off, frames are placed freely as before.
+- `core/frame_fitter.gd` finds the holes and the joined windows. Cutting a window's hole
+  takes about 3 ms on the tavern.
+
+## Trims
+
+Openings the building made get a frame, ways through a curved top, masonry gets corner
+stones on every other row, and walls get a stone footing where they meet the ground.
+
+- `core/trims.gd` works them out from the blocks when a chunk is drawn. They go into the
+  chunk's own mesh, so there are no extra draw calls, and are never saved or exported.
+- Frames are stone on masonry and timber on everything else. Openings turned plain,
+  carved by hand or stamped from a blueprint have none.
+- **Textures** in the top bar turns them off together with the textures.
 
 ## Gables, roof kit, openings, flames
 

@@ -9,9 +9,10 @@ const BAKED_ROOF_SHAPE := "roof"
 const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
 const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
-const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"room_settings"]
+const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"reactions",
+	&"room_settings"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links", "roomSettings"]
+	"decor", "markers", "roofs", "stations", "links", "reactions", "roomSettings", "weather", "liquids"]
 
 
 class EditRecord:
@@ -21,8 +22,14 @@ class EditRecord:
 	var lists_before: Dictionary[StringName, Array] = {}
 	var lists_after: Dictionary[StringName, Array] = {}
 	var ground := {}
+	var liquids := {}  ## cell: Vector2i(skin before, after)
+	var weather := {}
 	## Machine parts that had something to hold on to before the ground moved.
 	var mounted: Array[int] = []
+	## A stamp or a dig: nothing opens or closes by itself.
+	var quiet := false
+	## Its openings are already dealt with.
+	var reacted := false
 
 
 var markers: Array = []
@@ -37,6 +44,19 @@ var roofs: Array = []:
 			var r := RoofDef.from_json(roofs[i])
 			if r != null:
 				_roof_defs[i] = r
+## Still liquid. It bears nothing, so it is not part of the support graph.
+var liquids := Liquids.new()
+## Decay and overgrowth on the surfaces.
+var weathering := Weathering.new()
+## Doorways the building made by itself, see Reactions.
+var reactions: Array = []
+## Windows drawn as one with their neighbours: piece id to the sides left open, see
+## FrameFitter. Worked out from the reactions, never saved.
+var joined: Dictionary[int, int] = {}
+## Off: paths open and close nothing. What has already opened stays.
+var react := true
+## Why the last edit left a wall alone where a path calls for a doorway.
+var react_notes: Array[String] = []
 ## What the builder chose for single rooms, see RoomSettings.
 var room_settings: Array = []
 ## Save fields this version doesn't know, kept as they are.
@@ -62,6 +82,7 @@ func can_redo() -> bool:
 # ---------- one edit ----------
 func _begin() -> void:
 	end_terrain_stroke()  # an open brush stroke is its own undo step
+	end_weather_stroke()
 	_rec = EditRecord.new()
 	for list in TRACKED:
 		_rec.lists_before[list] = get(list).duplicate()
@@ -77,19 +98,28 @@ func _set_node(k: int, v: RefCounted) -> void:
 ## Close the edit. Returns the nodes that collapsed.
 func _commit() -> Array[int]:
 	var r := _rec
+	_react(r)
 	_drop_fallen_machines(r)
+	if not liquids.is_empty():  # blocks push it out
+		liquids.edit(r.after.keys().filter(func(k: int) -> bool: return cells.has(k)), Liquids.NONE, r.liquids)
 	_rec = null
+	_join_windows()
 	for list in TRACKED:
 		if get(list) == r.lists_before[list]:
 			r.lists_before.erase(list)
 		else:
 			r.lists_after[list] = get(list).duplicate()
-	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty()):
-		_undo.append(r)
-		if _undo.size() > UNDO_LIMIT:
-			_undo.pop_front()
-		_redo.clear()
+	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty() and r.weather.is_empty()
+			and r.liquids.is_empty()):
+		_keep(r)
 	return r.collapsed
+
+
+func _keep(r: EditRecord) -> void:
+	_undo.append(r)
+	if _undo.size() > UNDO_LIMIT:
+		_undo.pop_front()
+	_redo.clear()
 
 
 ## Throw the open edit away and put everything back.
@@ -109,6 +139,10 @@ func _restore(r: EditRecord, forward: bool) -> void:
 			_restore_decor(lists[list])
 		else:
 			set(list, lists[list].duplicate())
+	if not r.liquids.is_empty():
+		liquids.apply(r.liquids, forward)
+	weathering.apply(r.weather, forward)
+	_join_windows()
 	if r.ground.is_empty():
 		update_support()
 	else:
@@ -135,6 +169,7 @@ func _restore_decor(list: Array) -> void:
 
 func undo() -> bool:
 	end_terrain_stroke()
+	end_weather_stroke()
 	if _undo.is_empty():
 		return false
 	var r: EditRecord = _undo.pop_back()
@@ -145,6 +180,7 @@ func undo() -> bool:
 
 func redo() -> bool:
 	end_terrain_stroke()
+	end_weather_stroke()
 	if _redo.is_empty():
 		return false
 	var r: EditRecord = _redo.pop_back()
@@ -227,6 +263,82 @@ func replace_material(keys: Array, mat: String) -> void:
 			_set_node(k, CellNode.new(mat, cells[k].paint, cells[k].shape))
 	_settle()
 	_commit()
+
+
+# ---------- liquids ----------
+## Cells a liquid poured in here would fill, up to this level. Empty when it would
+## run out, or when the cell itself is taken.
+func liquid_fill(at: Vector3i) -> Array[int]:
+	if not Liquids.in_range(at) or not _takes_liquid(NodeKey.cell(at.x, at.y, at.z)):
+		return []
+	_index_pieces()
+	return liquids.fill_keys(at, func(k: int, dir: int) -> bool:
+		return open_to_liquid(k, dir) and not _piece_between(k, k + Liquids.STEPS[dir]))
+
+
+## Put liquid in these cells; those taken by blocks or ground are skipped. Returns
+## how many changed.
+func pour_liquid(keys: Array, skin: int) -> int:
+	return _change_liquid(keys.filter(_takes_liquid), skin)
+
+
+## Turn the whole pool this cell belongs to into another liquid.
+func reskin_liquid(k: int, skin: int) -> int:
+	return _change_liquid(liquids.pool(k), skin)
+
+
+func drain_liquid(k: int) -> int:
+	return _change_liquid(liquids.pool(k), Liquids.NONE)
+
+
+func _change_liquid(keys: Array, skin: int) -> int:
+	_begin()
+	liquids.edit(keys, skin, _rec.liquids)
+	var changed := _rec.liquids.size()
+	_commit()
+	return changed
+
+
+func _takes_liquid(k: int) -> bool:
+	return not mats.has(k) and not _buried(k)
+
+
+## Is the way from a cell to its neighbour free of blocks, walls and ground? Dirs
+## are those of Liquids. Pieces don't count: they rarely cover a whole face.
+func open_to_liquid(k: int, dir: int) -> bool:
+	var n := k + Liquids.STEPS[dir]
+	if mats.has(n):
+		return false
+	if dir < 4:  # the edge wall sits on the low side of the higher cell
+		if mats.has(-((maxi(k, n) << 1) + (1 if dir < 2 else 0) + 1)):
+			return false
+	return not _buried(n)
+
+
+## Is the whole cell under ground? Half-buried ones count as free: that is a shore.
+func _buried(k: int) -> bool:
+	var c := NodeKey.cell_of(k)
+	if terrain.is_level():
+		return c.y < 0
+	return terrain.range_over_cells(c.x, c.z, c.x + 1, c.z + 1).x >= (c.y + 1) * Catalog.CELL - 0.01
+
+
+func _piece_between(k: int, n: int) -> bool:
+	if pieces.is_empty():
+		return false
+	const HALF := Vector3(0.5, 0.5, 0.5)
+	var a := (Vector3(NodeKey.cell_of(k)) + HALF) * Catalog.CELL
+	var b := (Vector3(NodeKey.cell_of(n)) + HALF) * Catalog.CELL
+	for place in [k, n]:
+		for id: int in _pieces_at.get(place, []):
+			var p := pieces[NodeKey.piece_id(id)]
+			var def := Catalog.pieces[p.def_id]
+			if def.passable or def.kind == "opening":
+				continue
+			var back := p.at.affine_inverse()
+			if AABB(-def.size / 2, def.size).intersects_segment(back * a, back * b):
+				return true
+	return false
 
 
 # ---------- decor ----------
@@ -457,6 +569,338 @@ func add_links(more: Array, ids: Variant = null) -> void:
 			links.append(LogicLink.new(from, to, l.port if _tie(by_id[from]) == "" else _tie(by_id[from])))
 
 
+# ---------- reactions ----------
+## Let the building answer an edit, inside the edit's own undo step.
+func _react(r: EditRecord) -> void:
+	if r.reacted:
+		return
+	react_notes = []
+	_keep_hand_edits(r)
+	if r.quiet or not react:
+		return
+	_fit_new_frames(r)
+	if absf(terrain.res - Catalog.CELL) > 1e-9:
+		return
+	if terrain.is_unpainted() and reactions.is_empty():
+		return
+	var area := _edited_area(r)
+	if area.has_area():
+		_react_in(area)
+
+
+## Openings the stroke in progress would make if it ended now.
+func coming() -> Array[DoorwayFinder.Site]:
+	if _stroke == null or not react or terrain.is_unpainted() or absf(terrain.res - Catalog.CELL) > 1e-9:
+		return []
+	var so_far := EditRecord.new()
+	so_far.ground = _stroke
+	var area := _edited_area(so_far)
+	return Reactions.plan(reactions, _path_view(), area).open if area.has_area() else []
+
+
+func _react_in(area: Rect2i) -> void:
+	var plan := Reactions.plan(reactions, _path_view(), area)
+	for old in plan.forget + plan.close:
+		reactions.erase(old)
+	if not plan.close.is_empty():
+		for old in plan.close:
+			_close(old)
+		_settle()
+	for site in plan.open:
+		if not _open(site):
+			site.refused = "Part of the building would fall without that wall"
+			plan.refused.append(site)
+	for site in plan.refused:
+		if not site.refused in react_notes:
+			react_notes.append(site.refused)
+
+
+## An opening whose blocks or door the player changed by hand is theirs from then on.
+## A window they take out takes its hole along.
+func _keep_hand_edits(r: EditRecord) -> void:
+	var gone: Array[Reactions.Reaction] = []
+	for i in reactions.size():
+		var made: Reactions.Reaction = reactions[i]
+		var filled := made.before.keys().any(func(k: int) -> bool: return r.before.has(k))
+		var swapped := made.doors.any(func(id: int) -> bool: return r.before.has(NodeKey.piece(id)))
+		if not (filled or swapped):
+			continue
+		if not made.is_frame():
+			reactions[i] = made.as_plain()
+		elif filled or not pieces.has(made.doors[0]):
+			gone.append(made)
+		else:
+			reactions[i] = made.with({mat = pieces[made.doors[0]].mat})
+	var closed := false
+	for made in gone:
+		reactions.erase(made)
+		var k := NodeKey.piece(made.doors[0])
+		# One that fell went with its wall.
+		if react and not r.quiet and not has(k) and not k in r.collapsed \
+				and not made.before.keys().any(func(b: int) -> bool: return r.before.has(b)):
+			_close(made)
+			closed = true
+	if closed:
+		_settle()
+
+
+## Grid points an edit may matter to.
+func _edited_area(r: EditRecord) -> Rect2i:
+	var lo := Vector2i(1 << 20, 1 << 20)
+	var hi := -lo
+	for id: int in r.ground:
+		# The path may already have touched a wall, and only now be long enough.
+		var p := Vector2i(id % terrain.n + roundi(terrain.ox / terrain.res), id / terrain.n + roundi(terrain.oz / terrain.res))
+		lo = lo.min(p - Vector2i(8, 8))
+		hi = hi.max(p + Vector2i(8, 8))
+	for k in r.before:
+		if NodeKey.is_piece(k):
+			continue
+		var at := NodeKey.cell_of(k if k >= 0 else (-k - 1) >> 1)
+		lo = lo.min(Vector2i(at.x - 3, at.z - 3))
+		hi = hi.max(Vector2i(at.x + 4, at.z + 4))
+	return Rect2i(lo, hi - lo + Vector2i.ONE) if hi.x >= lo.x else Rect2i()
+
+
+func _path_view() -> DoorwayFinder.View:
+	var own := {}
+	for made: Reactions.Reaction in reactions:
+		if not made.is_frame():
+			for id in made.doors:
+				own[id] = true
+	return _view(own)
+
+
+## `own`: pieces that are in nobody's way.
+func _view(own: Dictionary) -> DoorwayFinder.View:
+	const PATH := 4  # its place in Terrain.LAYERS
+	var v := DoorwayFinder.View.new()
+	v.cells = cells
+	v.walls = walls
+	v.ground = terrain.height_at
+	var i0 := roundi(terrain.ox / terrain.res)
+	var j0 := roundi(terrain.oz / terrain.res)
+	var n := terrain.n
+	var layer := terrain.layer
+	v.is_path = func(x: int, z: int) -> bool:
+		var i := x - i0
+		var j := z - j0
+		return i >= 0 and j >= 0 and i < n and j < n and layer[j * n + i] == PATH
+	v.blocked = func(box: AABB) -> bool:
+		for id in pieces:
+			if not own.has(id) and box.intersects(pieces[id].box):
+				return true
+		return decor.any(func(d: Variant) -> bool:
+			var b := DecorShape.bounds(d)
+			return DecorShape.has_bounds(b) and box.intersects(b))
+	v.covered = func(x: float, y: float, z: float) -> bool:
+		for roof in roof_defs():
+			if roof.top_at(x, z) >= y:
+				return true
+		for id in pieces:
+			var b := pieces[id].box
+			if b.end.y >= y and x > b.position.x and x < b.end.x and z > b.position.z and z < b.end.z:
+				return true
+		return false
+	return v
+
+
+## Cut an opening, and hang the door if it is one. False when something would fall:
+## then nothing has changed.
+func _open(site: DoorwayFinder.Site) -> bool:
+	var made := Reactions.Reaction.new()
+	made.site = site
+	if site.kind != DoorwayFinder.Kind.DOOR:
+		return _cut(made)
+	return _cut(made, next_piece_id, FrameFitter.piece("doorOpen" if site.width == 2 else "doorOpenWide", "wood", site))
+
+
+## Take a new reaction's blocks out, put its piece in, and note it down. False when
+## something would fall: then nothing has changed.
+func _cut(made: Reactions.Reaction, id := -1, piece: PieceNode = null) -> bool:
+	update_support()
+	var weak := _weak.duplicate()
+	for k in made.site.keys:
+		if has(k):
+			made.before[k] = node_of(k)
+			_set_node(k, null)
+	var was: PieceNode = pieces.get(id)
+	if piece != null:
+		_set_node(NodeKey.piece(id), piece)
+	update_support()
+	if _weak.keys().any(func(k: int) -> bool: return not weak.has(k)):
+		if piece != null:
+			_put_back(NodeKey.piece(id), was)
+		_close(made)
+		update_support()
+		return false
+	if piece != null:
+		made.doors.append(id)
+	reactions.append(made)
+	return true
+
+
+## Put back what stood in an opening.
+func _close(made: Reactions.Reaction) -> void:
+	for id in made.doors:
+		if pieces.has(id):
+			_put_back(NodeKey.piece(id), null)
+	_refill(made)
+
+
+func _refill(made: Reactions.Reaction) -> void:
+	for k in made.before:
+		if not has(k):
+			_put_back(k, made.before[k])
+
+
+## As _set_node, but a node that ends up as the edit found it is no change.
+func _put_back(k: int, v: RefCounted) -> void:
+	_set_node(k, v)
+	if is_same(_rec.before[k], v):
+		_rec.before.erase(k)
+		_rec.after.erase(k)
+
+
+func reaction_at(point: Vector3) -> Reactions.Reaction:
+	return Reactions.at(reactions, point)
+
+
+## Turn an automatic doorway back into the wall it was, and leave that spot plain; on
+## a plain spot, let it react again. One undo step.
+func toggle_plain(made: Reactions.Reaction) -> void:
+	_begin()
+	_rec.reacted = true
+	react_notes = []
+	if made.is_frame():
+		_change_frame(made)
+		_settle()
+		_commit()
+		return
+	reactions.erase(made)
+	if made.plain:
+		_react_in(Reactions.footprint(made.site).grow(3))
+	else:
+		_close(made)
+		reactions.append(made.as_plain())
+		_settle()
+	_commit()
+
+
+# ---------- windows and doors hung in a wall ----------
+## Where a frame lands when the player points at a wall, or null when that is no wall.
+## `refused` says why no hole would be cut there.
+func aim_frame(def_id: String, key: int, point: Vector3, normal: Vector3, turned := false) -> DoorwayFinder.Site:
+	return FrameFitter.aim(_view({}), def_id, key, point, normal, turned, reactions)
+
+
+## Hang a frame where it was aimed. Without room for its hole nothing changes, and
+## `react_notes` says why.
+func hang_frame(def_id: String, mat: String, site: DoorwayFinder.Site) -> bool:
+	_begin()
+	_rec.reacted = true
+	react_notes = []
+	var done := _hang(def_id, mat, site)
+	_settle()
+	_commit()
+	return done
+
+
+func _hang(def_id: String, mat: String, site: DoorwayFinder.Site) -> bool:
+	var id := next_piece_id
+	_set_node(NodeKey.piece(id), FrameFitter.piece(def_id, mat, site))
+	if _fit(id):
+		return true
+	_put_back(NodeKey.piece(id), null)
+	if react_notes.is_empty():
+		react_notes.append("There is no wall here any more")
+	return false
+
+
+func _fit_new_frames(r: EditRecord) -> void:
+	for k: int in r.before.keys():
+		if NodeKey.is_piece(k) and r.before[k] == null and has(k) \
+				and "opening" in Catalog.pieces[pieces[NodeKey.piece_id(k)].def_id].tags:
+			_fit(NodeKey.piece_id(k))
+
+
+## Cut the hole for a frame that hangs in a wall; at floor level a window becomes a door.
+## False when nothing was cut.
+func _fit(id: int, as_hung := false) -> bool:
+	var view := _view({id: true})
+	var hung := pieces[id]
+	var site := FrameFitter.site_of(view, hung)
+	if site == null:
+		return false
+	if site.refused != "":
+		react_notes.append(site.refused)
+		return false
+	reactions = reactions.filter(func(o: Reactions.Reaction) -> bool:
+		return not (o.plain and o.is_frame() and FrameFitter.overlap(o.site, site)))
+	var made := Reactions.Reaction.new()
+	made.def = hung.def_id
+	made.mat = hung.mat
+	if not as_hung:
+		var door := FrameFitter.door_for(view, hung, site)
+		if door != null:
+			made.site = door
+			made.turned = true
+			if _cut(made, id, FrameFitter.piece("doorOpen", hung.mat, door)):
+				return true
+			made = made.with({turned = false, before = {} as Dictionary[int, RefCounted]})
+	made.site = site
+	made.apart = as_hung
+	if _cut(made, id, hung):
+		return true
+	react_notes.append("Part of the building would fall without that wall")
+	return false
+
+
+## X on a frame. A door goes back to the window it was, a joined window to separate
+## ones, any other to plain wall; once more brings it back.
+func _change_frame(made: Reactions.Reaction) -> void:
+	if made.plain:
+		_hang(made.def, made.mat, made.site)
+		return
+	if made.turned or (made.apart and _would_turn(made)):
+		var id := made.doors[0]
+		reactions.erase(made)
+		_refill(made)
+		_set_node(NodeKey.piece(id), FrameFitter.piece(made.def, made.mat, FrameFitter.window_site(made)))
+		_fit(id, made.turned)
+		return
+	var group := frame_group(made)
+	if group.size() > 1:
+		for one in group:
+			reactions[reactions.find(one)] = one.with({apart = not made.apart})
+		return
+	reactions.erase(made)
+	_close(made)
+	reactions.append(made.with({plain = true, apart = false, doors = [] as Array[int],
+			before = {} as Dictionary[int, RefCounted]}))
+
+
+func _would_turn(made: Reactions.Reaction) -> bool:
+	return made.def == "windowFrame" \
+			and FrameFitter.door_for(_view({made.doors[0]: true}), pieces[made.doors[0]], made.site) != null
+
+
+## The windows this one is joined with, or would be if they weren't kept apart.
+func frame_group(made: Reactions.Reaction) -> Array:
+	for group: Array in FrameFitter.groups(reactions, made.apart):
+		if made in group:
+			return group
+	return [made]
+
+
+func _join_windows() -> void:
+	var now := FrameFitter.open_sides(reactions, pieces)
+	for id: int in now.merged(joined):
+		if now.get(id, 0) != joined.get(id, 0) and pieces.has(id):
+			dirty_chunks[chunk_at(pieces[id].pos)] = true
+	joined = now
+
+
 # ---------- terrain ----------
 var _stroke: Variant = null  # vertex edits of the open stroke
 var _stroke_decor: Array[int] = []
@@ -569,6 +1013,7 @@ func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: Strin
 		return "That is too deep."
 
 	_begin()
+	_rec.quiet = true
 	update_support()
 	var weak := _weak.duplicate()  # what would fall anyway
 	_rec.mounted = _mounted_parts()
@@ -592,6 +1037,23 @@ func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: Strin
 		return "The building above would fall in. Try a smaller cellar, or a stronger floor above it."
 	_commit()
 	return ""
+
+
+# ---------- decay and overgrowth ----------
+## One brush dab on a surface; an amount below 0 cleans. Dabs collect until
+## end_weather_stroke, so a whole drag is one undo step. Nothing is rebuilt.
+func brush_weather(channel: Weathering.Channel, hit: Vector3, normal: Vector3, radius: float, amount: float) -> bool:
+	if not weathering.in_stroke():
+		end_terrain_stroke()
+	return weathering.dab(channel, hit, normal, radius, amount, cells, walls)
+
+
+func end_weather_stroke() -> void:
+	var edits := weathering.end_stroke()
+	if not edits.is_empty():
+		var r := EditRecord.new()
+		r.weather = edits
+		_keep(r)
 
 
 # ---------- smooth roofs ----------
@@ -747,6 +1209,7 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	var shift := NodeKey.cell(by.x, by.y, by.z) - NodeKey.cell(0, 0, 0)
 	var move := Vector3(by) * C
 	_begin()
+	_rec.quiet = true
 	if not part.dug.is_empty():
 		_rec.mounted = _mounted_parts()
 		var loose := _ground_decor()
@@ -772,11 +1235,16 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	var ids := {}
 	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
 	add_links(part.world.links, ids)
+	for skin in Liquids.SKINS.size():
+		liquids.edit(part.world.liquids.cells.keys().filter(func(k: int) -> bool:
+			return part.world.liquids.cells[k] == skin and _takes_liquid(k + shift)
+		).map(func(k: int) -> int: return k + shift), skin, _rec.liquids)
 	markers.append_array(Blueprint.move_markers(part.world.markers, 0, by))
 	room_settings = RoomSettings.join(room_settings, RoomSettings.move(part.world.room_settings, 0, by))
 	if not part.world.roof_defs().is_empty():
 		roofs = roofs + part.world.roof_defs().map(
 				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
+	_rec.weather = weathering.stamp(part.world.weathering, shift)
 	if not _rec.ground.is_empty():
 		ground_moved(terrain.area_of(_rec.ground))
 	_settle()
@@ -842,6 +1310,13 @@ func serialize(include_extra := true) -> Dictionary:
 	if not links.is_empty():
 		save["links"] = links.map(func(l: LogicLink) -> Array:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	var liquid_rows := liquids.to_json()
+	if not liquid_rows.is_empty():
+		save["liquids"] = liquid_rows
+	if not weathering.is_empty():
+		save["weather"] = weathering.to_json()
+	if not reactions.is_empty():
+		save["reactions"] = Reactions.to_json(reactions)
 	if not room_settings.is_empty():
 		save["roomSettings"] = room_settings.duplicate(true)
 	if include_extra:
@@ -898,6 +1373,11 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	liquids = Liquids.from_json(data.get("liquids"))
+	weathering.load_json(data.get("weather"))
+	reactions = Reactions.from_json(data.get("reactions"))
+	joined = {}
+	_join_windows()
 	room_settings = RoomSettings.read(data.get("roomSettings"))
 	extra_fields = {}
 	for key: String in data:
