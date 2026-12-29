@@ -6,7 +6,7 @@
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
 ## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --minimal-ui --demo-edit --capture-frames=N
+## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
@@ -25,6 +25,7 @@ var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var ghost := Ghost.new()
 var flames := Flames.new()
+var rooms := RoomView.new()
 var picker := Picker.new()
 var machines := Machines.new(self)
 var pawn := Pawn.new(self)
@@ -40,7 +41,7 @@ var _links: Array = []
 
 func _ready() -> void:
 	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player, sites, tools, ui]:
 		add_child(node)
 	picker.sync(world)
 
@@ -50,6 +51,9 @@ func _ready() -> void:
 	segment = posmod(int(args.get("--segment", "0")), Stations.SEGMENTS_PER_DAY)
 	walls_down = args.has("--walls-down")
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
+	rooms.hide_above = cut()
+	if args.has("--rooms"):
+		ui.rooms_button.button_pressed = true
 	if args.has("--tab"):
 		ui.tab = args["--tab"]
 		ui.rebuild_tools()
@@ -108,6 +112,7 @@ func changed() -> void:
 		make_solid()
 	sites.forget_structure()
 	pawn.forget_ways()
+	rooms.refresh(world)
 	ui.refresh_stats()
 	ui.refresh_segment()
 
@@ -152,6 +157,7 @@ func set_walls_down(on: bool) -> void:
 	walls_down = on
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	machines.apply_cut()
+	rooms.hide_above = cut()
 	changed()
 
 
