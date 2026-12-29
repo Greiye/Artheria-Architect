@@ -33,6 +33,7 @@ var player := Player.new(self)
 var sites := SiteTools.new(self)
 var tools := BuildTools.new(self)
 var ui := BuilderUi.new(self)
+var hidden: HiddenRoomTool  ## made in _ready: its switch goes into the UI
 
 # What the decor nodes were made for; entries are replaced, never changed.
 var _decor: Array = []
@@ -43,6 +44,10 @@ func _ready() -> void:
 	_add_daylight()
 	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player, sites, tools, ui]:
 		add_child(node)
+	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
+	hidden.edited.connect(changed)
+	hidden.covers_changed.connect(machines.apply_cut)
+	add_child(hidden)
 	picker.sync(world)
 
 	var args := {}
@@ -52,6 +57,7 @@ func _ready() -> void:
 	walls_down = args.has("--walls-down")
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	rooms.hide_above = cut()
+	hidden.set_cut(cut())
 	if args.has("--rooms"):
 		ui.rooms_button.button_pressed = true
 	if args.has("--tab"):
@@ -113,6 +119,7 @@ func changed() -> void:
 	sites.forget_structure()
 	pawn.forget_ways()
 	rooms.refresh(world)
+	hidden.setup(world, machines.sim)
 	ui.refresh_stats()
 	ui.refresh_segment()
 
@@ -158,6 +165,7 @@ func set_walls_down(on: bool) -> void:
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	machines.apply_cut()
 	rooms.hide_above = cut()
+	hidden.set_cut(cut())
 	changed()
 
 

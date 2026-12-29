@@ -236,6 +236,9 @@ static func _hidden(t: TestRun) -> void:
 	t.check(h.is_revealed(b2) and not h.is_revealed(c), "hidden: stays revealed after an edit elsewhere")
 	t.check(h.door_at(2, 1.0) == _list([c]), "hidden: door to door")
 	h.reset()
+	t.check(h.enter(Vector3(2, 0.5, 2)) == null and h.enter(Vector3(7, 0.5, 2)) == b2 and h.is_revealed(b2)
+		and h.enter(Vector3(7, 0.5, 2)) == null, "hidden: the player reveals the room they get into")
+	h.reset()
 	t.check(not h.is_revealed(b2) and not h.is_revealed(c), "hidden: covered again when play restarts")
 
 	# A block wall is half a metre thick: the door stands in the middle of it.

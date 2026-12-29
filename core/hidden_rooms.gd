@@ -85,12 +85,26 @@ func is_revealed(room: Rooms.Room) -> bool:
 ## Is this inside a room that is still hidden? Covers end at the walls-down cut, and
 ## what stands higher would show above them.
 func covers_point(pos: Vector3) -> bool:
+	return _covered_room(pos) != null
+
+
+func _covered_room(pos: Vector3) -> Rooms.Room:
 	var cell := Vector2i(floori(pos.x / C), floori(pos.z / C))
 	for room in rooms:
-		if pos.y > room.floor_y - 0.3 and room.space.has(cell) \
-				and pos.y < room.ceilings[room.space.find(cell)] and not is_revealed(room):
-			return true
-	return false
+		if pos.y > room.floor_y - 0.3 and not is_revealed(room):
+			var i := room.space.find(cell)
+			if i >= 0 and pos.y < room.ceilings[i]:
+				return room
+	return null
+
+
+## The player is here, perhaps through a window or a hole. Returns the room that this
+## reveals, or null.
+func enter(pos: Vector3) -> Rooms.Room:
+	var room := _covered_room(pos)
+	if room != null:
+		_revealed[_anchor[room]] = true
+	return room
 
 
 ## The same for a machine part. A door shows as long as one side of it does.

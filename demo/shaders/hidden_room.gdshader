@@ -6,7 +6,7 @@ global uniform float cut_y;
 instance uniform float shown = 1.0;
 
 void vertex() {
-	VERTEX.y = min(VERTEX.y, cut_y - 0.01);
+	VERTEX.y = min(VERTEX.y, cut_y - 0.002);
 }
 
 void fragment() {

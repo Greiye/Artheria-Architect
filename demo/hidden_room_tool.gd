@@ -5,6 +5,8 @@ extends Node3D
 
 ## The switch changed the world: one undo step.
 signal edited
+## What hides_part and hides_point say may have changed.
+signal covers_changed
 
 var switch := CheckButton.new()
 var note := Label.new()
@@ -54,16 +56,36 @@ func setup(world: BuildWorld, sim: LogicSim) -> void:
 
 ## The rooms, their settings or the doors changed.
 func refresh() -> void:
-	if _world == null or _view.rooms == null:
+	if _world == null:
 		return
-	_settings.resolve(_view.rooms.list)
-	_hidden.update(_view.rooms.list, _settings, _world.decor)
+	var found: Array[Rooms.Room] = []
+	if _view.rooms != null:  # else another building, still being looked at
+		found = _view.rooms.list
+	_settings.resolve(found)
+	_hidden.update(found, _settings, _world.decor)
 	_draw()
 	_show()
 
 
 func set_cut(hide_above_y: float) -> void:
 	_covers.set_cut(hide_above_y)
+
+
+## Is this machine part, or whoever stands here, out of sight in a covered room?
+func hides_part(id: int) -> bool:
+	return playing and not _hidden.rooms.is_empty() and _hidden.covers_part(_world.decor_by_id(id))
+
+
+func hides_point(pos: Vector3) -> bool:
+	return playing and _hidden.covers_point(pos)
+
+
+## The player reveals the room they stand in: nobody should be stuck in the dark.
+func enter(pos: Vector3) -> void:
+	var room := _hidden.enter(pos)
+	if room != null:
+		_covers.reveal(room)
+		covers_changed.emit()
 
 
 func covers() -> int:
@@ -82,6 +104,7 @@ func check_doors() -> void:
 			continue
 		for room in _hidden.door_at(id, _sim.openness(id)):
 			_covers.reveal(room)
+			covers_changed.emit()
 
 
 func _draw() -> void:
@@ -89,6 +112,7 @@ func _draw() -> void:
 		_covers.sync(_hidden, _view.rooms.list)
 	else:
 		_covers.clear()
+	covers_changed.emit()
 
 
 func _show() -> void:
