@@ -110,8 +110,9 @@ public partial class Main
         topLeft.AddChild(MakeBtn("Seed", LoadSeed, "Key 0"));
         topLeft.AddChild(MakeBtn("Yard", () => LoadBuilding(Fixtures[0]), "Key 1"));
         topLeft.AddChild(MakeBtn("Tavern", () => LoadBuilding(Fixtures[1]), "Key 2"));
+        topLeft.AddChild(MakeBtn("Gatehouse", LoadGatehouse, "Key 3: levers, gates and a portcullis"));
         _playButton = MakeBtn("Play", TogglePlayMode,
-            "WASD move, Shift sprint, Space jump, E pick up/drop, Esc return to build");
+            "WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build");
         topLeft.AddChild(_playButton);
 
         // ---- top-right: cost / save / load / export ----
@@ -157,7 +158,7 @@ public partial class Main
         var tabRow = new HBoxContainer();
         tabRow.AddThemeConstantOverride("separation", 6);
         left.AddChild(tabRow);
-        foreach (string tab in new[] { "Build", "Edit", "Furnish", "Terrain", "Power", "Generate" })
+        foreach (string tab in new[] { "Build", "Edit", "Furnish", "Machines", "Terrain", "Power", "Generate" })
         {
             string t = tab;
             var b = MakeBtn(t, () => { _tab = t; RebuildTools(); RefreshButtonStates(); });
@@ -307,6 +308,17 @@ public partial class Main
                         ? "Pickup-ready small prop (metadata only; this demo has no player pickup interaction). Click to place. R rotates."
                         : "Click to place furniture. R rotates.");
         }
+        else if (_tab == "Machines")
+        {
+            yield return (ToolKind.Use, "use", "Use", "Click a lever or button to work it.");
+            yield return (ToolKind.Link, "link", "Link",
+                "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too.");
+            yield return (ToolKind.Adjust, "adjust", "Adjust",
+                "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it).");
+            foreach (var (id, def) in MachineCatalog.Parts)
+                yield return (ToolKind.Machine, id, def.Name, def.Hint
+                    + (def.FloorOnly ? " Click the floor to place. R rotates." : " Click a wall or floor to place."));
+        }
     }
 
     private void RebuildTools()
@@ -367,6 +379,7 @@ public partial class Main
             $"chunks {_renderer.ChunkCount} · tris {_renderer.Triangles:N0} · " +
             $"rebuild {_renderer.LastRebuildMs:F1} ms · cells {_world.Cells.Count:N0} " +
             $"walls {_world.Walls.Count:N0} pieces {_world.Pieces.Count} decor {_world.Decor.Count}";
+        RebuildMachines();
         RebuildFlames();
         _undoBtn.Disabled = !_world.CanUndo;
         _redoBtn.Disabled = !_world.CanRedo;
