@@ -8,6 +8,7 @@ const SUITES := {
 	"nav": preload("nav_tests.gd"),
 	"rooms": preload("room_tests.gd"),
 	"logic": preload("logic_tests.gd"),
+	"floors": preload("floor_drag_tests.gd"),
 	"weather": preload("weather_tests.gd"),
 	"reactions": preload("reaction_tests.gd"),
 	"frames": preload("frame_tests.gd"),

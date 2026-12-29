@@ -19,9 +19,9 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _weathers, _reacts,
-			_hangs_windows, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle, _pawn,
-			_rooms, _hidden_rooms, _moods, _plays, _saves]:
+	for part: Callable in [_opens, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle,
+			_pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -162,6 +162,32 @@ func _builds() -> void:
 	await _button(_at(Vector3(1, 0.2, 1)), false, MOUSE_BUTTON_MIDDLE)
 	t.check(m.tools.kind == Kind.PIECE and m.tools.id == "floor" and m.tools.yaw_steps == 0,
 			"middle click takes over a piece")
+
+
+func _lays_floors() -> void:
+	_empty()
+	m.tools.pick(Kind.FLOOR, "floor")
+	await _drag(Vector3(-2, 0, -2), Vector3(3, 0, 1))
+	t.check(m.world.cells.size() == 10 * 6 and m.world.cells.has(NodeKey.cell(-4, -1, -4)), "floor: a 5 x 3 m drag, flush with the ground")
+	t.check(m.blocks.triangles <= 48, "floor: drawn as one surface (%d triangles)" % m.blocks.triangles)
+	await _drag(Vector3(2, 0, 0), Vector3(5, 0, 1))
+	t.check(m.world.cells.size() == 60 + 4 * 2, "floor: a drag from the floor extends it")
+	await _key(KEY_Z, true)
+	t.check(m.world.cells.size() == 60, "floor: one undo step takes the extension away")
+	await _key(KEY_Z, true)
+	t.check(m.world.cells.is_empty(), "floor: and one the whole floor")
+
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var before := m.world.cells.size()
+	m.tools.pick(Kind.FLOOR, "floor")
+	await _drag(Vector3(-2, 3, -2), Vector3(2, 3, 2))
+	t.check(m.world.cells.size() == before, "floor: 4 m of stone upstairs is refused")
+	t.check(m.ui.hint.text.contains("would fall"), "floor: and the hint says why")
+	m.tools.mat = "wood"
+	await _drag(Vector3(-2, 3, -2), Vector3(2, 3, 2))
+	t.check(m.world.cells.size() == before + 64 and m.world.cells.has(NodeKey.cell(0, 6, 0)), "floor: wood lies on the wall tops")
 
 
 func _edits() -> void:

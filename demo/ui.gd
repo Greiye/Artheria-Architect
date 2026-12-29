@@ -294,7 +294,7 @@ func _build_dock(root: Control) -> void:
 	scroll.add_child(_tool_grid)
 
 	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = 320
+	right.custom_minimum_size.x = 300
 	halves.add_child(right)
 	right.add_child(label("Material"))
 	var swatches := _row(right, 5)
@@ -302,7 +302,7 @@ func _build_dock(root: Control) -> void:
 		var b := button("", func() -> void:
 			m.tools.mat = mat
 			refresh_buttons(), Catalog.materials[mat].name)
-		b.custom_minimum_size = Vector2(34, 30)
+		b.custom_minimum_size = Vector2(32, 30)
 		_swatches[mat] = b
 		swatches.add_child(b)
 	var t := m.tools
@@ -349,6 +349,7 @@ func _tools() -> Array:
 			tools = [
 				[Kind.ROOM, "room", "Room", "Drag a rectangle: perimeter walls + floor."],
 				[Kind.WALL, "wall", "Wall", "Drag between grid points to draw a wall."],
+				[Kind.FLOOR, "floor", "Floor", "Drag a rectangle to lay one floor. Start on a floor to extend it, or on a wall top for the next storey."],
 			]
 			for id in STRUCTURE:
 				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
@@ -476,7 +477,8 @@ func refresh_buttons() -> void:
 	m.tools.forget_ghost()
 	var kind := m.tools.kind
 	var brush := kind == Kind.TERRAIN
-	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.WEATHER]
+	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
+			Kind.WEATHER]
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush
