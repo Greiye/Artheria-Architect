@@ -10,7 +10,7 @@ static class FeatureTests
 {
     public static void Run(Action<bool, string> check)
     {
-        Turns(check); Blueprints(check); Ground(check); Cellars(check); Roofs(check); Exports(check); Furniture(check);
+        Turns(check); Blueprints(check); Ground(check); Cellars(check); Roofs(check); Exports(check); Furniture(check); Machines(check);
     }
 
     static bool Near(double a, double b, double e = 1e-6) => Math.Abs(a - b) < e;
@@ -59,6 +59,74 @@ static class FeatureTests
         double eaves = w.RoofDefs().First().Y;
         check(BuilderOps.CeilingAbove(w, new Vec3(0, 0, 0)) is { } y && Near(y, eaves)
             && BuilderOps.CeilingAbove(w, new Vec3(9, 0, 0)) is null, "ceiling: a smooth roof counts as one");
+    }
+
+    static void Machines(Action<bool, string> check)
+    {
+        int Place(BuildWorld b, string type, Vec3 at, double yaw = 0, bool wall = false) =>
+            b.PlaceDecor(MachineCatalog.PartJson(type, at, yaw, wall));
+
+        // ---- ground edits ----
+        var w = new BuildWorld();
+        for (int i = 0; i < 10; i++) w.BrushTerrain(BrushOp.Raise, 0, 0, 6, 0.3);
+        w.EndTerrainStroke();
+        double top = w.Terrain.HeightAt(0, 0);
+        int plate = Place(w, "logic_plate", new Vec3(0, top, 0)), gate = Place(w, "logic_or", new Vec3(20, 0, 0));
+        check(top > 1 && w.Mounted(w.Decor[0]!)
+            && !w.Mounted(MachineCatalog.PartJson("logic_or", new Vec3(0, top + 0.5, 0), 0)), "machines: stand on a hill, not above it");
+        w.CycleLink(plate, gate);
+        w.BrushTerrain(BrushOp.Lower, 0, 0, 6, 0.5);
+        w.EndTerrainStroke();
+        check(w.Decor.Count == 2 && w.Links.Count == 1 && w.Mounted(w.Decor[0]!), "machines: follow the ground down");
+        w.Undo();
+        // A lever on a block that rests on the hill falls with it when the hill goes.
+        int y = (int)Math.Floor(top / 0.5);
+        w.Place(new[] { NodeKey.Cell(0, y, 0), NodeKey.Cell(0, y + 1, 0) }, "stone");
+        int lever = Place(w, "logic_lever", new Vec3(0.25, (y + 1.1) * 0.5, 0.5), 0, true);
+        w.CycleLink(lever, gate);
+        string before = w.Serialize().ToJsonString();
+        for (int i = 0; i < 10; i++) w.BrushTerrain(BrushOp.Lower, 0, 0, 6, 0.5);
+        w.EndTerrainStroke();
+        bool fell = w.Cells.Count == 0 && w.Decor.Count == 2 && w.Links.Count == 1;
+        w.Undo();
+        check(fell && w.Decor.Count == 3 && w.Links.Count == 2 && w.Cells.Count == 2
+            && w.Serialize()["links"]!.ToJsonString() == JsonNode.Parse(before)!["links"]!.ToJsonString(),
+            "machines: digging away the hill drops the lever and its link, one undo");
+
+        // ---- blueprints ----
+        w = new BuildWorld();
+        w.Place(BuilderOps.RoomKeys(0, 0, 8, 8, 0, 5, thin: true), "wood");
+        double face = w.Thin / 2;
+        int a = Place(w, "logic_lever", new Vec3(2, 1, face), 0, true), b = Place(w, "logic_button", new Vec3(3, 1, face), 0, true);
+        int latch = Place(w, "logic_latch", new Vec3(2.5, 1.6, face), 0, true);
+        int door = Place(w, "mech_door", new Vec3(2, 0, 3), 0), far = Place(w, "logic_or", new Vec3(30, 0, 0));
+        w.CycleLink(a, latch); w.CycleLink(b, latch); w.CycleLink(b, latch); // b resets
+        w.CycleLink(latch, door); w.CycleLink(a, far); w.CycleLink(far, door);
+        var made = Blueprint.Make(w, w.AllNodes().ToHashSet(), "Vault")!;
+        var bp = Blueprint.Parse(made.ToText());
+        check(bp.World.Decor.Count == 4 && bp.World.Links.Count == 3, "blueprint: keeps only links with both ends inside");
+        bool ok = true;
+        for (int r = 0; r < 4; r++)
+        {
+            var t = bp.Turn(r);
+            int was = w.Links.Count, decor = w.Decor.Count;
+            ok &= w.Stamp(t, 30 + 12 * r - t.Fx0, 0, 20 - t.Fz0) is not null && w.Links.Count == was + 3;
+            var added = w.Links.Skip(was).ToList();
+            string Type(int id) => MachineCatalog.TypeOf(w.Decor.First(d => d!["id"]!.GetValue<int>() == id))!;
+            ok &= string.Join(" ", added.Select(l => $"{Type(l.From)}>{Type(l.To)}:{l.Port}"))
+                == "logic_lever>logic_latch: logic_button>logic_latch:reset logic_latch>mech_door:";
+            ok &= added.All(l => l.From > far && l.To > far) && w.Decor.Skip(decor).All(d => w.Mounted(d!));
+            var sim = new LogicSim(w);
+            sim.Use(added[0].From);
+            for (int i = 0; i < 100; i++) sim.Update(LogicSim.StepSeconds);
+            ok &= sim.Openness(added[2].To) > 0.9 && sim.Openness(door) < 0.1;
+            sim.Use(added[0].From);
+            w.Undo();
+            ok &= w.Links.Count == was && w.Decor.Count == decor;
+            w.Redo();
+            ok &= w.Links.Count == was + 3 && w.Decor.Count == decor + 4;
+        }
+        check(ok, "blueprint: a stamped copy's lever works its own door, at every turn, in one undo step");
     }
 
     static void Turns(Action<bool, string> check)

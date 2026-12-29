@@ -22,7 +22,8 @@ public static class BuilderOps
             total += (long)Math.Ceiling(
                 Catalog.Pieces[p.DefId].Cost * 2 * Catalog.Materials[p.Mat].Price);
         foreach (var n in world.Decor)
-            if (n is JsonObject d && d["type"]?.GetValue<string>() is { } t
+            if (MachineCatalog.DefOf(n) is { } part) total += part.Price;
+            else if (n is JsonObject d && d["type"]?.GetValue<string>() is { } t
                 && BuilderCatalog.Decor.TryGetValue(t, out var def))
                 total += def.Price;
         foreach (var roof in world.RoofDefs()) // same rate as the roof 45 tile

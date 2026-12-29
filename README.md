@@ -15,7 +15,7 @@ through the shared building-file contract.
   V roll (Shift+V reverse), F flip 180. Arrows/PgUp/PgDn nudge the ghost
   0.25 m; middle-click copies a placed piece (def/material/rotation);
   ghost corners snap to placed-piece corners within 0.25 m.
-  `0` seed, `1` parkour yard, `2` tavern, `-- --building=<path>` loads
+  `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish, Blueprints, Terrain; Power/Generate are
@@ -63,6 +63,33 @@ that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
 block. Door slabs count as open; it does not jump, climb or use ladders.
 Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
+
+## Machines: logic gates and moving doors
+
+The **Machines** tab places parts and links their on/off signals. Nothing
+needs electricity. Press **Gatehouse** (key 3) for a working example.
+
+| Group | Parts |
+|---|---|
+| Inputs | Lever, button, pressure plate (player or pawn), night sensor (segment clock) |
+| Gates | AND, OR, XOR (odd number on), NOT. Any number of inputs each |
+| Memory, time | Latch (set/reset, reset wins), toggle, delay, pulse |
+| Outputs | Swing door (1 m gap), portcullis (2 m gap), torch, lantern |
+
+- **Link:** drag from a sender to the part it drives. Repeat to remove the
+  link; on a latch, repeat steps through set, reset, none. Several links into
+  one door, light, timer or latch count as OR. An unlinked torch stays lit.
+- **Adjust:** click a gate to invert it (AND becomes NAND), or a timed part to
+  change its time; Shift+click inverts a timed part.
+- **Use:** click a lever or button. In Play, E works the nearest one.
+- Parts need a wall, floor or piece to hold on to and go when it goes. Doors
+  never shut on the player or the pawn.
+- `core/LogicSim.cs` (pure C#) runs 20 steps a second with one step of delay
+  per gate, so feedback loops become clocks. Only parts whose inputs changed
+  are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
+- Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
+  `time`), links are the optional world field `links`: `[from, to]` or
+  `[from, to, "reset"]`, by decor id. The games do not run machines yet.
 
 ## Slice status
 

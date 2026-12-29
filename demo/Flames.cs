@@ -14,7 +14,7 @@ namespace ArtheriaCreate.Demo;
 
 public partial class Main
 {
-    private readonly List<(MeshInstance3D quad, OmniLight3D? light, string type)> _flames = new();
+    private readonly List<(MeshInstance3D quad, OmniLight3D? light, string type, int id)> _flames = new();
     private ShaderMaterial? _flameMat;
     private ArrayMesh? _flameQuad;
     private double _flameTime;
@@ -120,7 +120,7 @@ public partial class Main
     /// after load and whenever stats refresh (edits/undo/segment change).</summary>
     private void RebuildFlames()
     {
-        foreach (var (quad, light, _) in _flames)
+        foreach (var (quad, light, _, _) in _flames)
         {
             quad.QueueFree();
             light?.QueueFree();
@@ -154,7 +154,7 @@ public partial class Main
                     };
                     AddChild(light);
                 }
-                _flames.Add((quad, light, type));
+                _flames.Add((quad, light, type, d["id"]?.GetValue<int>() ?? 0));
             }
         }
         UpdateFlameVisibility();
@@ -167,9 +167,9 @@ public partial class Main
         // Stove burns only while its cook station segments are open.
         bool stoveOpen = BuilderCatalog.Decor["stove"].OpenSegments is { } open
                          && Array.IndexOf(open, _segment) >= 0;
-        foreach (var (quad, light, type) in _flames)
+        foreach (var (quad, light, type, id) in _flames)
         {
-            bool on = type != "stove" || stoveOpen;
+            bool on = (type != "stove" || stoveOpen) && _sim?.LightOn(id) != false;
             quad.Visible = on;
             if (light is not null) light.Visible = on;
         }

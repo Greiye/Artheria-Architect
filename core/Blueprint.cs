@@ -105,6 +105,7 @@ public sealed class Blueprint
         foreach (var d in MoveDecor(new JsonArray(world.Decor.Where(d => Mine(d, d?["pos"], 0.3))
                      .Select(d => d!.DeepClone()).ToArray()), 0, -x0, -y0, -z0, null))
             part.Decor.Add(d);
+        part.AddLinks(world.Links); // only those with both ends inside
         foreach (var m in MoveMarkers(new JsonArray(world.Markers.Where(m => Mine(m, m, 0.5))
                      .Select(m => m!.DeepClone()).ToArray()), 0, -x0, -y0, -z0))
             part.Markers.Add(m);
@@ -139,6 +140,7 @@ public sealed class Blueprint
             w.AddRaw(q);
         }
         foreach (var d in MoveDecor(World.Decor, r, 0, 0, 0, null)) w.Decor.Add(d);
+        w.AddLinks(World.Links);
         foreach (var m in MoveMarkers(World.Markers, r, 0, 0, 0)) w.Markers.Add(m);
         var roofs = World.RoofDefs().Select(f => (JsonNode)f.Turned(r, 0, 0, 0).ToJson()).ToArray();
         if (roofs.Length > 0) w.SetRoofsRaw(new JsonArray(roofs));
@@ -155,11 +157,12 @@ public sealed class Blueprint
 
     /// <summary>Decor rows turned and shifted. With a first id they are
     /// renumbered, and decor standing on decor follows its host's new id.</summary>
-    internal static List<JsonObject> MoveDecor(JsonArray decor, int r, int dx, int dy, int dz, int? firstId)
+    internal static List<JsonObject> MoveDecor(JsonArray decor, int r, int dx, int dy, int dz, int? firstId,
+        Dictionary<int, int>? ids = null)
     {
         double c = Catalog.Cell;
         var rows = decor.OfType<JsonObject>().Select(d => (JsonObject)d.DeepClone()).ToList();
-        var ids = new Dictionary<int, int>();
+        ids ??= new(); // old id to new
         if (firstId is { } next)
             foreach (var d in rows)
             {
@@ -240,6 +243,7 @@ public sealed class Blueprint
             ["format"] = Format, ["version"] = Version, ["name"] = Name,
             ["size"] = new JsonArray(SizeX, SizeZ),
         };
+        if (save["links"] is { } links) o["links"] = links.DeepClone();
         foreach (string f in new[] { "cells", "walls", "pieces", "decor", "roofs", "markers", "mats" })
             o[f] = save[f]?.DeepClone() ?? new JsonArray();
         if (Ground > 0) o["ground"] = Ground;

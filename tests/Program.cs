@@ -676,6 +676,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
 
 FeatureTests.Run(Check);
 NavTests.Run(Check);
+LogicTests.All(Check);
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

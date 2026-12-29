@@ -32,6 +32,7 @@ public sealed partial class BuildWorld
         _rec = null;
         foreach (var (k, e) in r.Nodes) RawSet(k, CloneNode(e.before));
         Decor = (JsonArray)JsonNode.Parse(r.DecorBefore!)!;
+        _links = r.LinksBefore!;
         ApplyFeatures(r, forward: false);
         Recompute();
     }
@@ -46,6 +47,7 @@ public sealed partial class BuildWorld
     // ---------- terrain ----------
     private Dictionary<int, VertexEdit>? _stroke;
     private List<JsonObject> _strokeDecor = new();
+    private HashSet<int> _strokeMounted = new();
 
     public bool InTerrainStroke => _stroke is not null;
 
@@ -58,6 +60,7 @@ public sealed partial class BuildWorld
         {
             _stroke = new();
             _strokeDecor = GroundDecor();
+            _strokeMounted = MountedParts();
         }
         return Terrain.Brush(op, x, z, radius, strength, target, (byte)layer, _stroke);
     }
@@ -71,6 +74,7 @@ public sealed partial class BuildWorld
         if (edits.Count == 0) return Array.Empty<NodeKey>();
         Begin();
         _rec!.Ground = edits;
+        _rec.MountedBefore = _strokeMounted; // the ground has already moved under them
         DropDecorToGround(_strokeDecor);
         if (edits.Values.Any(e => e.H0 != e.H1)) Settle();
         return Commit();
@@ -409,7 +413,9 @@ public sealed partial class BuildWorld
         int next = 1;
         foreach (var d in Decor.OfType<JsonObject>())
             if (d["id"] is JsonValue v && v.TryGetValue<int>(out int i)) next = Math.Max(next, i + 1);
-        foreach (var d in Blueprint.MoveDecor(part.World.Decor, 0, dx, dy, dz, next)) Decor.Add(d);
+        var ids = new Dictionary<int, int>();
+        foreach (var d in Blueprint.MoveDecor(part.World.Decor, 0, dx, dy, dz, next, ids)) Decor.Add(d);
+        AddLinks(part.World.Links, ids);
         foreach (var m in Blueprint.MoveMarkers(part.World.Markers, 0, dx, dy, dz)) Markers.Add(m);
         if (part.World.RoofDefs().Any())
         {
