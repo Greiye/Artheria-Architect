@@ -4,11 +4,11 @@
 // undo/redo, and build-world v3 serialize/load with identical field names.
 //
 // Slice-1 simplifications vs the JS core, stated plainly:
-//  - Flat ground at y=0 for grounding (JS terrain heightfield not ported;
-//    a terrain field in a save is preserved verbatim on round-trip).
+//  - Terrain, smooth roofs and blueprint stamping live in
+//    BuildWorld.Features.cs; this file keeps their undo and save fields.
 //  - Piece contact uses fattened AABBs instead of OBB separating-axis tests.
 //  - No decor placement/host-fall, wiring, stamps, or piece snapping yet
-//    (builder UI is slice 2). Decor/markers/roofs/wires/terrain and any
+//    (builder UI is slice 2). Decor/markers/roofs/wires and any
 //    unknown save fields are preserved verbatim so files round-trip.
 using System;
 using System.Collections.Generic;
@@ -20,6 +20,7 @@ namespace ArtheriaCreate.Core;
 public readonly record struct Vec3(double X, double Y, double Z)
 {
     public static Vec3 operator +(Vec3 a, Vec3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+    public static Vec3 operator *(Vec3 a, double s) => new(a.X * s, a.Y * s, a.Z * s);
     public static Vec3 operator -(Vec3 a, Vec3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
     public double Length => Math.Sqrt(X * X + Y * Y + Z * Z);
 }
@@ -68,7 +69,7 @@ public readonly record struct NodeKey(long Grid, int PieceId)
     public override string ToString() => IsPiece ? "p" + PieceId : Grid.ToString();
 }
 
-public sealed class BuildWorld
+public sealed partial class BuildWorld
 {
     // Key packing identical to JS: OFF/SPAN/YS/YOFF.
     private const int Off = 1024, Span = 2048, Ys = 512, YOff = 128;
@@ -95,10 +96,11 @@ public sealed class BuildWorld
     public JsonArray Decor { get; private set; } = new();
     public JsonArray Markers { get; private set; } = new();
     public JsonArray? Roofs { get; private set; }
+    public Terrain Terrain { get; private set; } = new();
     /// <summary>Signal links between machine parts (decor ids), see LogicSim.</summary>
     public IReadOnlyList<LogicLink> Links => _links;
     private List<LogicLink> _links = new();
-    /// <summary>Save fields slice 1 does not model (terrain, wires, wired, unknown).</summary>
+    /// <summary>Save fields slice 1 does not model (wires, wired, unknown).</summary>
     public JsonObject ExtraFields { get; private set; } = new();
     public Dictionary<NodeKey, double> Support { get; } = new();
     public int NextPieceId { get; private set; } = 1;
@@ -113,6 +115,9 @@ public sealed class BuildWorld
         public List<NodeKey> Collapsed = new();
         public string? DecorBefore; // decor JSON snapshot when an edit touches decor
         public string? DecorAfter;
+        public string? RoofsBefore, RoofsAfter;
+        public string? MarkersBefore, MarkersAfter;
+        public Dictionary<int, VertexEdit> Ground = new();
         public List<LogicLink>? LinksBefore, LinksAfter; // set when an edit touches links
         public HashSet<int> MountedBefore = new(); // machine parts that had something to hold on to
     }
@@ -209,8 +214,15 @@ public sealed class BuildWorld
 
     public bool Grounded(NodeKey k)
     {
-        double bottom = k.IsPiece ? PieceAabb(Pieces[k.PieceId]).min.Y : BoxOf(k).min.Y;
-        return bottom <= 0.05; // flat ground slice 1 (JS: terrain height + 0.05)
+        if (k.IsPiece)
+        {
+            if (Terrain.IsLevel) return PieceAabb(Pieces[k.PieceId]).min.Y <= 0.05;
+            foreach (var c in PieceCorners(Pieces[k.PieceId]))
+                if (c.Y <= Terrain.HeightAt(c.X, c.Z) + 0.05) return true;
+            return false;
+        }
+        var (min, max) = BoxOf(k);
+        return min.Y <= Terrain.HighestUnder(min, max) + 0.05;
     }
 
     // ---------- support graph ----------
@@ -398,12 +410,18 @@ public sealed class BuildWorld
         RawSet(k, v);
     }
 
-    private void Begin() => _rec = new EditRecord
+    private void Begin()
     {
-        DecorBefore = Decor.ToJsonString(),
-        LinksBefore = new List<LogicLink>(_links),
-        MountedBefore = MachineParts().Where(m => Mounted(m.json)).Select(m => m.id).ToHashSet(),
-    };
+        EndTerrainStroke(); // an open brush stroke is its own undo step
+        _rec = new EditRecord
+        {
+            DecorBefore = Decor.ToJsonString(),
+            RoofsBefore = RoofsText(),
+            MarkersBefore = Markers.ToJsonString(),
+            LinksBefore = new List<LogicLink>(_links),
+            MountedBefore = MountedParts(),
+        };
+    }
 
     private IReadOnlyList<NodeKey> Commit()
     {
@@ -413,9 +431,14 @@ public sealed class BuildWorld
         string decorAfter = Decor.ToJsonString();
         if (decorAfter == r.DecorBefore) { r.DecorBefore = null; }
         else r.DecorAfter = decorAfter;
+        if (RoofsText() is var roofs && roofs == r.RoofsBefore) r.RoofsBefore = null;
+        else r.RoofsAfter = roofs;
+        if (Markers.ToJsonString() is var markers && markers == r.MarkersBefore) r.MarkersBefore = null;
+        else r.MarkersAfter = markers;
         if (r.LinksBefore!.SequenceEqual(_links)) r.LinksBefore = null;
         else r.LinksAfter = new List<LogicLink>(_links);
-        if (r.Nodes.Count > 0 || r.DecorAfter is not null || r.LinksAfter is not null)
+        if (r.Nodes.Count > 0 || r.DecorAfter is not null || r.RoofsAfter is not null
+            || r.MarkersAfter is not null || r.LinksAfter is not null || r.Ground.Count > 0)
         {
             _undo.Add(r);
             if (_undo.Count > 200) _undo.RemoveAt(0);
@@ -574,17 +597,20 @@ public sealed class BuildWorld
     public bool Mounted(JsonNode part)
     {
         if (MeshBuilder.DecorBounds(part) is not { } b) return false;
-        if (b.min.Y <= 0.05) return true;
+        if (b.min.Y <= Terrain.HighestUnder(b.min, b.max) + 0.05) return true;
         if (GridTouching(b.min, b.max).Any()) return true;
         foreach (var (_, p) in Pieces)
             if (AabbTouch(b.min, b.max, PieceAabb(p))) return true;
         return false;
     }
 
-    /// <summary>Parts whose wall or floor just went go with it, links included.</summary>
+    private HashSet<int> MountedParts() =>
+        MachineParts().Where(m => Mounted(m.json)).Select(m => m.id).ToHashSet();
+
+    /// <summary>Parts whose wall, floor or ground just went go with it, links included.</summary>
     private void DropFallenMachines(EditRecord r)
     {
-        if (r.Nodes.Count == 0 || r.MountedBefore.Count == 0) return;
+        if (r.Nodes.Count + r.Ground.Count == 0 || r.MountedBefore.Count == 0) return;
         foreach (var (id, json) in MachineParts().ToList())
         {
             if (!r.MountedBefore.Contains(id) || Mounted(json)) continue;
@@ -620,6 +646,17 @@ public sealed class BuildWorld
         return port;
     }
 
+    /// <summary>Copy links between parts that are both here, under their new ids.</summary>
+    internal void AddLinks(IEnumerable<LogicLink> links, IReadOnlyDictionary<int, int>? ids = null)
+    {
+        foreach (var l in links)
+        {
+            int from = l.From, to = l.To;
+            if (ids is not null && !(ids.TryGetValue(from, out from) && ids.TryGetValue(to, out to))) continue;
+            if (LinkProblem(from, to) is null) _links.Add(new LogicLink(from, to, l.Port));
+        }
+    }
+
     /// <summary>Set one field of a decor entry (null removes it), undoable.</summary>
     public bool SetDecorField(int id, string key, JsonNode? value)
     {
@@ -646,10 +683,12 @@ public sealed class BuildWorld
 
     public bool Undo()
     {
+        EndTerrainStroke();
         if (_undo.Count == 0) return false;
         var r = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         foreach (var (k, e) in r.Nodes) RawSet(k, CloneNode(e.before));
+        ApplyFeatures(r, forward: false);
         if (r.DecorBefore is not null) RestoreDecor(r.DecorBefore);
         if (r.LinksBefore is not null) _links = new List<LogicLink>(r.LinksBefore);
         _redo.Add(r);
@@ -659,10 +698,12 @@ public sealed class BuildWorld
 
     public bool Redo()
     {
+        EndTerrainStroke();
         if (_redo.Count == 0) return false;
         var r = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         foreach (var (k, e) in r.Nodes) RawSet(k, CloneNode(e.after));
+        ApplyFeatures(r, forward: true);
         if (r.DecorAfter is not null) RestoreDecor(r.DecorAfter);
         if (r.LinksAfter is not null) _links = new List<LogicLink>(r.LinksAfter);
         _undo.Add(r);
@@ -758,6 +799,7 @@ public sealed class BuildWorld
             ["markers"] = Markers.DeepClone(),
         };
         if (Roofs is { Count: > 0 }) save["roofs"] = Roofs.DeepClone();
+        if (!Terrain.IsUntouched) save["terrain"] = Terrain.ToJson();
         // Furniture stations derived from placed decor (tag/approach/open
         // segments). Derived, not stored state: Load ignores the field and
         // re-derives, so it can never disagree with the decor list.
@@ -775,7 +817,7 @@ public sealed class BuildWorld
     public void Load(JsonObject data)
     {
         Cells.Clear(); Walls.Clear(); Pieces.Clear(); Support.Clear();
-        _undo.Clear(); _redo.Clear(); _rec = null;
+        _undo.Clear(); _redo.Clear(); _rec = null; _stroke = null;
         NextPieceId = 1;
         Thin = data["thin"]?.GetValue<double>() ?? Catalog.DefaultThin;
         var mats = (data["mats"] as JsonArray)?.Select(n => n!.GetValue<string>()).ToList()
@@ -828,7 +870,9 @@ public sealed class BuildWorld
         }
         Decor = (JsonArray)(data["decor"]?.DeepClone() ?? new JsonArray());
         Markers = (JsonArray)(data["markers"]?.DeepClone() ?? new JsonArray());
-        Roofs = data["roofs"] is JsonArray r ? (JsonArray)r.DeepClone() : null;
+        SetRoofsRaw(data["roofs"] is JsonArray r ? (JsonArray)r.DeepClone() : null);
+        var ground = Terrain.FromJson(data["terrain"]);
+        Terrain = ground ?? new Terrain();
         _links = new List<LogicLink>();
         foreach (var n in data["links"] as JsonArray ?? new JsonArray())
             if (n is JsonArray { Count: >= 2 } e)
@@ -841,6 +885,7 @@ public sealed class BuildWorld
         ExtraFields = new JsonObject();
         var known = new HashSet<string>
             { "format", "version", "cell", "thin", "mats", "cells", "walls", "pieces", "decor", "markers", "roofs", "stations", "links" };
+        if (ground is not null) known.Add("terrain"); // otherwise carried through as an unknown field
         foreach (var (key, value) in data)
             if (!known.Contains(key)) ExtraFields[key] = value?.DeepClone();
         Recompute(); // load does not settle/collapse in slice 1: files load as authored

@@ -36,8 +36,10 @@ public partial class Main
             }
             if (rule == "wall") return WallPlacement(key, point, normal, lo, hi);
         }
-        double y = Math.Max(0, point.Y);
-        var pos = new Vec3(Math.Round(point.X / 0.5) * 0.5, y, Math.Round(point.Z / 0.5) * 0.5);
+        double sx = Math.Round(point.X / 0.5) * 0.5, sz = Math.Round(point.Z / 0.5) * 0.5;
+        // On a slope the ground under the snapped spot is not where the click hit.
+        var pos = new Vec3(sx, hit.Ground ? _world.Terrain.HeightAt(sx, sz) : point.Y, sz);
+        if (hit.Roof >= 0) return (pos, yaw, false); // nothing stands on a slope of thatch
         bool onTop = normal.Y > 0.5f;
         switch (rule)
         {
@@ -46,7 +48,7 @@ public partial class Main
                 return onTop && BuilderOps.CeilingAbove(_world, pos) is { } ceiling
                     ? (new Vec3(pos.X, ceiling, pos.Z), yaw, true) : (pos, yaw, false);
             case "surface": // anywhere on a table top, not only on the grid
-                return (new Vec3(point.X, y, point.Z), yaw, onTop);
+                return (new Vec3(point.X, point.Y, point.Z), yaw, onTop);
             default: return (pos, yaw, onTop && hit.DecorId == 0);
         }
     }

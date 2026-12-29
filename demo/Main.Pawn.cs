@@ -92,7 +92,8 @@ public partial class Main
             _builderHintBeforePlay = _hintLabel.Text;
             GetViewport().GuiReleaseFocus();
             _playMode = true;
-            _player.Position = _playStart;
+            _player.Position = _playStart with { Y = Math.Max(_playStart.Y,
+                (float)_world.Terrain.HeightAt(_playStart.X, _playStart.Z) + 0.05f) };
             _player.Velocity = Vector3.Zero;
             _player.Visible = true;
             _playerCollision.Disabled = false;
@@ -326,7 +327,7 @@ public partial class Main
         var stations = Stations.Derive(_world);
         string tag = Stations.PawnTagForSegment(_segment, stations);
         var at = new Vec3(_pawn.Position.X, _pawnFloor, _pawn.Position.Z);
-        _nav ??= new NavGrid(_world, new[] { at });
+        _nav ??= new NavGrid(_world, new[] { at }, ground: _world.Terrain.IsLevel ? null : _world.Terrain.HeightAt);
         int start = _nav.Nearest(at, 1);
         if (start < 0) // built over, or left behind by another building: step aside
         {

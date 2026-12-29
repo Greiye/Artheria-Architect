@@ -302,12 +302,13 @@ public partial class Main
         {
             bool alongX = Mathf.Abs(normal.Z) > 0.5f;
             var pos = new Vec3(alongX ? S(point.X) : point.X,
-                Math.Max(0, Math.Round(point.Y / 0.25) * 0.25 - def.H / 2), alongX ? point.Z : S(point.Z));
+                Math.Max(GroundBy(point + normal * 0.1f), Math.Round(point.Y / 0.25) * 0.25 - def.H / 2), alongX ? point.Z : S(point.Z));
             json = MachineCatalog.PartJson(_toolId, pos, Math.Atan2(normal.X, normal.Z), onWall: true);
         }
         else
             json = MachineCatalog.PartJson(_toolId,
-                new Vec3(S(point.X), Math.Max(0, point.Y), S(point.Z)) + _nudge,
+                new Vec3(S(point.X), hit.Ground ? _world.Terrain.HeightAt(S(point.X), S(point.Z)) : point.Y,
+                    S(point.Z)) + _nudge,
                 _yawSteps * BuildWorld.StepRad);
         bool valid = !(onWall && def.FloorOnly) && normal.Y > -0.5f && _world.Mounted(json);
         var (min, max, _) = MeshBuilder.DecorBounds(json)!.Value;
@@ -318,6 +319,8 @@ public partial class Main
                 valid = false;
         return (json, valid);
     }
+
+    private double GroundBy(Vector3 p) => _world.Terrain.HeightAt(p.X, p.Z);
 
     private void MachineGhost(Hit hit, Vector2 screen)
     {

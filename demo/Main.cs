@@ -4,7 +4,7 @@
 // Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift rev), T/G pitch, V roll,
 // F flip, arrows/PgUp/PgDn nudge ghost, middle-click copy piece, Ctrl+Z/Y,
 // WASD pan, Q/E rotate camera, right/middle drag orbit, wheel zoom.
-// Capture/bench: -- --capture=<png> --scene=seed|yard|tavern [--demo-edit]
+// Capture/bench: -- --capture=<png> --scene=seed|yard|tavern|gatehouse|features [--demo-edit] [--tab=Terrain]
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -16,6 +16,7 @@ namespace ArtheriaCreate.Demo;
 public partial class Main : Node3D
 {
     private enum ToolKind { Wall, Room, Piece, Stamp, Decor, Paint, Carve, Replace,
+        Roof, CopyBlueprint, Blueprint, Terrain, Foundation, Cellar,
         Machine, Link, Adjust, Use }
 
     private Camera3D _camera = null!;
@@ -78,11 +79,9 @@ public partial class Main : Node3D
                 TonemapMode = Godot.Environment.ToneMapper.Linear,
             },
         });
-        AddChild(MakeGround());
-        AddChild(MakeGroundCollision());
-        AddChild(MakeTrees());
         _renderer = new ChunkRenderer();
         AddChild(_renderer);
+        BuildFeatureNodes();
         _camera = new Camera3D { Fov = 55, Far = 600 };
         AddChild(_camera);
         BuildUi();
@@ -98,6 +97,7 @@ public partial class Main : Node3D
         {
             if (arg.StartsWith("--capture=")) _capturePath = arg["--capture=".Length..];
             else if (arg.StartsWith("--scene=")) scene = arg["--scene=".Length..];
+            else if (arg.StartsWith("--tab=")) { _tab = arg["--tab=".Length..]; RebuildTools(); RefreshButtonStates(); }
             else if (arg == "--demo-edit") demoEdit = true;
             else if (arg == "--minimal-ui") _minimalUi = true;
             else if (arg == "--walls-down") _wallsDown = true;
@@ -116,6 +116,7 @@ public partial class Main : Node3D
         else if (scene == "yard") LoadBuilding(Fixtures[0]);
         else if (scene == "rotation") LoadRotationDemo();
         else if (scene == "roofkit") LoadRoofKitDemo();
+        else if (scene == "features") LoadFeatureDemo();
         else if (scene == "gatehouse") LoadGatehouse();
         else LoadSeed();
         if (demoEdit) DemoEdit();
@@ -363,22 +364,37 @@ public partial class Main : Node3D
 
     // ---------- raycast ----------
     private readonly record struct Hit(bool Has, Vector3 Point, Vector3 Normal,
-        NodeKey? Key, int DecorId, bool Ground);
+        NodeKey? Key, int DecorId, bool Ground, int Roof = -1);
 
-    private Hit Raycast(Vector2 screen)
+    private Hit Raycast(Vector2 screen, bool groundOnly = false)
     {
         Vector3 o = _camera.ProjectRayOrigin(screen);
         Vector3 d = _camera.ProjectRayNormal(screen);
-        // Walls down: start below the cut, so hidden roofs and walls can't be hit.
-        if (HideCut() is { } cut && o.Y > cut && d.Y < -0.0001f)
-            o += d * (((float)cut - 0.001f - o.Y) / d.Y);
         float bestT = float.MaxValue;
         Hit best = default;
-        if (d.Y < -0.0001f)
+        if (_world.Terrain.Raycast(new Vec3(o.X, o.Y, o.Z), new Vec3(d.X, d.Y, d.Z), 600) is { } g)
         {
-            float t = -o.Y / d.Y;
-            if (t > 0) { bestT = t; best = new Hit(true, o + d * t, Vector3.Up, null, 0, true); }
+            bestT = (float)g;
+            best = new Hit(true, o + d * bestT, Vector3.Up, null, 0, true);
         }
+        if (groundOnly) return best;
+        // Walls down: start below the cut, so hidden roofs and walls can't be hit. The
+        // ground is never cut, so a hill above the cut still is.
+        if (HideCut() is { } cut && o.Y > cut && d.Y < -0.0001f)
+        {
+            float skip = ((float)cut - 0.001f - o.Y) / d.Y;
+            if (bestT <= skip) return best;
+            o += d * skip;
+            if (best.Has) bestT -= skip;
+        }
+        Vec3 ro = new(o.X, o.Y, o.Z), rd = new(d.X, d.Y, d.Z);
+        if (!_wallsDown)
+            foreach (var (i, roof) in _world.RoofsWithIndex())
+                if (roof.Raycast(ro, rd, Math.Min(bestT, 600)) is { } rt && rt < bestT)
+                {
+                    bestT = (float)rt;
+                    best = new Hit(true, o + d * bestT, Vector3.Up, null, 0, false, i);
+                }
         foreach (var (min, max, key, decorId) in _hitBoxes)
         {
             if (RayBox(o, d, min, max, out float t, out Vector3 n) && t < bestT)
@@ -394,7 +410,7 @@ public partial class Main : Node3D
             int cx = (int)Math.Floor(p.X / 0.5), cy = (int)Math.Floor(p.Y / 0.5),
                 cz = (int)Math.Floor(p.Z / 0.5);
             NodeKey? hitKey = null;
-            if (cy >= 0 && _world.Cells.ContainsKey(BuildWorld.K(cx, cy, cz)))
+            if (cy >= -100 && _world.Cells.ContainsKey(BuildWorld.K(cx, cy, cz)))
                 hitKey = NodeKey.Cell(cx, cy, cz);
             else
             {
@@ -459,11 +475,11 @@ public partial class Main : Node3D
     private static (int x, int z) GridPoint(Vector3 p) =>
         ((int)Math.Round(p.X / 0.5), (int)Math.Round(p.Z / 0.5));
 
-    private static (int x, int y, int z) TargetCell(Hit hit)
+    private (int x, int y, int z) TargetCell(Hit hit)
     {
         Vector3 p = hit.Point + hit.Normal * 0.26f;
         return ((int)Math.Floor(p.X / 0.5),
-                Math.Max(0, (int)Math.Floor(p.Y / 0.5)),
+                Math.Max(GroundCell(p), (int)Math.Floor(p.Y / 0.5)),
                 (int)Math.Floor(p.Z / 0.5));
     }
 
@@ -478,7 +494,7 @@ public partial class Main : Node3D
                 var end = GridPoint(hit.Point);
                 var start = _dragging ? _dragStart : end;
                 int baseY = _dragging ? _dragBaseY
-                    : Math.Max(0, (int)Math.Round(hit.Point.Y / 0.5));
+                    : BaseLevel(hit.Point);
                 return _tool == ToolKind.Wall
                     ? BuilderOps.WallRunKeys(start.x, start.z, end.x, end.z, baseY, h, _thin)
                     : BuilderOps.RoomKeys(start.x, start.z, end.x, end.z, baseY, h, _thin);
@@ -551,9 +567,10 @@ public partial class Main : Node3D
         var hit = Raycast(screen);
         if (!hit.Has) { _renderer.ClearGhost(); _ghostSig = ""; return; }
         string sig = $"{_tool}|{_toolId}|{_mat}|{_heightM}|{_thin}|{_yawSteps}|{_pitchSteps}|{_rollSteps}|{_nudge}|" +
-                     $"{hit.Point.X:F1},{hit.Point.Y:F1},{hit.Point.Z:F1}|{_dragging}|{_dragStart}";
+                     $"{hit.Point.X:F1},{hit.Point.Y:F1},{hit.Point.Z:F1}|{_dragging}|{_dragStart}|{FeatureSig()}";
         if (sig == _ghostSig) return;
         _ghostSig = sig;
+        if (FeatureGhost(hit)) return;
         switch (_tool)
         {
             case ToolKind.Machine or ToolKind.Link or ToolKind.Adjust or ToolKind.Use:
@@ -572,9 +589,13 @@ public partial class Main : Node3D
                 var probe = Probe(PieceTarget(hit));
                 var corners = BuildWorld.PieceCorners(probe);
                 var vc = new Vector3[8];
-                double minY = double.MaxValue;
-                for (int i = 0; i < 8; i++) { vc[i] = V(corners[i]); minY = Math.Min(minY, corners[i].Y); }
-                _renderer.SetGhostOriented(vc, minY >= -0.01);
+                double lowest = double.MaxValue; // height above the ground under each corner
+                for (int i = 0; i < 8; i++)
+                {
+                    vc[i] = V(corners[i]);
+                    lowest = Math.Min(lowest, corners[i].Y - _world.Terrain.HeightAt(corners[i].X, corners[i].Z));
+                }
+                _renderer.SetGhostOriented(vc, lowest >= (_world.Terrain.IsLevel ? -0.01 : -0.5));
                 break;
             }
             case ToolKind.Decor:
@@ -603,8 +624,10 @@ public partial class Main : Node3D
     private void ClickTool(Vector2 screen, bool pressed)
     {
         if (_playMode) return;
+        if (!pressed && _sculpting) { EndSculpt(); return; }
         var hit = Raycast(screen);
         if (!hit.Has) return;
+        if (FeatureClick(screen, hit, pressed)) return;
         if (ClickMachineTool(hit, screen, pressed)) return;
         if (_tool is ToolKind.Wall or ToolKind.Room)
         {
@@ -612,7 +635,7 @@ public partial class Main : Node3D
             {
                 _dragging = true;
                 _dragStart = GridPoint(hit.Point);
-                _dragBaseY = Math.Max(0, (int)Math.Round(hit.Point.Y / 0.5));
+                _dragBaseY = BaseLevel(hit.Point);
             }
             else if (_dragging)
             {
@@ -665,7 +688,12 @@ public partial class Main : Node3D
                 break;
             }
             case ToolKind.Paint:
-                if (hit.Key is { } pk)
+                if (hit.Roof >= 0)
+                {
+                    _world.PaintRoof(hit.Roof, RoofDef.ColorFor(_mat));
+                    RefreshStats();
+                }
+                else if (hit.Key is { } pk)
                 {
                     _world.Paint(new[] { pk }, Catalog.Materials[_mat].Color);
                     DirtyFor(new[] { pk });
@@ -686,6 +714,11 @@ public partial class Main : Node3D
                         new Vec3(hit.Point.X - 2, 0, hit.Point.Z - 2),
                         new Vec3(hit.Point.X + 2, 2, hit.Point.Z + 2)), HideCut());
                     RebuildHitBoxes();
+                    RefreshStats();
+                }
+                else if (hit.Roof >= 0)
+                {
+                    _world.RemoveRoof(hit.Roof);
                     RefreshStats();
                 }
                 else if (hit.Key is { } ck) ApplyCarve(new List<NodeKey> { ck });
@@ -763,7 +796,7 @@ public partial class Main : Node3D
             else if (key.Keycode == Key.Key1) LoadBuilding(Fixtures[0]);
             else if (key.Keycode == Key.Key2) LoadBuilding(Fixtures[1]);
             else if (key.Keycode == Key.Key3) LoadGatehouse();
-            else if (key.Keycode == Key.Escape) { _dragging = false; _linkFrom = 0; _renderer.ClearGhost(); }
+            else if (key.Keycode == Key.Escape) { _dragging = false; _linkFrom = 0; CancelFeature(); }
         }
     }
 
@@ -813,6 +846,7 @@ public partial class Main : Node3D
             if (Input.IsKeyPressed(Key.E)) { _yaw -= (float)delta * 1.2f; UpdateCamera(); }
         }
 
+        ProcessFeatures(delta);
         ProcessPawn(delta);
         ProcessMachines(delta);
         ProcessFlames(delta);
@@ -856,50 +890,8 @@ public partial class Main : Node3D
 
     private static Vector3 V(Vec3 v) => new((float)v.X, (float)v.Y, (float)v.Z);
 
-    private static MeshInstance3D MakeGround()
-    {
-        var mat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode diffuse_lambert, specular_disabled;
-                    varying vec3 wp;
-                    void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-                    void fragment() {
-                        vec3 grass = vec3(0.36, 0.50, 0.26);
-                        vec2 g = abs(fract(wp.xz / 0.5) - 0.5);
-                        float line = smoothstep(0.46, 0.5, max(g.x, g.y));
-                        float fade = clamp(1.0 - length(wp.xz) / 90.0, 0.0, 1.0);
-                        ALBEDO = mix(grass, vec3(0.55, 0.62, 0.45), line * 0.55 * fade);
-                        ROUGHNESS = 1.0;
-                    }
-                    """,
-            },
-        };
-        return new MeshInstance3D
-        {
-            Mesh = new PlaneMesh { Size = new Vector2(240, 240) },
-            MaterialOverride = mat,
-            Position = new Vector3(0, -0.02f, 0),
-        };
-    }
-
-    private static StaticBody3D MakeGroundCollision()
-    {
-        var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 1 };
-        var shape = new CollisionShape3D
-        {
-            Shape = new BoxShape3D { Size = new Vector3(240, 0.1f, 240) },
-            Position = new Vector3(0, -0.07f, 0),
-        };
-        body.AddChild(shape);
-        return body;
-    }
-
     // One merged mesh of low-poly pines (trunk + 3 cones, vertex colours).
-    private static MeshInstance3D MakeTrees()
+    private static MeshInstance3D MakeTrees(Terrain ground)
     {
         var verts = new List<Vector3>();
         var normals = new List<Vector3>();
@@ -955,7 +947,7 @@ public partial class Main : Node3D
             float z = (float)(rng.NextDouble() * 110 - 55);
             if (Math.Abs(x) < 13 && Math.Abs(z) < 11) continue; // keep the plot clear
             float s = 0.8f + (float)rng.NextDouble() * 0.9f;
-            var pos = new Vector3(x, 0, z);
+            var pos = new Vector3(x, (float)ground.HeightAt(x, z), z);
             Trunk(pos, 1.1f * s);
             var green = new Color(0.16f, 0.36f + (float)rng.NextDouble() * 0.10f, 0.20f);
             Cone(pos + Vector3.Up * 0.9f * s, 1.5f * s, 2.2f * s, green);

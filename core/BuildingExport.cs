@@ -7,7 +7,7 @@
 //    Artheria-Delver addons/building_module/BuildingFile.cs).
 //  - Iron Sparrow reads name/front/districts/weight/vines metadata and
 //    places the building in its grid wards.
-// Unknown wrapper fields (power, fittings, decorDefs, roofs, ...) are
+// Unknown wrapper fields (power, fittings, decorDefs, ...) are
 // preserved verbatim so a loaded file re-exports whole.
 using System;
 using System.Collections.Generic;
@@ -27,7 +27,7 @@ public sealed class BuildingFileData
     public double? Vines;
     public List<string>? Districts;
     public BuildWorld World = new();
-    /// <summary>Wrapper fields slice 1 does not model (power/fittings/decorDefs/roofs/...).</summary>
+    /// <summary>Wrapper fields slice 1 does not model (power/fittings/decorDefs/...).</summary>
     public JsonObject ExtraFields = new();
 }
 
@@ -78,6 +78,13 @@ public static class BuildingExport
         if (version > 3)
             throw new FormatException($"build-world version {version} is newer than this reader (3)");
         data.World.Load(worldJson);
+        // Smooth roofs may sit only in the wrapper; from here on the world owns them.
+        if (data.ExtraFields["roofs"] is JsonArray roofs)
+        {
+            if (data.World.Roofs is null) data.World.SetRoofsRaw((JsonArray)roofs.DeepClone());
+            data.ExtraFields.Remove("roofs");
+        }
+        data.World.DropBakedRoofs();
         return data;
     }
 
@@ -128,11 +135,33 @@ public static class BuildingExport
         file["front"] = front;
         file["weight"] = data.Weight;
         if (data.Vines is not null) file["vines"] = data.Vines.Value;
-        file["world"] = world.Serialize();
+        var save = world.Serialize();
+        save.Remove("terrain"); // the games stand buildings on their own ground
+        BakeRoofs(world, save);
+        file["world"] = save;
+        if (world.Roofs is { Count: > 0 }) file["roofs"] = world.Roofs.DeepClone();
         foreach (var (key, value) in data.ExtraFields)
             file[key] = value?.DeepClone();
         _ = target; // both targets share the wrapper in slice 1; see header
         return file;
+    }
+
+    /// <summary>Neither game's reader draws smooth roofs yet, so an export also
+    /// carries each one as a shell of thatch blocks painted in the roof colour.
+    /// Those cells have the shape "roof": both readers ignore it, Parse drops
+    /// them again, and a reader that learns smooth roofs can skip them.</summary>
+    private static void BakeRoofs(BuildWorld world, JsonObject save)
+    {
+        var cells = (JsonArray)save["cells"]!;
+        int thatch = Catalog.MaterialOrder.ToList().IndexOf("thatch");
+        var used = new HashSet<long>();
+        foreach (var roof in world.RoofDefs())
+            foreach (var (x, y, z) in roof.ShellCells())
+            {
+                long k = BuildWorld.K(x, y, z);
+                if (world.Cells.ContainsKey(k) || !used.Add(k)) continue;
+                cells.Add(new JsonArray(x, y, z, thatch, roof.Color, BuildWorld.BakedRoofShape));
+            }
     }
 
     public static string ExportJson(BuildingFileData data, ExportTarget target) =>

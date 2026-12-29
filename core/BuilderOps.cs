@@ -26,6 +26,8 @@ public static class BuilderOps
             else if (n is JsonObject d && d["type"]?.GetValue<string>() is { } t
                 && BuilderCatalog.Decor.TryGetValue(t, out var def))
                 total += def.Price;
+        foreach (var roof in world.RoofDefs()) // same rate as the roof 45 tile
+            total += (long)Math.Ceiling(roof.Area * 1.5);
         return total;
     }
 
@@ -147,6 +149,9 @@ public static class BuilderOps
             foreach (var part in PieceShape.Parts(p.DefId))
                 if (PieceShape.Column(p, part, at.X, at.Z) is { } span && span.lo > at.Y + 1 && span.lo <= at.Y + reach)
                     best = Math.Min(best, span.lo);
+        foreach (var r in world.RoofDefs()) // flat underneath, at the eaves
+            if (r.TopAt(at.X, at.Z) is not null && r.Y > at.Y + 1 && r.Y <= at.Y + reach)
+                best = Math.Min(best, r.Y);
         return best < double.MaxValue ? best : null;
     }
 
