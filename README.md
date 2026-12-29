@@ -239,6 +239,23 @@ outline shows it while you paint. Erase the path and the wall comes back.
 - Saves carry an optional world field `reactions`; exports leave it out and keep the
   doorways as ordinary openings with a `doorOpen` or `doorOpenWide` piece.
 
+## Reacting windows
+
+With a window or door in hand, point at the side of a wall: it snaps in, and a click cuts
+the hole and hangs it. Taking it out closes the wall again.
+
+- Windows edge to edge are drawn as one, up to 3 m wide and 2 m tall. They stay separate
+  pieces in the save and in exports.
+- A window at floor level becomes an open door when there is floor or ground on both
+  sides and wall above.
+- **X** undoes the last of these that happened: a door goes back to a window, a joined
+  window to separate ones, any other to plain wall. X again brings it back.
+- Nothing is cut where part of the building would fall: stone and marble carry 2 m of
+  windows, the other materials 3 m. Tilted, nudged or away from a wall, and with
+  **React** off, frames are placed freely as before.
+- `core/frame_fitter.gd` finds the holes and the joined windows. Cutting a window's hole
+  takes about 3 ms on the tavern.
+
 ## Gables, roof kit, openings, flames
 
 - Gable walls complement roof30/roof45 (span 2/4/8 m, thin 0.15 / block

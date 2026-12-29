@@ -60,6 +60,9 @@ var roofs: Array = []:
 var links: Array = []
 ## Doorways the building made by itself, see Reactions.
 var reactions: Array = []
+## Windows drawn as one with their neighbours: piece id to the sides left open, see
+## FrameFitter. Worked out from the reactions, never saved.
+var joined: Dictionary[int, int] = {}
 ## Off: paths open and close nothing. What has already opened stays.
 var react := true
 ## Why the last edit left a wall alone where a path calls for a doorway.
@@ -105,6 +108,7 @@ func _commit() -> Array[int]:
 	_react(r)
 	_drop_fallen_machines(r)
 	_rec = null
+	_join_windows()
 	for list in TRACKED:
 		if get(list) == r.lists_before[list]:
 			r.lists_before.erase(list)
@@ -135,6 +139,7 @@ func _restore(r: EditRecord, forward: bool) -> void:
 			_restore_decor(lists[list])
 		else:
 			set(list, lists[list].duplicate())
+	_join_windows()
 	if r.ground.is_empty():
 		update_support()
 	else:
@@ -418,7 +423,10 @@ func _react(r: EditRecord) -> void:
 		return
 	react_notes = []
 	_keep_hand_edits(r)
-	if r.quiet or not react or absf(terrain.res - Catalog.CELL) > 1e-9:
+	if r.quiet or not react:
+		return
+	_fit_new_frames(r)
+	if absf(terrain.res - Catalog.CELL) > 1e-9:
 		return
 	if terrain.is_unpainted() and reactions.is_empty():
 		return
@@ -455,12 +463,32 @@ func _react_in(area: Rect2i) -> void:
 
 
 ## An opening whose blocks or door the player changed by hand is theirs from then on.
+## A window they take out takes its hole along.
 func _keep_hand_edits(r: EditRecord) -> void:
+	var gone: Array[Reactions.Reaction] = []
 	for i in reactions.size():
 		var made: Reactions.Reaction = reactions[i]
-		if made.before.keys().any(func(k: int) -> bool: return r.before.has(k)) \
-				or made.doors.any(func(id: int) -> bool: return r.before.has(NodeKey.piece(id))):
+		var filled := made.before.keys().any(func(k: int) -> bool: return r.before.has(k))
+		var swapped := made.doors.any(func(id: int) -> bool: return r.before.has(NodeKey.piece(id)))
+		if not (filled or swapped):
+			continue
+		if not made.is_frame():
 			reactions[i] = made.as_plain()
+		elif filled or not pieces.has(made.doors[0]):
+			gone.append(made)
+		else:
+			reactions[i] = made.with({mat = pieces[made.doors[0]].mat})
+	var closed := false
+	for made in gone:
+		reactions.erase(made)
+		var k := NodeKey.piece(made.doors[0])
+		# One that fell went with its wall.
+		if react and not r.quiet and not has(k) and not k in r.collapsed \
+				and not made.before.keys().any(func(b: int) -> bool: return r.before.has(b)):
+			_close(made)
+			closed = true
+	if closed:
+		_settle()
 
 
 ## Grid points an edit may matter to.
@@ -482,6 +510,16 @@ func _edited_area(r: EditRecord) -> Rect2i:
 
 
 func _path_view() -> DoorwayFinder.View:
+	var own := {}
+	for made: Reactions.Reaction in reactions:
+		if not made.is_frame():
+			for id in made.doors:
+				own[id] = true
+	return _view(own)
+
+
+## `own`: pieces that are in nobody's way.
+func _view(own: Dictionary) -> DoorwayFinder.View:
 	const PATH := 4  # its place in Terrain.LAYERS
 	var v := DoorwayFinder.View.new()
 	v.cells = cells
@@ -495,10 +533,6 @@ func _path_view() -> DoorwayFinder.View:
 		var i := x - i0
 		var j := z - j0
 		return i >= 0 and j >= 0 and i < n and j < n and layer[j * n + i] == PATH
-	var own := {}
-	for made: Reactions.Reaction in reactions:
-		for id in made.doors:
-			own[id] = true
 	v.blocked = func(box: AABB) -> bool:
 		for id in pieces:
 			if not own.has(id) and box.intersects(pieces[id].box):
@@ -521,24 +555,34 @@ func _path_view() -> DoorwayFinder.View:
 ## Cut an opening, and hang the door if it is one. False when something would fall:
 ## then nothing has changed.
 func _open(site: DoorwayFinder.Site) -> bool:
-	update_support()
-	var weak := _weak.duplicate()
 	var made := Reactions.Reaction.new()
 	made.site = site
-	for k in site.keys:
+	if site.kind != DoorwayFinder.Kind.DOOR:
+		return _cut(made)
+	return _cut(made, next_piece_id, FrameFitter.piece("doorOpen" if site.width == 2 else "doorOpenWide", "wood", site))
+
+
+## Take a new reaction's blocks out, put its piece in, and note it down. False when
+## something would fall: then nothing has changed.
+func _cut(made: Reactions.Reaction, id := -1, piece: PieceNode = null) -> bool:
+	update_support()
+	var weak := _weak.duplicate()
+	for k in made.site.keys:
 		if has(k):
 			made.before[k] = node_of(k)
 			_set_node(k, null)
-	if site.kind == DoorwayFinder.Kind.DOOR:
-		var id := next_piece_id
-		_set_node(NodeKey.piece(id), PieceNode.new("doorOpen" if site.width == 2 else "doorOpenWide", "wood",
-				site.box().get_center(), (0.0 if site.dir > 0 else PI) if site.axis == 0 else site.dir * PI / 2))
-		made.doors.append(id)
+	var was: PieceNode = pieces.get(id)
+	if piece != null:
+		_set_node(NodeKey.piece(id), piece)
 	update_support()
 	if _weak.keys().any(func(k: int) -> bool: return not weak.has(k)):
+		if piece != null:
+			_put_back(NodeKey.piece(id), was)
 		_close(made)
 		update_support()
 		return false
+	if piece != null:
+		made.doors.append(id)
 	reactions.append(made)
 	return true
 
@@ -548,6 +592,10 @@ func _close(made: Reactions.Reaction) -> void:
 	for id in made.doors:
 		if pieces.has(id):
 			_put_back(NodeKey.piece(id), null)
+	_refill(made)
+
+
+func _refill(made: Reactions.Reaction) -> void:
 	for k in made.before:
 		if not has(k):
 			_put_back(k, made.before[k])
@@ -571,6 +619,11 @@ func toggle_plain(made: Reactions.Reaction) -> void:
 	_begin()
 	_rec.reacted = true
 	react_notes = []
+	if made.is_frame():
+		_change_frame(made)
+		_settle()
+		_commit()
+		return
 	reactions.erase(made)
 	if made.plain:
 		_react_in(Reactions.footprint(made.site).grow(3))
@@ -579,6 +632,120 @@ func toggle_plain(made: Reactions.Reaction) -> void:
 		reactions.append(made.as_plain())
 		_settle()
 	_commit()
+
+
+# ---------- windows and doors hung in a wall ----------
+## Where a frame lands when the player points at a wall, or null when that is no wall.
+## `refused` says why no hole would be cut there.
+func aim_frame(def_id: String, key: int, point: Vector3, normal: Vector3, turned := false) -> DoorwayFinder.Site:
+	return FrameFitter.aim(_view({}), def_id, key, point, normal, turned, reactions)
+
+
+## Hang a frame where it was aimed. Without room for its hole nothing changes, and
+## `react_notes` says why.
+func hang_frame(def_id: String, mat: String, site: DoorwayFinder.Site) -> bool:
+	_begin()
+	_rec.reacted = true
+	react_notes = []
+	var done := _hang(def_id, mat, site)
+	_settle()
+	_commit()
+	return done
+
+
+func _hang(def_id: String, mat: String, site: DoorwayFinder.Site) -> bool:
+	var id := next_piece_id
+	_set_node(NodeKey.piece(id), FrameFitter.piece(def_id, mat, site))
+	if _fit(id):
+		return true
+	_put_back(NodeKey.piece(id), null)
+	if react_notes.is_empty():
+		react_notes.append("There is no wall here any more")
+	return false
+
+
+func _fit_new_frames(r: EditRecord) -> void:
+	for k: int in r.before.keys():
+		if NodeKey.is_piece(k) and r.before[k] == null and has(k) \
+				and "opening" in Catalog.pieces[pieces[NodeKey.piece_id(k)].def_id].tags:
+			_fit(NodeKey.piece_id(k))
+
+
+## Cut the hole for a frame that hangs in a wall; at floor level a window becomes a door.
+## False when nothing was cut.
+func _fit(id: int, as_hung := false) -> bool:
+	var view := _view({id: true})
+	var hung := pieces[id]
+	var site := FrameFitter.site_of(view, hung)
+	if site == null:
+		return false
+	if site.refused != "":
+		react_notes.append(site.refused)
+		return false
+	reactions = reactions.filter(func(o: Reactions.Reaction) -> bool:
+		return not (o.plain and o.is_frame() and FrameFitter.overlap(o.site, site)))
+	var made := Reactions.Reaction.new()
+	made.def = hung.def_id
+	made.mat = hung.mat
+	if not as_hung:
+		var door := FrameFitter.door_for(view, hung, site)
+		if door != null:
+			made.site = door
+			made.turned = true
+			if _cut(made, id, FrameFitter.piece("doorOpen", hung.mat, door)):
+				return true
+			made = made.with({turned = false, before = {} as Dictionary[int, RefCounted]})
+	made.site = site
+	made.apart = as_hung
+	if _cut(made, id, hung):
+		return true
+	react_notes.append("Part of the building would fall without that wall")
+	return false
+
+
+## X on a frame. A door goes back to the window it was, a joined window to separate
+## ones, any other to plain wall; once more brings it back.
+func _change_frame(made: Reactions.Reaction) -> void:
+	if made.plain:
+		_hang(made.def, made.mat, made.site)
+		return
+	if made.turned or (made.apart and _would_turn(made)):
+		var id := made.doors[0]
+		reactions.erase(made)
+		_refill(made)
+		_set_node(NodeKey.piece(id), FrameFitter.piece(made.def, made.mat, FrameFitter.window_site(made)))
+		_fit(id, made.turned)
+		return
+	var group := frame_group(made)
+	if group.size() > 1:
+		for one in group:
+			reactions[reactions.find(one)] = one.with({apart = not made.apart})
+		return
+	reactions.erase(made)
+	_close(made)
+	reactions.append(made.with({plain = true, apart = false, doors = [] as Array[int],
+			before = {} as Dictionary[int, RefCounted]}))
+
+
+func _would_turn(made: Reactions.Reaction) -> bool:
+	return made.def == "windowFrame" \
+			and FrameFitter.door_for(_view({made.doors[0]: true}), pieces[made.doors[0]], made.site) != null
+
+
+## The windows this one is joined with, or would be if they weren't kept apart.
+func frame_group(made: Reactions.Reaction) -> Array:
+	for group: Array in FrameFitter.groups(reactions, made.apart):
+		if made in group:
+			return group
+	return [made]
+
+
+func _join_windows() -> void:
+	var now := FrameFitter.open_sides(reactions, pieces)
+	for id: int in now.merged(joined):
+		if now.get(id, 0) != joined.get(id, 0) and pieces.has(id):
+			dirty_chunks[chunk_at(pieces[id].pos)] = true
+	joined = now
 
 
 # ---------- terrain ----------
@@ -1024,6 +1191,8 @@ func load_save(data: Dictionary) -> String:
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
 	reactions = Reactions.from_json(data.get("reactions"))
+	joined = {}
+	_join_windows()
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):

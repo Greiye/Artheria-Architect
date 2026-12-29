@@ -12,6 +12,20 @@ class Reaction:
 	## Key to block or wall as it was, paint included.
 	var before: Dictionary[int, RefCounted] = {}
 	var doors: Array[int] = []  ## piece ids
+	# Only for a window or door the player hung:
+	var def := ""  ## what they hung
+	var mat := ""
+	var turned := false  ## it stood at floor level and became a door
+	var apart := false  ## stays the window it was hung as: not joined, not a door
+
+	func with(change: Dictionary) -> Reaction:
+		var r := Reaction.new()
+		for field: StringName in [&"site", &"plain", &"before", &"doors", &"def", &"mat", &"turned", &"apart"]:
+			r.set(field, change.get(field, get(field)))
+		return r
+
+	func is_frame() -> bool:
+		return site.kind == DoorwayFinder.Kind.FRAME
 
 	func as_plain() -> Reaction:
 		var r := Reaction.new()
@@ -35,6 +49,8 @@ static func plan(list: Array, view: DoorwayFinder.View, area: Rect2i) -> Plan:
 	var out := Plan.new()
 	var near: Array[Reaction] = []
 	for r: Reaction in list:
+		if r.is_frame():
+			continue
 		if not area.grow(3).intersects(footprint(r.site)):
 			continue
 		if not DoorwayFinder.framed(view, r.site):
@@ -84,14 +100,21 @@ static func footprint(s: DoorwayFinder.Site) -> Rect2i:
 # ---------- saving ----------
 # One entry: {kind, at: [axis, line, dir, thick, start, width, base, rows]}, then either
 # plain: true, or doors (piece ids) and before: rows as in the save's cells and walls,
-# with the material by name.
-const KINDS: Array[String] = ["door", "arch", "gap"]
+# with the material by name. A "frame" also has piece and mat, and turned or apart.
+const KINDS: Array[String] = ["door", "arch", "gap", "frame"]
 const AT: Array[StringName] = [&"axis", &"line", &"dir", &"thick", &"start", &"width", &"base", &"rows"]
 
 
 static func to_json(list: Array) -> Array:
 	return list.map(func(r: Reaction) -> Dictionary:
 		var o := {"kind": KINDS[r.site.kind], "at": AT.map(func(f: StringName) -> int: return r.site.get(f))}
+		if r.is_frame():
+			o["piece"] = r.def
+			o["mat"] = r.mat
+			if r.turned:
+				o["turned"] = true
+			if r.apart:
+				o["apart"] = true
 		if r.plain:
 			o["plain"] = true
 			return o
@@ -129,6 +152,14 @@ static func _read(o: Variant) -> Reaction:
 	r.site.kind = KINDS.find(o.kind) as DoorwayFinder.Kind
 	for i in AT.size():
 		r.site.set(AT[i], int(o.at[i]))
+	if r.is_frame():
+		if not o.get("piece") is String or not Catalog.pieces.has(o.piece) or not o.get("mat") is String \
+				or not Catalog.materials.has(o.mat):
+			return null
+		r.def = o.piece
+		r.mat = o.mat
+		r.turned = o.get("turned") is bool and o.turned
+		r.apart = o.get("apart") is bool and o.apart
 	r.plain = o.get("plain") is bool and o.plain
 	if r.plain:
 		return r
@@ -146,7 +177,8 @@ static func _read(o: Variant) -> Reaction:
 			r.before[NodeKey.wall(e[0], e[1], e[2], e[3])] = SupportGraph.WallNode.new(mat, _text(e[5]), _text(e[6]))
 		else:
 			r.before[NodeKey.cell(e[0], e[1], e[2])] = SupportGraph.CellNode.new(mat, _text(e[4]), _text(e[5]))
-	return null if r.before.is_empty() else r
+	# A window in a hole cut by hand took nothing out.
+	return null if (r.doors.is_empty() if r.is_frame() else r.before.is_empty()) else r
 
 
 static func _text(v: Variant) -> Variant:

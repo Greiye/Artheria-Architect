@@ -172,9 +172,18 @@ func _use(hit: Picker.Hit) -> void:
 			place(_keys(hit))
 			return
 		Kind.PIECE:
+			var site := _frame_site(hit)
+			if site != null:
+				m.world.hang_frame(id, mat, site)
+				m.changed()
+				m.say_why_not()
+				return
 			var p := _piece(hit)
 			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps)
 			nudge = Vector3.ZERO
+			m.changed()
+			m.say_why_not()
+			return
 		Kind.DECOR:
 			var spot := decor_spot(hit)
 			if not spot.ok:
@@ -224,6 +233,15 @@ func _keys(hit: Picker.Hit) -> Array[int]:
 func _probe(pos: Vector3) -> BuildWorld.PieceNode:
 	var upright := id == "climbPole"
 	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps)
+
+
+## Where a window or door in hand would go in the wall under the cursor, or null. Half
+## a turn makes a door open the other way; tilted or nudged, it is placed freely.
+func _frame_site(hit: Picker.Hit) -> DoorwayFinder.Site:
+	if not m.world.react or hit.key == Picker.NOTHING or nudge != Vector3.ZERO or pitch_steps != 0 or roll_steps != 0 \
+			or not "opening" in Catalog.pieces[id].tags:
+		return null
+	return m.world.aim_frame(id, hit.key, hit.point, hit.normal, yaw_steps in range(6, 18))
 
 
 ## The piece in hand, resting on the hit surface however it is tilted.
@@ -315,6 +333,10 @@ func show_ghost() -> void:
 			m.ghost.show_boxes(boxes, BuilderOps.placement_valid(m.world, keys))
 		Kind.PIECE:
 			var p := _piece(hit)
+			var site := _frame_site(hit)
+			if site != null:
+				m.ghost.show_box(site.box().grow(0.02), site.refused == "")
+				return
 			var ground := m.world.terrain
 			var deep := 0.01 if ground.is_level() else 0.5
 			m.ghost.show_piece(p, p.corners().all(func(c: Vector3) -> bool:

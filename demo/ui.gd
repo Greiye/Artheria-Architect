@@ -19,7 +19,7 @@ const STRUCTURE: Array[String] = [
 	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45", "stairs",
 	"gable30", "gable30Block", "gable30Wide", "gable30Half", "gable45", "gable45Block", "gable45Wide",
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
-	"doorFrame", "windowFrame",
+	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
 
@@ -159,7 +159,7 @@ func _build_top(root: Control) -> void:
 		_undo, _redo,
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
 		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
-		toggle("React", true, m.reactions.set_reacting, "Paths open doorways in walls. X on one makes it plain again"),
+		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
 		button("New", m.open_empty),
 		button("Seed", m.open_scene.bind("seed"), "Key 0"),
 		button("Yard", m.open_scene.bind("yard"), "Key 1"),

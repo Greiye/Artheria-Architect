@@ -1,5 +1,5 @@
 ## Shows the building answer: an outline where a path is about to open a wall, a short
-## opening and closing move, and X to turn an automatic doorway plain and back.
+## opening and closing move, and X to turn an automatic change back and forth.
 class_name ReactionView
 extends Node3D
 
@@ -34,8 +34,8 @@ func _ready() -> void:
 
 func set_reacting(on: bool) -> void:
 	m.world.react = on
-	m.say("Paths open doorways where they meet a wall." if on
-			else "Paths only paint the ground. Doorways that are already open stay.")
+	m.say("Paths, windows and doors open the walls they meet." if on
+			else "Walls stay whole. What is already open stays open.")
 
 
 # ---------- after an edit ----------
@@ -45,25 +45,40 @@ func sync() -> void:
 	if m.world != _world:
 		_world = m.world  # another building: nothing moves
 	else:
+		var was := _taken(_seen)
+		var now := _taken(m.world.reactions)
 		for made: Reactions.Reaction in _seen:
-			if not made.plain and not m.world.reactions.has(made):
-				_move(made, false)
+			if not m.world.reactions.has(made):
+				_move(made, false, now)
 		for made: Reactions.Reaction in m.world.reactions:
-			if not made.plain and not _seen.has(made):
-				_move(made, true)
+			if not _seen.has(made):
+				_move(made, true, was)
 	_seen = m.world.reactions.duplicate()
 
 
-## The two halves of the old wall slide into its sides, or out of them.
-func _move(made: Reactions.Reaction, opening: bool) -> void:
+## Every block these reactions took out.
+static func _taken(list: Array) -> Dictionary:
+	var keys := {}
+	for made: Reactions.Reaction in list:
+		keys.merge(made.before)
+	return keys
+
+
+## The two halves of the old wall slide into its sides, or out of them. Blocks in
+## `still` don't move: they are gone before and after.
+func _move(made: Reactions.Reaction, opening: bool, still: Dictionary) -> void:
 	var site := made.site
 	var halves: Array[BuildWorld] = [BuildWorld.new(), BuildWorld.new()]
+	var moves := false
 	for k in made.before:
 		var c := NodeKey.cell_of(k if k >= 0 else (-k - 1) >> 1)
 		var lane := (c.x if site.axis == 0 else c.z) - site.start
-		if not opening and not m.world.has(k):
+		if still.has(k) or (not opening and not m.world.has(k)):
 			continue
+		moves = true
 		halves[0 if lane * 2 < site.width else 1].raw_set(k, made.before[k])
+	if not moves:
+		return
 	for side in 2:
 		var jamb := (site.start + side * site.width) * Catalog.CELL
 		var pivot := Vector3(jamb, 0, 0) if site.axis == 0 else Vector3(0, 0, jamb)
@@ -141,21 +156,44 @@ func point(screen: Vector2) -> void:
 	if made == null:
 		outline([])
 		return
-	outline([made.site.box()])
-	m.say("This spot stays plain. X lets it react to the path again." if made.plain
-			else "This doorway opened by itself. X makes it plain wall again.")
+	var boxes: Array[AABB] = []
+	for one: Reactions.Reaction in _group(made):
+		boxes.append(one.site.box())
+	outline(boxes)
+	m.say(_about(made))
+
+
+## Windows joined with this one change together.
+func _group(made: Reactions.Reaction) -> Array:
+	return m.world.frame_group(made) if made.is_frame() and not made.apart else [made]
+
+
+func _about(made: Reactions.Reaction) -> String:
+	if not made.is_frame():
+		return "This spot stays plain. X lets it react to the path again." if made.plain \
+				else "This doorway opened by itself. X makes it plain wall again."
+	if made.plain:
+		return "Plain wall. X hangs the %s here again." % Catalog.pieces[made.def].name.to_lower()
+	if made.turned:
+		return "This window became a door. X makes it a window again."
+	if made.apart:
+		return "This window stays as it was hung. X lets it react again."
+	return "These windows became one. X parts them again." if _group(made).size() > 1 \
+			else "X makes this plain wall again."
 
 
 func toggle_plain(screen: Vector2) -> void:
 	var made := under(screen)
 	if made == null:
-		m.say("Point at an automatic doorway to make it plain.")
+		m.say("Point at an opening in a wall to turn it back.")
 		return
 	m.world.toggle_plain(made)
 	m.changed()
-	if not made.plain:
-		m.say("Plain wall again. The path leaves it alone; X here undoes that.")
-	elif m.world.react_notes.is_empty():
-		m.say("This spot reacts to paths again.")
-	else:
+	if not m.world.react_notes.is_empty():
 		m.say(m.world.react_notes[0] + ".")
+	elif made.is_frame():
+		_pointed = null
+		point(screen)
+	else:
+		m.say("This spot reacts to paths again." if made.plain
+				else "Plain wall again. The path leaves it alone; X here undoes that.")
