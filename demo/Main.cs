@@ -1,7 +1,7 @@
 // Artheria : Architect (slice 2 builder) — the Godot builder.
 // Sims-style orbit camera, bottom-dock tools mirroring the online sandbox,
 // ghost preview, dirty-chunk rendering (see ChunkRenderer/MeshBuilder).
-// Keys: 0 seed, 1 yard, 2 tavern, R yaw15 (Shift rev), T/G pitch, V roll,
+// Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift rev), T/G pitch, V roll,
 // F flip, arrows/PgUp/PgDn nudge ghost, middle-click copy piece, Ctrl+Z/Y,
 // WASD pan, Q/E rotate camera, right/middle drag orbit, wheel zoom.
 // Capture/bench: -- --capture=<png> --scene=seed|yard|tavern [--demo-edit]
@@ -15,7 +15,8 @@ namespace ArtheriaCreate.Demo;
 
 public partial class Main : Node3D
 {
-    private enum ToolKind { Wall, Room, Piece, Stamp, Decor, Paint, Carve, Replace }
+    private enum ToolKind { Wall, Room, Piece, Stamp, Decor, Paint, Carve, Replace,
+        Machine, Link, Adjust, Use }
 
     private Camera3D _camera = null!;
     private ChunkRenderer _renderer = null!;
@@ -92,6 +93,7 @@ public partial class Main : Node3D
         string scene = "seed";
         bool demoEdit = false;
         string? buildingArg = null;
+        var useIds = new List<int>(); // --use=1,2: pull these levers after loading
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             if (arg.StartsWith("--capture=")) _capturePath = arg["--capture=".Length..];
@@ -105,6 +107,8 @@ public partial class Main : Node3D
                 _zoomArg = float.Parse(arg["--zoom=".Length..]);
             else if (arg.StartsWith("--capture-frames="))
                 _captureFramesArg = int.Parse(arg["--capture-frames=".Length..]);
+            else if (arg.StartsWith("--use="))
+                foreach (string s in arg["--use=".Length..].Split(',')) useIds.Add(int.Parse(s));
             else if (arg.StartsWith("--building=")) buildingArg = arg["--building=".Length..];
         }
         if (buildingArg is not null) LoadBuilding(buildingArg);
@@ -112,8 +116,10 @@ public partial class Main : Node3D
         else if (scene == "yard") LoadBuilding(Fixtures[0]);
         else if (scene == "rotation") LoadRotationDemo();
         else if (scene == "roofkit") LoadRoofKitDemo();
+        else if (scene == "gatehouse") LoadGatehouse();
         else LoadSeed();
         if (demoEdit) DemoEdit();
+        foreach (int id in useIds) _sim!.Use(id);
         if (_zoomArg > 0) { _dist = _zoomArg; UpdateCamera(); }
         if (_minimalUi && _uiLayer is not null) _uiLayer.Visible = false;
         UpdateCamera();
@@ -262,6 +268,7 @@ public partial class Main : Node3D
 
     private void AfterLoad()
     {
+        _playStart = DefaultPlayStart;
         _renderer.RebuildAll(_world, HideCut());
         RebuildHitBoxes();
         _renderer.ClearGhost();
@@ -549,6 +556,9 @@ public partial class Main : Node3D
         _ghostSig = sig;
         switch (_tool)
         {
+            case ToolKind.Machine or ToolKind.Link or ToolKind.Adjust or ToolKind.Use:
+                MachineGhost(hit, screen);
+                break;
             case ToolKind.Wall:
             case ToolKind.Room:
             case ToolKind.Stamp:
@@ -595,6 +605,7 @@ public partial class Main : Node3D
         if (_playMode) return;
         var hit = Raycast(screen);
         if (!hit.Has) return;
+        if (ClickMachineTool(hit, screen, pressed)) return;
         if (_tool is ToolKind.Wall or ToolKind.Room)
         {
             if (pressed)
@@ -690,7 +701,10 @@ public partial class Main : Node3D
         NoteInput();
         if (_playMode && e is InputEventKey { Pressed: true, Echo: false } playKey)
         {
-            if (playKey.Keycode == Key.E) TogglePickupDrop();
+            if (playKey.Keycode == Key.E)
+            {
+                if (_heldPropType is not null || !UseNearestMachine()) TogglePickupDrop();
+            }
             else if (playKey.Keycode == Key.Space) _jumpRequested = true;
             else if (playKey.Keycode == Key.Escape) TogglePlayMode();
             return;
@@ -748,7 +762,8 @@ public partial class Main : Node3D
             else if (key.Keycode == Key.Key0) LoadSeed();
             else if (key.Keycode == Key.Key1) LoadBuilding(Fixtures[0]);
             else if (key.Keycode == Key.Key2) LoadBuilding(Fixtures[1]);
-            else if (key.Keycode == Key.Escape) { _dragging = false; _renderer.ClearGhost(); }
+            else if (key.Keycode == Key.Key3) LoadGatehouse();
+            else if (key.Keycode == Key.Escape) { _dragging = false; _linkFrom = 0; _renderer.ClearGhost(); }
         }
     }
 
@@ -799,6 +814,7 @@ public partial class Main : Node3D
         }
 
         ProcessPawn(delta);
+        ProcessMachines(delta);
         ProcessFlames(delta);
         if (_captureFrames > 0)
         {
@@ -925,7 +941,7 @@ public partial class Main : Node3D
                 normals.Add(Vector3.Up);
                 colors.Add(col);
             }
-            int[] quads = { 1,3,7,5, 0,4,6,2, 4,5,7,6, 0,2,3,1 }; // outward winding
+            int[] quads = { 1,5,7,3, 0,2,6,4, 4,6,7,5, 0,1,3,2 }; // clockwise from outside
             for (int q = 0; q < 4; q++)
             {
                 int a = quads[q * 4], bb = quads[q * 4 + 1],

@@ -40,6 +40,8 @@ public partial class Main
     private float _playHomeDist, _playHomeYaw, _playHomePitch;
     private string? _builderHintBeforePlay;
     private bool _playMode;
+    private static readonly Vector3 DefaultPlayStart = new(0, 0.5f, 0.6f);
+    private Vector3 _playStart = DefaultPlayStart;
     private bool _jumpRequested;
 
     private void BuildPlayer()
@@ -90,7 +92,7 @@ public partial class Main
             _builderHintBeforePlay = _hintLabel.Text;
             GetViewport().GuiReleaseFocus();
             _playMode = true;
-            _player.Position = new Vector3(0, 0.5f, 0.6f);
+            _player.Position = _playStart;
             _player.Velocity = Vector3.Zero;
             _player.Visible = true;
             _playerCollision.Disabled = false;
@@ -99,7 +101,7 @@ public partial class Main
             _dist = 12;
             _target = _player.Position + Vector3.Up;
             _playButton.Text = "Stop";
-            _hintLabel.Text = "Play: WASD move · Shift sprint · Space jump · E pick/drop · Esc return to build";
+            _hintLabel.Text = "Play: WASD move · Shift sprint · Space jump · E use or pick/drop · Esc return to build";
             _renderer.ClearGhost();
             _ghostSig = "";
             UpdateCamera();
