@@ -1,11 +1,11 @@
-## The tool in hand: walls, rooms, stamps, pieces, furniture, paint and carve, with
+## The tool in hand: walls, rooms, floors, stamps, pieces, furniture, paint and carve, with
 ## the ghost that shows what a click will do. SiteTools and Machines take the clicks
 ## of their own tools.
 class_name BuildTools
 extends Node
 
 enum Kind {
-	WALL, ROOM, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
+	WALL, ROOM, FLOOR, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
 	ROOF, COPY, BLUEPRINT, TERRAIN, FOUNDATION, CELLAR,  # SiteTools
 	PART, LINK, ADJUST, USE,  # Machines
 }
@@ -42,8 +42,9 @@ var roll_steps := 0
 var nudge := Vector3.ZERO
 var mouse := Vector2.ZERO
 
-var _drag_from: Variant = null  # Vector2i while a wall or room is dragged
+var _drag_from: Variant = null  # Vector2i while a wall, room or floor is dragged
 var _drag_level := 0
+var _drag_height := 0.0  # metres; a floor's drag stays on this plane
 var _shown: Array = []  # what the ghost was made for
 
 
@@ -136,8 +137,15 @@ func _click(pressed: bool) -> void:
 	var hit := hit_at(mouse)
 	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed):
 		pass
+	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
+		_finish_floor()
 	elif hit == null:
 		return
+	elif kind == Kind.FLOOR:
+		if pressed:
+			_drag_from = grid_point(hit.point)
+			_drag_level = _floor_level(hit)
+			_drag_height = hit.point.y
 	elif kind == Kind.WALL or kind == Kind.ROOM:
 		if pressed:
 			_drag_from = grid_point(hit.point)
@@ -158,6 +166,53 @@ func place(keys: Array[int]) -> void:
 	if not keys.is_empty():
 		m.world.place(keys, mat)
 		m.changed()
+
+
+# ---------- floors ----------
+func _floor_level(hit: Picker.Hit) -> int:
+	var cell: Variant = NodeKey.cell_of(hit.key) if hit.key != Picker.NOTHING and NodeKey.is_cell(hit.key) else null
+	return FloorDrag.level_at(m.world.cells, cell, hit.ground, hit.point, m.sites.ground_level(hit.point))
+
+
+## The floor from where the drag began to the cursor. The cursor is followed on the level
+## of the drag, not on what is behind it: over a room without a ceiling that is its floor.
+func _dragged_floor() -> FloorDrag.Plan:
+	var from := m.camera.project_ray_origin(mouse)
+	var at: Variant = Plane(Vector3.UP, _drag_height).intersects_ray(from, m.camera.project_ray_normal(mouse))
+	var to: Vector2i = _drag_from if at == null else grid_point(at)
+	return FloorDrag.plan(m.world, _drag_from, to, _drag_level, Catalog.materials[mat])
+
+
+func _finish_floor() -> void:
+	var plan := _dragged_floor()
+	_drag_from = null
+	m.say(_floor_hint(plan))
+	if plan.ok():
+		place(plan.keys)
+
+
+func _floor_hint(plan: FloorDrag.Plan) -> String:
+	if plan.size.x == 0 or plan.size.y == 0:
+		return "Drag a rectangle to lay a floor. Start on a floor to extend it."
+	if plan.keys.is_empty():
+		return "There is a floor here already."
+	if plan.falling > 0:
+		return "%s doesn't reach that far from what holds it up: %d blocks would fall. Add walls or posts under it, drag a smaller floor, or use wood or iron." \
+				% [Catalog.materials[mat].name, plan.falling]
+	return "Floor %s x %s m, %s." % [plan.size.x * Catalog.CELL, plan.size.y * Catalog.CELL, Catalog.materials[mat].name]
+
+
+func _show_dragged_floor() -> void:
+	var plan := _dragged_floor()
+	var now := [kind, mat, plan.from, plan.size, _drag_from]
+	if now == _shown:
+		return
+	_shown = now
+	m.say(_floor_hint(plan))
+	if plan.size.x == 0 or plan.size.y == 0:
+		m.ghost.clear()
+	else:
+		m.ghost.show_box(plan.box().grow(0.01), plan.ok())
 
 
 func _use(hit: Picker.Hit) -> void:
@@ -291,6 +346,9 @@ func _wall_spot(hit: Picker.Hit) -> Spot:
 func show_ghost() -> void:
 	if m.player.playing:
 		return
+	if kind == Kind.FLOOR and _drag_from != null:
+		_show_dragged_floor()
+		return
 	var hit := hit_at(mouse)
 	if hit == null:
 		forget_ghost()
@@ -308,6 +366,10 @@ func show_ghost() -> void:
 			var boxes: Array[AABB] = []
 			boxes.assign(keys.map(m.world.box_of))
 			m.ghost.show_boxes(boxes, BuilderOps.placement_valid(m.world, keys))
+		Kind.FLOOR:  # one block, to show the level a drag would start on
+			var at := Vector3i((hit.point / Catalog.CELL).floor())
+			at.y = _floor_level(hit)
+			m.ghost.show_box(AABB(Vector3(at) * Catalog.CELL, Vector3.ONE * Catalog.CELL).grow(0.01), true)
 		Kind.PIECE:
 			var p := _piece(hit)
 			var ground := m.world.terrain

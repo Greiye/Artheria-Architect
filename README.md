@@ -19,7 +19,9 @@ through the shared building-file contract.
   another `.building.json`.
 - Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
   Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
-  present but disabled. Wall/room drag between grid points; stamps,
+  present but disabled. Wall/room drag between grid points; Floor lays
+  one slab per drag (flush on the ground, on top of walls, or extending the floor
+  it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
   walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
