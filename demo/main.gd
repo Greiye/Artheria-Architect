@@ -1,0 +1,308 @@
+## Artheria: Architect. Ties the parts together: the building (file, world), what
+## draws it, the tools and the UI. Every edit ends in changed().
+##
+## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift back), T/G pitch, V roll,
+## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
+## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
+## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
+## --zoom=N --walls-down --minimal-ui --demo-edit --capture-frames=N
+class_name Main
+extends Node3D
+
+const WALLS_DOWN := 1.6  ## height of the cut, metres
+const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse"}
+
+var file := BuildingExport.BuildingFile.new()
+var world := file.world
+var segment := 0  ## of the day: 0-7 day, 8-15 night
+var walls_down := false
+
+var camera := CameraRig.new()
+var blocks := ChunkRenderer.new()
+var props := PropRenderer.new()
+var roofs := RoofRenderer.new()
+var ground := TerrainRenderer.new()
+var ghost := Ghost.new()
+var flames := Flames.new()
+var picker := Picker.new()
+var machines := Machines.new(self)
+var pawn := Pawn.new(self)
+var player := Player.new(self)
+var sites := SiteTools.new(self)
+var tools := BuildTools.new(self)
+var ui := BuilderUi.new(self)
+
+# What the decor nodes were made for; entries are replaced, never changed.
+var _decor: Array = []
+var _links: Array = []
+
+
+func _ready() -> void:
+	_add_daylight()
+	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
+		add_child(node)
+	picker.sync(world)
+
+	var args := {}
+	for arg in OS.get_cmdline_user_args():
+		args[arg.get_slice("=", 0)] = arg.get_slice("=", 1) if arg.contains("=") else ""
+	segment = posmod(int(args.get("--segment", "0")), Stations.SEGMENTS_PER_DAY)
+	walls_down = args.has("--walls-down")
+	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
+	if args.has("--tab"):
+		ui.tab = args["--tab"]
+		ui.rebuild_tools()
+	if args.has("--building"):
+		open_path(args["--building"])
+	else:
+		open_scene(args.get("--scene", "seed"))
+	if args.has("--demo-edit"):
+		_demo_edit()
+	for id: String in args.get("--use", "").split(",", false):  # pull these levers
+		machines.use(int(id))
+	if args.has("--zoom"):
+		camera.dist = float(args["--zoom"])
+		camera.look()
+	if args.has("--minimal-ui"):
+		ui.go_minimal()
+	if args.has("--capture"):
+		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
+
+
+func _add_daylight() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 220
+	add_child(sun)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.62, 0.72, 0.8)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.55, 0.58, 0.62)
+	env.ambient_light_energy = 0.75
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var sky := WorldEnvironment.new()
+	sky.environment = env
+	add_child(sky)
+
+
+# ---------- after an edit ----------
+## Bring everything drawn or worked out in line with the world. Each part only
+## redoes what changed. Call after every edit, undo and load.
+func changed() -> void:
+	blocks.sync(world, cut())
+	roofs.sync(world, walls_down)
+	ground.sync(world.terrain)
+	ground.settle_trees()
+	if not _same(world.decor, _decor) or not _same(world.links, _links):
+		_decor = world.decor.duplicate()
+		_links = world.links.duplicate()
+		props.sync(world)
+		picker.sync(world)
+		flames.sync(world)
+		machines.sync()
+	picker.use(world)
+	if player.playing:
+		make_solid()
+	sites.forget_structure()
+	pawn.forget_ways()
+	ui.refresh_stats()
+	ui.refresh_segment()
+
+
+static func _same(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if not is_same(a[i], b[i]):
+			return false
+	return true
+
+
+## Colliders for the player.
+func make_solid() -> void:
+	blocks.make_solid()
+	roofs.make_solid()
+	ground.make_solid()
+	props.make_solid()
+
+
+func say(text: String) -> void:
+	ui.hint.text = text
+
+
+func undo() -> void:
+	if world.undo():
+		changed()
+
+
+func redo() -> void:
+	if world.redo():
+		changed()
+
+
+## Height above which nothing is drawn or clicked; INF with the walls up.
+func cut() -> float:
+	return WALLS_DOWN if walls_down else INF
+
+
+func set_walls_down(on: bool) -> void:
+	walls_down = on
+	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
+	machines.apply_cut()
+	changed()
+
+
+func is_night() -> bool:
+	return segment >= Stations.SEGMENTS_PER_DAY / 2
+
+
+func advance_segment() -> void:
+	segment = posmod(segment + 1, Stations.SEGMENTS_PER_DAY)
+	flames.light_up(segment, machines.sim)
+	pawn.note_input()
+	pawn.seek()
+	ui.refresh_segment()
+
+
+func bounds_of(keys: Array) -> AABB:
+	var all := AABB(Vector3.ZERO, Vector3.ONE * 8)
+	for i in keys.size():
+		all = world.box_of(keys[i]) if i == 0 else all.merge(world.box_of(keys[i]))
+	return all
+
+
+# ---------- opening and saving ----------
+## view: camera properties to set.
+func open(building: BuildingExport.BuildingFile, view := {}) -> void:
+	player.stop(false)
+	player.start = Player.START
+	file = building
+	world = file.world
+	for key: String in view:
+		camera.set(key, view[key])
+	camera.look()
+	tools.cancel()
+	changed()
+	pawn.seek()
+
+
+func open_scene(name: String) -> void:
+	if Scenes.FIXTURES.has(name):
+		_open_file(Scenes.make(name))
+		return
+	if name == "gatehouse":
+		pawn.put(Vector3(-4, 0, 3))
+	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
+	if name == "gatehouse":
+		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Click both levers to raise the gate. Or press Play and use E.")
+
+
+func open_empty() -> void:
+	open(BuildingExport.BuildingFile.new(), {target = Vector3(0, 1, 0), dist = 24.0})
+
+
+func open_path(path: String) -> void:
+	var text := FileAccess.get_file_as_string(path)
+	if text == "":
+		say("Load failed: %s" % error_string(FileAccess.get_open_error()))
+		return
+	var building := BuildingExport.parse(text)
+	if building.error != "":
+		say("Load failed: %s" % building.error)
+		return
+	_open_file(building)
+
+
+func _open_file(building: BuildingExport.BuildingFile) -> void:
+	world = building.world
+	var box := bounds_of(world.all_nodes())
+	open(building, {target = box.get_center(), dist = maxf(14, box.size.length() * 0.85)})
+
+
+func _write(path: String, text: String) -> bool:
+	var out := FileAccess.open(path, FileAccess.WRITE)
+	if out != null and out.store_string(text):
+		return true
+	say("Could not write %s: %s" % [path, error_string(FileAccess.get_open_error())])
+	return false
+
+
+func save_world(path: String) -> void:
+	if _write(path, JsonText.stringify(world.serialize(), "  ")):
+		say("Saved %s" % path)
+
+
+func export_building(path: String, game: String) -> bool:
+	var problem := BuildingExport.problem(file)
+	if problem != "":
+		say("Export failed: %s" % problem)
+		return false
+	if not _write(path, BuildingExport.export_text(file)):
+		return false
+	say("Exported for %s: %s.%s" % [game, path, sites.export_note()])
+	return true
+
+
+# ---------- input ----------
+func _unhandled_input(e: InputEvent) -> void:
+	pawn.note_input()
+	if player.playing:
+		if e is InputEventKey:
+			player.take(e)
+		else:
+			camera.take(e)
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE and e.pressed \
+			and tools.copy_piece(e.position):
+		return
+	if camera.take(e):
+		return
+	if e is InputEventKey and e.pressed:
+		if e.ctrl_pressed:
+			match e.keycode:
+				KEY_Z: undo()
+				KEY_Y: redo()
+			return
+		if SCENE_KEYS.has(e.keycode):
+			open_scene(SCENE_KEYS[e.keycode])
+			return
+	tools.take(e)
+
+
+func _process(delta: float) -> void:
+	if not player.playing and camera.fly(delta):
+		pawn.note_input()
+
+
+# ---------- captures ----------
+func _demo_edit() -> void:
+	tools.place(BuilderOps.wall_run_keys(12, -4, 12, 6, 0, 6, true))
+	world.place_decor(BuilderOps.decor_json("table", Vector3(7.5, 0, -1), 0))
+	changed()
+	var keys := BuilderOps.wall_run_keys(-16, 14, -8, 14, 0, 6, true)
+	var boxes: Array[AABB] = []
+	boxes.assign(keys.map(world.box_of))
+	ghost.show_boxes(boxes, BuilderOps.placement_valid(world, keys))
+
+
+func _capture(path: String, frames: int) -> void:
+	var start := Time.get_ticks_msec()
+	for i in frames:
+		await RenderingServer.frame_post_draw
+	print("PERF scene=%s chunks=%d meshTris=%d drawCalls=%d prims=%d frameMs=%.2f rebuildMs=%.2f cells=%d walls=%d pieces=%d decor=%d cost=%d" % [
+			file.name, blocks.chunk_count(), blocks.triangles,
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+			(Time.get_ticks_msec() - start) / float(frames), blocks.rebuild_ms, world.cells.size(), world.walls.size(),
+			world.pieces.size(), world.decor.size(), BuilderOps.cost(world)])
+	var image := get_viewport().get_texture().get_image()
+	image.save_png(path)
+	print("CAPTURE saved %s %dx%d" % [path, image.get_width(), image.get_height()])
+	get_tree().quit()
