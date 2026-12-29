@@ -36,7 +36,7 @@ class Room:
 	var advice := ""
 	var floor_y := 0.0
 	var area := 0.0
-	var cells: Array[Vector2i] = []  ## floor cells, half-metre grid
+	var cells: Array[Vector2i] = []  ## floor cells, half-metre grid, by x then z
 	var space: Array[Vector2i] = []  ## every column inside, also over stairs and low blocks
 	var ceilings := PackedFloat32Array()  ## underside of what is above each of space, or INF
 	var stations: Array[int] = []  ## decor ids
@@ -312,6 +312,7 @@ func _flood_level(level: int, seeds: Array, regions: Array[Dictionary]) -> void:
 				columns.append(n)
 		if out:
 			continue
+		columns.sort()  # by x, then z
 		var floor_columns: Array[int] = []
 		var roofed := 0
 		for c in columns:
