@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints,
-			_machines, _rotating, _pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
+			_machines, _rotating, _traps, _pawn, _rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -103,7 +103,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "features", "roofkit", "rotation"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "features", "roofkit", "rotation"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -358,6 +358,59 @@ func _rotating() -> void:
 	t.check(m.world.links.size() == 1 and m.world.links[0].port == "belt", "belt: dragged from pulley to pulley")
 	await _key(KEY_Z, true)
 	t.check(m.world.links.is_empty(), "belt: Ctrl+Z takes it off")
+
+
+func _traps() -> void:
+	m.segment = 0
+	m.open_scene("traps")
+	await _frames(3)
+	var sim := func() -> LogicSim: return m.machines.sim
+	var of := func(type: String) -> Dictionary:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0]
+	var gate: int = of.call("mech_portcullis").id
+	t.check(sim.call().openness(gate) == 1, "trap hall: the portcullis starts open")
+	var before := TestRun.canon(m.world.serialize())
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	await _frames(10)
+	t.check(not m.machines._lamps[of.call("logic_hidden_plate").id].visible, "trap hall: no lamp gives a plate away in Play")
+	await _hold(KEY_D, true)
+	await _frames(110)
+	t.check(sim.call().openness(gate) == 0, "trap hall: it falls behind the player")
+	t.check(m.machines.traps.hits >= 1 and m.machines.traps.lost >= 35, "trap hall: the spikes hit and are counted")
+	t.check(m.ui.hint.text.contains("health lost"), "trap hall: and shown")
+	await _frames(140)
+	await _hold(KEY_D, false)
+	t.check(m.player.position.y < 1, "trap hall: the trapdoor drops the player in the pit")
+	t.check(sim.call().strikes_of(of.call("trap_darts").id) > 0, "trap hall: the tripwire set off the darts")
+	await _key(KEY_ESCAPE)
+	t.check(TestRun.canon(m.world.serialize()) == before, "trap hall: as it was after Play")
+
+	_empty()
+	var keys := []
+	for x in range(-4, 4):
+		for z in range(-4, 4):
+			keys.append(NodeKey.cell(x, 3, z))
+			if x in [-4, 3]:
+				for y in 3:
+					keys.append(NodeKey.cell(x, y, z))
+	m.world.place(keys, "stone")
+	m.changed()
+	m.tools.pick(Kind.PART, "trap_trapdoor")
+	await _click(Vector3(0.1, 2, 0.1))
+	t.check(m.world.decor.size() == 1 and m.world.cells.size() == keys.size() - 4, "trapdoor: placed with its hole")
+	await _click(Vector3(0.1, 2, 0.1))
+	t.check(m.world.decor.size() == 1, "trapdoor: not twice in one place")
+	m.tools.pick(Kind.PART, "trap_spikes")
+	await _click(Vector3(-0.9, 2, 1.1))
+	m.tools.pick(Kind.ADJUST, "adjust")
+	var spikes: Dictionary = m.world.decor[-1]
+	for i in 2:
+		await _click(Vector3(-0.9, 2.01, 1.1))
+	t.check(JsonText.num(m.world.decor_by_id(spikes.id).time) == 10, "adjust: spikes ready again after 10 s")
+	await _click(Vector3(-0.9, 2.01, 1.1))
+	t.check(Traps.rearm_of(m.world.decor_by_id(spikes.id)) == 0, "adjust: or only once")
 
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no

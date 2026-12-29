@@ -12,6 +12,7 @@ const VIEWS := {
 	"rotation": {target = Vector3(0, 1.2, 0), dist = 13.0, yaw = 0.55},
 	"features": {target = Vector3(0, 1.5, -1), dist = 34.0, yaw = 0.35, pitch = 0.7},
 	"mill": {target = Vector3(2, 2.4, 0), dist = 15.0, yaw = 0.95, pitch = 0.3},
+	"traps": {target = Vector3(0, 2, 0), dist = 17.0, yaw = 0.25, pitch = 0.75},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -22,7 +23,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
-		"mill": ["Mill", _mill],
+		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -191,3 +192,45 @@ static func _mill(w: BuildWorld) -> void:
 	var torch := w.place_decor(BuilderOps.decor_json("torch", Vector3(3.075, 2, -2.5), PI / 2))
 	w.cycle_link(lever, clutch)
 	w.cycle_link(sensor, torch)
+
+
+## A corridor one storey up, to be walked from -x to +x: a portcullis falls behind you,
+## then spikes, darts and a trapdoor, and a rigged chest at the end.
+static func _traps(w: BuildWorld) -> void:
+	var stone := []
+	for x in range(-20, 20):
+		for z in range(-3, 3):
+			stone.append(NodeKey.cell(x, 4, z))
+			if z in [-3, 2] or x in [-20, 19, 4, 11]:
+				for y in 4:
+					stone.append(NodeKey.cell(x, y, z))
+	w.place(stone, "stone")
+	w.place(BuilderOps.room_keys(-20, -3, 20, 3, 5, 5, true).filter(NodeKey.is_wall), "stone")
+	w.carve(BuilderOps.wall_run_keys(-20, 3, 20, 3, 7, 3, true))  # low in front, to see in
+	w.carve([NodeKey.cell(7, 0, 2), NodeKey.cell(8, 0, 2), NodeKey.cell(7, 1, 2), NodeKey.cell(8, 1, 2),
+			NodeKey.cell(7, 2, 2), NodeKey.cell(8, 2, 2), NodeKey.cell(7, 3, 2), NodeKey.cell(8, 3, 2)])  # out of the pit
+	w.place(BuilderOps.wall_run_keys(-13, -3, -13, -2, 5, 5, true) + BuilderOps.wall_run_keys(-13, 2, -13, 3, 5, 5, true), "stone")
+	const TOP := 2.5
+	var on_floor := func(type: String, x: float, z: float, turns := 0) -> int:
+		return w.place_decor(MachineCatalog.part_json(type, Vector3(x, TOP, z), turns * PI / 2))
+	var on_wall := func(type: String, x: float, y: float, z: float, turns := 0) -> int:
+		return w.place_decor(MachineCatalog.part_json(type, Vector3(x, TOP + y, z), turns * PI / 2, true))
+	var gate: int = on_floor.call("mech_portcullis", -6.5, 0, 1)
+	w.set_decor_field(gate, "inv", true)
+	var behind: int = on_floor.call("logic_hidden_plate", -5, 0)
+	var latch: int = on_wall.call("logic_latch", -5, 1.25, -1.425)
+	var hidden: int = on_floor.call("logic_hidden_plate", -2.5, 0)
+	var links := [[behind, latch], [latch, gate]]
+	for z: int in [-1, 0, 1]:
+		links.append([hidden, on_floor.call("trap_spikes", -1.5, z)])
+	var wire: int = on_wall.call("logic_tripwire", 0.75, 0.25, -1.425)
+	for y: float in [0.6, 1.1]:
+		links.append([wire, on_wall.call("trap_darts", 9.925, y, 0, 3)])
+	var step: int = on_floor.call("logic_hidden_plate", 2.75, 0)
+	for x: int in [4, 5]:
+		links.append([step, w.place_trapdoor(MachineCatalog.part_json("trap_trapdoor", Vector3(x, TOP - 0.1, 0), 0))])
+	var chest: int = on_floor.call("logic_chest", 9.5, -0.75, 3)
+	links.append([chest, on_wall.call("trap_flame", 8.5, 0.75, -1.425)])
+	var lever: int = on_wall.call("logic_lever", 6.5, 1, -1.425)
+	for l: Array in links + [[lever, latch], [lever, latch]]:  # twice: reset
+		w.cycle_link(l[0], l[1])

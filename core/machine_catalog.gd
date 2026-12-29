@@ -1,6 +1,6 @@
 ## Machine parts: levers, gates, timers and the doors they drive. Placed parts are
-## ordinary decor entries, so ids, undo and export already work; the "logic_" and
-## "mech_" prefixes keep them clear of the web version's electrical decor ids.
+## ordinary decor entries, so ids, undo and export already work; the "logic_",
+## "mech_" and "trap_" prefixes keep them clear of the web version's electrical decor ids.
 class_name MachineCatalog
 
 enum Kind {
@@ -9,6 +9,9 @@ enum Kind {
 	LATCH, TOGGLE, DELAY, PULSE,  # memory and time
 	DOOR, PORTCULLIS,  # outputs that move
 	ROTATING,  # shafts, cogs and what they drive: see RotationParts
+	TRIPWIRE, CHEST,  # hidden triggers
+	TRAPDOOR,  # a floor that moves
+	TRAP,  # strikes on a signal: see Traps
 }
 
 const TIME_STEPS: Array[float] = [0.25, 0.5, 1, 2, 5, 10]
@@ -50,12 +53,12 @@ static func _m(name: String, kind: Kind, w: float, h: float, d: float, price: in
 	m.hint = hint
 	m.time = time
 	m.travel = travel
-	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR]
-	m.moves = kind in [Kind.DOOR, Kind.PORTCULLIS]
-	m.has_output = not m.moves
-	m.usable = kind in [Kind.LEVER, Kind.BUTTON]
-	m.floor_only = m.moves or kind == Kind.PLATE
-	m.stored = kind in [Kind.LEVER, Kind.LATCH, Kind.TOGGLE]
+	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR, Kind.TRIPWIRE, Kind.CHEST]
+	m.moves = kind in [Kind.DOOR, Kind.PORTCULLIS, Kind.TRAPDOOR]
+	m.has_output = not m.moves and kind != Kind.TRAP
+	m.usable = kind in [Kind.LEVER, Kind.BUTTON, Kind.CHEST]
+	m.floor_only = m.moves or kind in [Kind.PLATE, Kind.CHEST]
+	m.stored = kind in [Kind.LEVER, Kind.CHEST, Kind.LATCH, Kind.TOGGLE]
 	m.timed = time > 0
 	return m
 
@@ -92,7 +95,19 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"mech_door": _m("Swing door", Kind.DOOR, 1, 2, 0.1, 40, "Open while its input is on. Fits a 1 m gap.", 0, 0.6),
 		"mech_portcullis": _m("Portcullis", Kind.PORTCULLIS, 2, 3, 0.12, 120,
 				"Raised while its input is on. Fits a 2 m gap.", 0, 1.8),
+		"logic_tripwire": _m("Tripwire", Kind.TRIPWIRE, 0.12, 0.12, 0.12, 15,
+				"On while someone crosses its wire, which runs to the wall opposite, up to 6 m."),
+		"logic_hidden_plate": _m("Hidden plate", Kind.PLATE, 0.9, 0.02, 0.9, 25,
+				"A pressure plate that looks like the floor around it."),
+		"logic_chest": _m("Rigged chest", Kind.CHEST, 0.8, 0.6, 0.5, 40, "On while its lid is open."),
+		"trap_spikes": _m("Floor spikes", Kind.TRAP, 1, 0.02, 1, 60, "Spikes shoot up on a signal.", 2),
+		"trap_darts": _m("Dart launcher", Kind.TRAP, 0.3, 0.3, 0.2, 50,
+				"Shoots a dart up to 12 m on a signal.", 1),
+		"trap_flame": _m("Flame jet", Kind.TRAP, 0.3, 0.3, 0.25, 80, "Breathes fire up to 3 m on a signal.", 5),
+		"trap_trapdoor": _m("Trapdoor", Kind.TRAPDOOR, 1, 0.1, 1, 60,
+				"Drops open while its input is on. Takes the place of the floor it is put on.", 0, 0.3),
 	}
+	all["trap_spikes"].floor_only = true
 	for type: String in RotationParts.PARTS:
 		all[type] = _rotating(type)
 	return all
@@ -108,6 +123,11 @@ static func next_time(t: float) -> float:
 		if s > t + 1e-6:
 			return s
 	return TIME_STEPS[0]
+
+
+## Takes links on a second, reset port.
+static func has_reset(kind: Kind) -> bool:
+	return kind == Kind.LATCH or kind == Kind.TRAP
 
 
 ## Null when the decor is not a machine part.

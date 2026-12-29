@@ -25,6 +25,7 @@ var m: Main
 var sim := LogicSim.new(BuildWorld.new())
 var turning := RotationSim.new([])
 var view := RotationView.new()
+var traps: TrapView
 var _world: BuildWorld  # the one turning was made for
 var demo := PartDemo.new()  # shown by the UI while H is held
 
@@ -34,6 +35,9 @@ var _nodes: Dictionary[int, Node3D] = {}
 var _lamps: Dictionary[int, MeshInstance3D] = {}
 var _movers: Dictionary[int, Node3D] = {}  # doors and portcullises
 var _doors: Dictionary[int, bool] = {}  # the ones that swing
+var _lids: Dictionary[int, bool] = {}  # trapdoors
+var _chests: Dictionary[int, bool] = {}
+var _secret: Dictionary[int, bool] = {}  # no lamp in Play
 var _levers: Dictionary[int, Node3D] = {}
 var _plates: Dictionary[int, AABB] = {}
 var _wheels: Dictionary[int, AABB] = {}  # where to walk in each treadwheel
@@ -41,14 +45,17 @@ var _link_points: Dictionary[int, Vector3] = {}  # every part and light: its mid
 var _links := MultiMeshInstance3D.new()
 var _preview := MeshInstance3D.new()
 var _link_from := 0
+var _why_not := ""  # a trapdoor doesn't fit
 var _lamp_on := StandardMaterial3D.new()
 var _lamp_off := StandardMaterial3D.new()
 
 
 func _init(main: Main) -> void:
 	m = main
+	traps = TrapView.new(main)
 	add_child(_root)
 	add_child(view)
+	add_child(traps)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
 	_lamp_on.emission = ACCENT
@@ -94,8 +101,9 @@ func sync() -> void:
 	_root.queue_free()
 	_root = Node3D.new()
 	add_child(_root)
-	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _levers, _plates, _wheels, _link_points]:
+	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _lids, _chests, _secret, _levers, _plates, _wheels, _link_points]:
 		known.clear()
+	traps.clear()
 	for d: Variant in m.world.decor:
 		var def := MachineCatalog.def_of(d)
 		var box := DecorShape.bounds(d)
@@ -114,6 +122,7 @@ func sync() -> void:
 		_root.add_child(node)
 		_nodes[id] = node
 		_build(node, id, def, d, box)
+	traps.finish()
 	_place_links()
 	if not _link_points.has(_link_from):
 		_link_from = 0
@@ -160,6 +169,17 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 	var h := def.size.y
 	var dp := def.size.z
 	var lamp_at := Vector3(0, h - 0.05, dp / 2 + 0.01)
+	if def.kind in [Part.TRAP, Part.TRAPDOOR, Part.TRIPWIRE, Part.CHEST] or d.type == "logic_hidden_plate":
+		_secret[id] = true
+		if def.kind == Part.TRAPDOOR:
+			_movers[id] = null  # TrapView has it
+			_lids[id] = true
+		elif def.kind == Part.CHEST:
+			_chests[id] = true
+		elif def.kind == Part.PLATE:
+			_plates[id] = box
+		_lamps[id] = _block(root, Vector3(0.07, 0.05, 0.03), traps.build(root, id, def, d, box), IRON)
+		return
 	match def.kind:
 		Part.ROTATING:  # RotationView draws it; here only the lamp of those with a signal
 			if def.has_input or def.has_output:
@@ -248,6 +268,8 @@ func _show_signals() -> void:
 	_shown = sim.version
 	for id in _lamps:
 		_lamps[id].material_override = _lamp_on if sim.signal_of(id) else _lamp_off
+	for id in _chests:
+		traps.open_chest(id, sim.signal_of(id))
 	for id in _levers:
 		_levers[id].rotation_degrees.x = 40 if sim.signal_of(id) else -40
 	for i in m.world.links.size():
@@ -265,6 +287,8 @@ func _process(delta: float) -> void:
 	if m.tools.kind != Kind.LINK or not _links.visible:
 		cancel()
 	view.marks = not m.player.playing
+	for id in _secret:
+		_lamps[id].visible = not m.player.playing
 	_show_demo()
 	if not turning.ids.is_empty():
 		for id in _wheels:
@@ -288,7 +312,9 @@ func _process(delta: float) -> void:
 	for id in _movers:
 		var open := sim.openness(id)
 		var node := _movers[id]
-		if _doors.has(id):
+		if _lids.has(id):
+			traps.swing(id, open)
+		elif _doors.has(id):
 			if node.rotation.y != -open * PI / 2:
 				node.rotation.y = -open * PI / 2
 		elif node.position.y != open * 2.6:
@@ -362,14 +388,28 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 	return [part, fits]
 
 
+## A trapdoor replaces 1 x 1 m of floor.
+func _trapdoor_target(hit: Picker.Hit) -> Array:
+	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5)) - Vector3(0, 0.1, 0)
+	var part := MachineCatalog.part_json(m.tools.id, pos, m.tools.quarter_turns() % 4 * PI / 2)
+	_why_not = "A trapdoor goes in a floor." if hit.normal.y < 0.5 else Traps.trapdoor_problem(m.world, part)
+	var box := DecorShape.bounds(part).grow(-0.005)
+	if _why_not == "" and m.world.decor.any(func(d: Variant) -> bool:
+			return MachineCatalog.def_of(d) != null and DecorShape.bounds(d).intersects(box)):
+		_why_not = "Something is in the way."
+	return [part, _why_not == ""]
+
+
 ## The part in hand where the cursor is: flat on a wall's face, or standing with the
 ## R rotation. [entry, whether it fits]
 func _target(hit: Picker.Hit) -> Array:
 	var def := MachineCatalog.parts[m.tools.id]
 	if def.kind == Part.ROTATING:
 		return _rotating_target(hit)
+	if def.kind == Part.TRAPDOOR:
+		return _trapdoor_target(hit)
 	var on_wall := absf(hit.normal.y) < 0.5
-	var snap := 0.5 if def.moves else 0.25
+	var snap := 0.5 if def.moves or m.tools.id == "trap_spikes" else 0.25
 	var pos := hit.point.snapped(Vector3(snap, 0, snap))
 	var part: Dictionary
 	if on_wall:
@@ -383,7 +423,8 @@ func _target(hit: Picker.Hit) -> Array:
 	else:
 		if hit.ground:
 			pos.y = m.world.terrain.height_at(pos.x, pos.z)
-		part = MachineCatalog.part_json(m.tools.id, pos + m.tools.nudge, m.tools.yaw())
+		part = MachineCatalog.part_json(m.tools.id, pos + m.tools.nudge,
+				m.tools.quarter_turns() * PI / 2 if def.kind in [Part.TRAP, Part.TRIPWIRE] else m.tools.yaw())
 	var fits := not (on_wall and def.floor_only) and hit.normal.y > -0.5 and m.world.mounted(part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	for d: Variant in m.world.decor:
@@ -421,7 +462,8 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		elif tool == Kind.LINK:
 			ok = _sends(id) or _is_pulley(id)
 		else:
-			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id))
+			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or _def(id) != null and (_def(id).moves
+					or _def(id).kind == Part.TRAP)
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
 	else:
@@ -446,11 +488,14 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 	elif tool == Kind.PART:
 		var target := _target(hit)
 		if target[1]:
-			m.world.place_decor(target[0])
+			if m.tools.id == "trap_trapdoor":
+				m.world.place_trapdoor(target[0])
+			else:
+				m.world.place_decor(target[0])
 			m.tools.nudge = Vector3.ZERO
 			m.changed()
 		else:
-			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
+			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else _why_not if m.tools.id == "trap_trapdoor" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
 					else "This part needs a wall or floor behind it and free space.")
 	elif tool == Kind.USE:
 		use(id)
@@ -503,16 +548,16 @@ func _click_link(id: int, pressed: bool) -> void:
 		m.say(problem + ".")
 		return
 	var def := _def(id)
-	var latch := def != null and def.kind == Part.LATCH
+	var latch := def != null and MachineCatalog.has_reset(def.kind)
 	var port: Variant = m.world.cycle_link(from, id)
 	var what := "Link removed" if port == null else "Linked to reset" if port == "reset" \
-			else "Linked to set" if latch else "Linked"
+			else "Linked to set" if latch and def.kind == Part.LATCH else "Linked"
 	m.changed()
 	if _is_pulley(from):
 		m.say("Belt taken off." if port == null else "Belt on. Link the same two pulleys again to take it off.")
 		return
 	m.say("%s: %s to %s. %s" % [what, _name(from), _name(id),
-			"Link again to step through set, reset, none." if latch else "Link again to remove."])
+			"Link again to step through %s, reset, none." % ("set" if def.kind == Part.LATCH else "fire") if latch else "Link again to remove."])
 
 
 func _adjust(id: int, shift: bool) -> void:
@@ -531,6 +576,20 @@ func _adjust(id: int, shift: bool) -> void:
 		m.changed()
 		m.say("%s: on %s. Shift+click inverts it." % [def.name,
 				"from %d rpm" % int(least) if least > 0 else "at any speed"])
+		return
+	if def != null and def.kind == Part.TRAP:
+		var now := Traps.rearm_of(m.world.decor_by_id(id))
+		var next := -1.0 if now >= MachineCatalog.TIME_STEPS[-1] else MachineCatalog.next_time(now)
+		m.world.set_decor_field(id, "time", next)
+		m.changed()
+		m.say("%s: %s" % [def.name, "ready again %s s after a strike." % String.num(next, 2) if next > 0
+				else "strikes once, then needs a reset link."])
+		return
+	if def != null and def.moves:
+		var held := not LogicSim._flag(m.world.decor_by_id(id), "inv")
+		m.world.set_decor_field(id, "inv", true if held else null)
+		m.changed()
+		m.say("%s: %s" % [def.name, "open until its signal comes on." if held else "shut until its signal comes on."])
 		return
 	if def == null or not def.has_output:
 		m.say("Nothing to adjust on that part.")
