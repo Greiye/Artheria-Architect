@@ -1,0 +1,502 @@
+## Builder UI: top bar, segment panel and bottom dock (tabs, groups, tools, material,
+## height, thickness), file dialogs and the export panel.
+class_name BuilderUi
+extends CanvasLayer
+
+const Kind := BuildTools.Kind
+const PANEL := Color(0.07, 0.09, 0.10, 0.90)
+const BUTTON := Color(0.14, 0.17, 0.18, 0.95)
+const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
+const ACCENT := Color(0.16, 0.75, 0.72)
+const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
+const NOT_YET: Array[String] = ["Power", "Generate"]
+const GROUPS := {
+	"Build": ["Structure", "Roofs", "Blocks", "Parkour"],
+	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
+}
+const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
+const STRUCTURE: Array[String] = [
+	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45", "stairs",
+	"gable30", "gable30Block", "gable30Wide", "gable30Half", "gable45", "gable45Block", "gable45Wide",
+	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
+	"doorFrame", "windowFrame",
+]
+const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
+
+var m: Main
+var tab := "Build"
+var group := {"Build": "Structure", "Furnish": "House"}  ## chosen group per tab
+var hint: Label
+var top_left: HBoxContainer
+var top_right: HBoxContainer
+var segment_panel: VBoxContainer
+var dock: PanelContainer
+
+var _cost: Label
+var _perf: Label
+var _undo: Button
+var _redo: Button
+var _play: Button
+var _segment: Label
+var _status: Label
+var _groups: HBoxContainer
+var _tool_grid: GridContainer
+var _choices: Array = []  # [button, value, Callable that gives the current value]
+var _tool_buttons: Array = []  # the same, for the tools of the open tab
+var _swatches: Dictionary[String, Button] = {}
+var _rows: Dictionary[String, Control] = {}  # options that only some tools have
+var _files := FileDialog.new()
+var _on_file: Callable
+var _export: CenterContainer
+var _export_name: LineEdit
+var _export_front: OptionButton
+var _export_district: OptionButton
+# Shared style boxes.
+var _plain := _box(BUTTON)
+var _marked := _box(CHOSEN, 1)
+
+
+func _init(main: Main) -> void:
+	m = main
+
+
+func _ready() -> void:
+	var theme := _theme()
+	var root := _full(theme)
+	_build_top(root)
+	_build_dock(root)
+	_build_export(root)
+	_files.access = FileDialog.ACCESS_FILESYSTEM
+	_files.file_selected.connect(func(path: String) -> void: _on_file.call(path))
+	add_child(_files)
+	rebuild_tools()
+
+
+func _full(theme: Theme) -> Control:
+	var root := Control.new()
+	root.theme = theme
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	return root
+
+
+# ---------- looks ----------
+static func _box(bg: Color, border := 0) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = ACCENT
+	box.set_border_width_all(border)
+	box.set_corner_radius_all(6)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	box.content_margin_top = 6
+	box.content_margin_bottom = 6
+	return box
+
+
+func _theme() -> Theme:
+	var t := Theme.new()
+	for type: String in ["Button", "OptionButton"]:
+		t.set_stylebox("normal", type, _plain)
+		t.set_stylebox("hover", type, _box(Color(0.20, 0.24, 0.25, 0.95)))
+		t.set_stylebox("pressed", type, _marked)
+		t.set_stylebox("disabled", type, _box(Color(0.10, 0.11, 0.12, 0.7)))
+		t.set_color("font_color", type, Color.WHITE)
+		t.set_color("font_disabled_color", type, Color(0.5, 0.52, 0.55))
+	t.set_stylebox("panel", "PanelContainer", _box(PANEL))
+	t.set_color("font_color", "Label", Color.WHITE)
+	t.set_font_size("font_size", "Label", 14)
+	for type: String in ["HBoxContainer", "VBoxContainer"]:
+		t.set_constant("separation", type, 6)
+	t.set_constant("h_separation", "GridContainer", 6)
+	t.set_constant("v_separation", "GridContainer", 6)
+	return t
+
+
+static func button(text: String, on_press: Callable, tooltip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tooltip
+	b.focus_mode = Control.FOCUS_NONE  # or Space in Play would press it
+	b.pressed.connect(on_press)
+	return b
+
+
+static func toggle(text: String, on: bool, on_toggle: Callable, tooltip := "") -> Button:
+	var b := button(text, func() -> void: pass, tooltip)
+	b.toggle_mode = true
+	b.button_pressed = on
+	b.toggled.connect(on_toggle)
+	return b
+
+
+static func label(text: String, size := 14) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	return l
+
+
+## 12345 to "12,345".
+static func grouped(n: int) -> String:
+	var s := str(absi(n))
+	for i in range(s.length() - 3, 0, -3):
+		s = s.insert(i, ",")
+	return "-" + s if n < 0 else s
+
+
+# ---------- layout ----------
+func _build_top(root: Control) -> void:
+	top_left = HBoxContainer.new()
+	top_left.position = Vector2(10, 10)
+	root.add_child(top_left)
+	_undo = button("Undo", m.undo, "Ctrl+Z")
+	_redo = button("Redo", m.redo, "Ctrl+Y")
+	_play = button("Play", m.player.toggle,
+			"WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build")
+	for b: Button in [
+		_undo, _redo,
+		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
+		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
+		button("New", m.open_empty),
+		button("Seed", m.open_scene.bind("seed"), "Key 0"),
+		button("Yard", m.open_scene.bind("yard"), "Key 1"),
+		button("Tavern", m.open_scene.bind("tavern"), "Key 2"),
+		button("Gatehouse", m.open_scene.bind("gatehouse"), "Key 3: levers, gates and a portcullis"),
+		_play,
+	]:
+		top_left.add_child(b)
+
+	top_right = HBoxContainer.new()
+	top_right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top_right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	top_right.position = Vector2(-10, 10)
+	root.add_child(top_right)
+	_cost = label("Cost 0")
+	top_right.add_child(_cost)
+	top_right.add_child(button("Save", _ask_file.bind(FileDialog.FILE_MODE_SAVE_FILE, "*.json ; Build-world save",
+			m.save_world, "building.build-world.json")))
+	top_right.add_child(button("Load", _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Building file / save",
+			m.open_path)))
+	top_right.add_child(button("Export building", _show_export))
+
+	_perf = label("", 12)
+	_perf.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_perf.position = Vector2(-260, 50)
+	_perf.size = Vector2(520, 20)
+	_perf.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_perf)
+
+	var panel := PanelContainer.new()
+	panel.position = Vector2(10, 56)
+	root.add_child(panel)
+	segment_panel = VBoxContainer.new()
+	panel.add_child(segment_panel)
+	_segment = label("", 15)
+	segment_panel.add_child(_segment)
+	_status = label("", 12)
+	segment_panel.add_child(_status)
+	var row := _row(segment_panel)
+	row.add_child(button("Advance segment", m.advance_segment))
+	row.add_child(toggle("Auto-maintain", true, func(on: bool) -> void: m.pawn.auto_maintain = on,
+			"8 s idle: pawn seeks the current segment's station"))
+
+
+static func _row(parent: Control, separation := 6) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", separation)
+	parent.add_child(row)
+	return row
+
+
+func _build_dock(root: Control) -> void:
+	dock = PanelContainer.new()
+	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	dock.offset_top = -192
+	root.add_child(dock)
+	var margin := MarginContainer.new()
+	for side: String in ["margin_left", "margin_right"]:
+		margin.add_theme_constant_override(side, 12)
+	for side: String in ["margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 8)
+	dock.add_child(margin)
+	var halves := _row(margin, 18)
+
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	halves.add_child(left)
+	var tabs := _row(left)
+	for t in TABS:
+		var b := _choice(tabs, t, t, func() -> String: return tab, func(v: String) -> void: tab = v, rebuild_tools)
+		if t in NOT_YET:
+			b.disabled = true
+			b.tooltip_text = "Slice 3"
+	_groups = _row(left)
+	for of: String in GROUPS:
+		for g: String in GROUPS[of]:
+			var b := _choice(_groups, g, g, func() -> String: return group[of],
+					func(v: String) -> void: group[of] = v, rebuild_tools)
+			b.set_meta("tab", of)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(scroll)
+	_tool_grid = GridContainer.new()
+	_tool_grid.columns = 7
+	scroll.add_child(_tool_grid)
+
+	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = 320
+	halves.add_child(right)
+	right.add_child(label("Material"))
+	var swatches := _row(right, 5)
+	for mat in Catalog.MATERIAL_ORDER:
+		var b := button("", func() -> void:
+			m.tools.mat = mat
+			refresh_buttons(), Catalog.materials[mat].name)
+		b.custom_minimum_size = Vector2(34, 30)
+		_swatches[mat] = b
+		swatches.add_child(b)
+	var t := m.tools
+	var s := m.sites
+	_options(right, "Height", {"1 m": 1, "2 m": 2, "3 m": 3, "4 m": 4}, t, "height")
+	_options(right, "Thickness", {"Thin 0.15 m": true, "Block 0.5 m": false}, t, "thin")
+	_options(right, "Pitch", {"30°": 30, "45°": 45, "60°": 60}, s, "roof_pitch")
+	_options(right, "Brush", {"1.5 m": 1.5, "3 m": 3.0, "5 m": 5.0, "8 m": 8.0}, s, "brush_size")
+	_options(right, "Strength", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, s, "brush_strength")
+	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(hint)
+
+
+## A button that stays marked while its value is the current one.
+func _choice(parent: Control, text: String, value: Variant, current: Callable, choose: Callable,
+		then := refresh_buttons) -> Button:
+	var b := button(text, func() -> void:
+		choose.call(value)
+		then.call())
+	_choices.append([b, value, current])
+	parent.add_child(b)
+	return b
+
+
+## A labelled row of choices for one property of a tool node.
+func _options(parent: Control, title: String, values: Dictionary, of: Node, property: String) -> void:
+	var row := _row(parent, 5)
+	row.add_child(label(title))
+	for text: String in values:
+		_choice(row, text, values[text], of.get.bind(property), func(v: Variant) -> void: of.set(property, v))
+	_rows[title] = row
+
+
+# ---------- tools ----------
+## [kind, id, label, hint] of the open tab and group.
+func _tools() -> Array:
+	var tools := []
+	match [tab, group.get(tab, "")]:
+		["Build", "Structure"]:
+			tools = [
+				[Kind.ROOM, "room", "Room", "Drag a rectangle: perimeter walls + floor."],
+				[Kind.WALL, "wall", "Wall", "Drag between grid points to draw a wall."],
+			]
+			for id in STRUCTURE:
+				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
+		["Build", "Roofs"]:
+			tools = [
+				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Carve removes a roof."],
+				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Carve removes a roof."],
+			]
+		["Build", "Blocks"]:
+			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
+		["Build", "Parkour"]:
+			tools = _stamps("parkour", func(id: String) -> String:
+				return "Square 0.5 m-grid module. Adjacent modules merge faces; static collision supports traversal. R rotates." \
+						if id.begins_with("module") else "Parkour obstacle stamp with static traversal collision. R rotates.")
+			for id in PARKOUR:
+				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
+		["Edit", _]:
+			tools = [
+				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
+				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
+				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
+			]
+		["Furnish", _]:
+			for id in BuilderCatalog.decor:
+				var def := BuilderCatalog.decor[id]
+				if def.group == group.Furnish:
+					tools.append([Kind.DECOR, id, def.name, _decor_hint(def)])
+		["Machines", _]:
+			tools = [
+				[Kind.USE, "use", "Use", "Click a lever or button to work it."],
+				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it)."],
+			]
+			for id in MachineCatalog.parts:
+				var def := MachineCatalog.parts[id]
+				tools.append([Kind.PART, id, def.name, def.hint + (" Click the floor to place. R rotates."
+						if def.floor_only else " Click a wall or floor to place.")])
+		["Blueprints", _]:
+			tools = [[Kind.COPY, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room."]]
+			for name: String in m.sites.blueprints.names():
+				tools.append([Kind.BLUEPRINT, name, name, "Click to place it. R turns it 90°."])
+		["Terrain", _]:
+			tools = [
+				[Kind.TERRAIN, "raise", "Raise", "Hold and drag to raise the ground. Shift lowers."],
+				[Kind.TERRAIN, "lower", "Lower", "Hold and drag to lower the ground. Shift raises. Buildings that lose their footing fall."],
+				[Kind.TERRAIN, "flatten", "Flatten", "Drag from the height you want to level the ground to it."],
+				[Kind.TERRAIN, "smooth", "Smooth", "Hold and drag to soften slopes."],
+				[Kind.FOUNDATION, "foundation", "Foundation", "Drag a rectangle: blocks fill up from the ground to a level top you can build on."],
+				[Kind.CELLAR, "cellar", "Cellar", "Drag a rectangle: digs a room and lines it with the material. Height sets the depth."],
+			]
+			for i in Terrain.LAYERS.size():
+				var name: String = Terrain.LAYERS[i].name
+				tools.append([Kind.TERRAIN, "paint%d" % i, name, "Drag to paint %s." % name.to_lower()])
+	return tools
+
+
+static func _stamps(of: String, hint_for: Callable) -> Array:
+	return BuilderCatalog.stamps.keys().filter(func(id: String) -> bool: return BuilderCatalog.stamps[id].group == of
+			).map(func(id: String) -> Array: return [Kind.STAMP, id, BuilderCatalog.stamps[id].name, hint_for.call(id)])
+
+
+static func _decor_hint(def: BuilderCatalog.DecorDef) -> String:
+	if def.station != "":
+		return "Station: %s. Click to place. R rotates. Pawn/NPCs use it on the segment clock." % def.station
+	if def.pickupable:
+		return "Small prop: click a table or shelf. In Play, E picks it up. R rotates."
+	match def.rule:
+		"wall": return "Click a wall. It hangs flat and faces the room."
+		"ceiling": return "Click the floor below. It hangs from the ceiling or roof."
+	return "Click to place furniture. R rotates."
+
+
+func rebuild_tools() -> void:
+	for child in _tool_grid.get_children():
+		child.queue_free()
+	_tool_buttons.clear()
+	_groups.visible = GROUPS.has(tab)
+	for b: Button in _groups.get_children():
+		b.visible = b.get_meta("tab") == tab
+	if tab == "Blueprints":
+		_tool_grid.add_child(button("Import...", _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Blueprint",
+				m.sites.import_blueprint), "Add a blueprint file, also one downloaded from the web version"))
+		_tool_grid.add_child(button("Open folder", m.sites.blueprints.show_in_file_manager,
+				"The saved blueprint files, to rename or share"))
+		var trash := button("Delete", m.sites.trash_blueprint, "Move the selected blueprint to the trash")
+		trash.disabled = m.tools.kind != Kind.BLUEPRINT
+		_tool_grid.add_child(trash)
+	for tool: Array in _tools():
+		var b := button(tool[2], func() -> void:
+			m.tools.pick(tool[0], tool[1])
+			m.say(tool[3])
+			if tab == "Blueprints":
+				rebuild_tools()  # Delete works on the chosen one
+			else:
+				refresh_buttons())
+		b.custom_minimum_size = Vector2(104, 36)
+		_tool_buttons.append([b, tool[0], tool[1]])
+		_tool_grid.add_child(b)
+	refresh_buttons()
+
+
+# ---------- refreshing ----------
+func _mark(b: Button, on: bool) -> void:
+	b.add_theme_stylebox_override("normal", _marked if on else _plain)
+
+
+func refresh_buttons() -> void:
+	m.tools.forget_ghost()
+	var kind := m.tools.kind
+	var brush := kind == Kind.TERRAIN
+	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION]
+	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
+	_rows.Pitch.visible = kind == Kind.ROOF
+	_rows.Brush.visible = brush
+	_rows.Strength.visible = brush
+	for c: Array in _choices:
+		_mark(c[0], c[1] == c[2].call())
+	for t: Array in _tool_buttons:
+		_mark(t[0], t[1] == kind and t[2] == m.tools.id)
+	for mat in _swatches:
+		var color := Color.html(Catalog.materials[mat].color)
+		_swatches[mat].add_theme_stylebox_override("normal", _box(color, 3 if mat == m.tools.mat else 0))
+		_swatches[mat].add_theme_stylebox_override("hover", _box(color, 1))
+	_play.text = "Stop" if m.player.playing else "Play"
+
+
+func refresh_stats() -> void:
+	var w := m.world
+	_cost.text = "%s   Cost %s" % [m.file.name, grouped(BuilderOps.cost(w))]
+	_perf.text = "chunks %d · tris %s · rebuild %.1f ms · cells %s walls %s pieces %d decor %d" % [
+			m.blocks.chunk_count(), grouped(m.blocks.triangles), m.blocks.rebuild_ms, grouped(w.cells.size()),
+			grouped(w.walls.size()), w.pieces.size(), w.decor.size()]
+	_undo.disabled = not w.can_undo()
+	_redo.disabled = not w.can_redo()
+
+
+func refresh_segment() -> void:
+	_segment.text = "%s · pawn: %s%s" % [Stations.segment_label(m.segment),
+			Stations.pawn_tag(m.segment, Stations.derive(m.world)), "" if m.pawn.auto_maintain else " · auto off"]
+	_status.text = m.pawn.status()
+
+
+## Only the segment panel stays, for captures.
+func go_minimal() -> void:
+	for part: Control in [top_left, top_right, _perf, dock]:
+		part.visible = false
+
+
+# ---------- files ----------
+func _ask_file(mode: FileDialog.FileMode, filter: String, on_file: Callable, name := "") -> void:
+	_on_file = on_file
+	_files.file_mode = mode
+	_files.filters = [filter]
+	if name != "":
+		_files.current_file = name
+	_files.popup_centered(Vector2i(800, 520))
+
+
+func _build_export(root: Control) -> void:
+	_export = CenterContainer.new()
+	_export.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_export.visible = false
+	root.add_child(_export)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(PANEL, 1))
+	_export.add_child(panel)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size.x = 360
+	panel.add_child(list)
+	_export_name = LineEdit.new()
+	_export_front = OptionButton.new()
+	for f in BuildingExport.FRONTS:
+		_export_front.add_item(f)
+	_export_district = OptionButton.new()
+	for d: String in ["anywhere"] + BuildingExport.DISTRICTS:
+		_export_district.add_item(d)
+	for part: Control in [label("Export building", 18), label("Name"), _export_name, label("Front (door side)"),
+			_export_front, label("District (Iron Sparrow)"), _export_district]:
+		list.add_child(part)
+	var row := _row(list)
+	for game: String in ["Delver", "Iron Sparrow"]:
+		row.add_child(button("Export: " + game, _start_export.bind(game)))
+	row.add_child(button("Close", _export.hide))
+
+
+func _show_export() -> void:
+	_export_name.text = m.file.name
+	_export_front.selected = maxi(0, BuildingExport.FRONTS.find(m.file.front))
+	_export.show()
+
+
+func _start_export(game: String) -> void:
+	_ask_file(FileDialog.FILE_MODE_SAVE_FILE, "*.building.json ; Building file", func(path: String) -> void:
+		m.file.name = _export_name.text
+		m.file.front = BuildingExport.FRONTS[_export_front.selected]
+		m.file.districts = [] if _export_district.selected <= 0 else \
+				[BuildingExport.DISTRICTS[_export_district.selected - 1]]
+		if m.file.vines == null:
+			m.file.vines = 1
+		if m.export_building(path, game):
+			_export.hide(), BuildingExport.file_name(_export_name.text))
