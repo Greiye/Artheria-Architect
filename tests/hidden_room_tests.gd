@@ -2,6 +2,8 @@
 class_name HiddenRoomTests
 extends RefCounted
 
+const RoomTests := preload("room_tests.gd")
+
 
 static func _room(x0: int, z0: int, x1: int, z1: int, level := 1) -> Rooms.Room:
 	var r := Rooms.Room.new()
@@ -112,7 +114,15 @@ static func _detected(t: TestRun) -> void:
 	t.check(h.doors_of(found.list[0]).size() == 1, "hidden: a real door belongs to a real room")
 	t.check(HiddenRoomView.mesh_of(found.list[0], found.list).get_aabb().end.y == 3.5, "hidden: cover reaches the real ceiling")
 
-	var keys := w.cells.keys() + w.walls.keys()
+	var file := BuildingExport.BuildingFile.new()
+	file.world = w
+	var text := BuildingExport.export_text(file)
+	var out: Dictionary = JsonText.parse(text)
+	t.check(out.rooms.size() == 1 and out.rooms[0].hidden == true
+		and out.rooms[0].doors == [DecorShape.id_of(w.decor[0])], "hidden: the building file says so")
+	t.check(BuildingExport.export_text(BuildingExport.parse(text)) == text, "hidden: and still does after a reload")
+
+	var keys: Array = w.cells.keys() + w.walls.keys()
 	var part := Blueprint.parse(Blueprint.make(w, keys, "Hut").to_text())
 	for r in 4:
 		var there := BuildWorld.new()
