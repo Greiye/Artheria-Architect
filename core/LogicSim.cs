@@ -151,6 +151,9 @@ public sealed class LogicSim
     /// <summary>A torch or lantern burns unless a link holds it off.</summary>
     public bool LightOn(int id) => Find(id) is not { } n || n.In.Count == 0 || n.State;
     public double Openness(int id) => Find(id)?.Open ?? 0;
+    /// <summary>Doors a body can't get through right now, with their boxes.</summary>
+    public IEnumerable<(int id, Vec3 min, Vec3 max)> ShutDoors() =>
+        _nodes.Where(n => n.Def?.Moves == true && n.Open < 0.9).Select(n => (n.Id, n.Box.min, n.Box.max));
     public double TimeOf(int id) => Find(id)?.Time ?? 0;
 
     /// <summary>Space that must be clear before a door may shut: a swing door

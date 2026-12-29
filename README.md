@@ -60,7 +60,9 @@ seeks after 8 s without input. The pawn takes the shortest walk
 around furniture. A blue line shows the way, edits re-route it, and the segment
 panel lists stations it can't walk to ("No way to: ..."), which is a quick check
 that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
-block. Door slabs count as open; it does not jump, climb or use ladders.
+block. Machine doors and portcullises block while shut
+(the pawn waits or goes round, it doesn't work levers); plain door slabs count as
+open. It does not jump, climb or use ladders.
 Capture args: `--segment=N --walls-down --zoom=N
 --capture-frames=N`.
 

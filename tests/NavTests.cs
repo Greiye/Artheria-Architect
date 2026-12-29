@@ -57,6 +57,19 @@ public static class NavTests
         check(Walk(w, inside, outside).path is not null, "walk: a door frame leaves the doorway open");
         check(Walk(w, inside, outside, new[] { (new Vec3(-0.5, 0, 1.95), new Vec3(0.5, 2, 2.05)) }).path is null,
             "walk: a shut door blocks it");
+        // The same doorway with a machine door on a lever.
+        w.PlaceDecor(MachineCatalog.PartJson("mech_door", new Vec3(0, 0, 2), 0));
+        w.PlaceDecor(MachineCatalog.PartJson("logic_lever", new Vec3(1.5, 0, 0), 0));
+        int door = w.Decor[^2]!["id"]!.GetValue<int>(), lever = w.Decor[^1]!["id"]!.GetValue<int>();
+        w.CycleLink(lever, door);
+        var sim = new LogicSim(w);
+        (Vec3, Vec3)[] Shut() => sim.ShutDoors().Select(d => (d.min, d.max)).ToArray();
+        check(Walk(w, inside, outside, Shut()).path is null, "walk: a machine door blocks while shut");
+        sim.Use(lever);
+        for (int i = 0; i < 40; i++) sim.Update(0.05);
+        check(!sim.ShutDoors().Any() && Walk(w, inside, outside, Shut()).path is not null,
+            "walk: the lever opens the machine door and the way through");
+        w.RemoveDecor(door);
         w.PlaceDecor(BuilderOps.DecorJson("chest", new Vec3(0, 0, 1.4), 0));
         check(Walk(w, inside, outside).path is null, "walk: a chest in the doorway blocks it, low as it is");
 

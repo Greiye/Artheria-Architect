@@ -4,7 +4,8 @@
 // 8 s without input (toggle, default on) and the pawn seeks the current
 // segment's station; any input cancels an auto-seek. It walks the shortest
 // way over core/NavGrid.cs: through doors, up stairs, around furniture.
-// Edits rebuild the grid a moment later, so a walk in progress re-routes.
+// Edits and machine doors rebuild the grid a moment later, so a walk in
+// progress re-routes.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,6 +23,7 @@ public partial class Main
     private int _segment;               // 0-7 day, 8-15 night
     private readonly List<Vector3> _pawnPath = new(); // corners still ahead
     private NavGrid? _nav;              // null = the building changed
+    private HashSet<int> _navShut = new(); // machine doors _nav treats as shut
     private double _sinceEdit;
     private float _pawnFloor = 0.5f;    // height of the floor under it
     private readonly List<string> _cutOff = new(); // stations it can't walk to
@@ -326,7 +328,12 @@ public partial class Main
         var stations = Stations.Derive(_world);
         string tag = Stations.PawnTagForSegment(_segment, stations);
         var at = new Vec3(_pawn.Position.X, _pawnFloor, _pawn.Position.Z);
-        _nav ??= new NavGrid(_world, new[] { at });
+        if (_nav is null)
+        {
+            var shut = _sim?.ShutDoors().ToList() ?? new();
+            _nav = new NavGrid(_world, new[] { at }, shut.Select(d => (d.min, d.max)));
+            _navShut = shut.Select(d => d.id).ToHashSet();
+        }
         int start = _nav.Nearest(at, 1);
         if (start < 0) // built over, or left behind by another building: step aside
         {
@@ -393,6 +400,8 @@ public partial class Main
     {
         _idleSeconds += delta;
         _sinceEdit += delta;
+        if (_nav is not null && _sim is not null && !_navShut.SetEquals(_sim.ShutDoors().Select(d => d.id)))
+            (_nav, _sinceEdit) = (null, 0); // a door opened or shut
         if (_nav is null && _sinceEdit > 0.3) SeekSegmentStation(_pawnAutoSeek); // after a burst of edits
         else if (_autoMaintain && _idleSeconds >= 8 && _pawnPath.Count == 0 && _pawnStation is null)
         {
