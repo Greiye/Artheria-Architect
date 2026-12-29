@@ -93,12 +93,15 @@ static func _support_updates(t: TestRun) -> void:
 		var y := randi_range(0, 7)
 		var z := randi_range(-1, 8)
 		var mat: String = Catalog.MATERIAL_ORDER.pick_random()
-		match i % 6:
+		match i % 7:
 			0, 1: w.place(TestRun.block(x, 0, z, x + 1, y + 1, z + 1), mat)
 			2: w.place(BuilderOps.wall_run_keys(x, z, x + 4, z, y, 2, true), mat)
 			3: w.carve(TestRun.block(x, y, z, x + 2, y + 2, z + 1))
 			4: w.place_piece(["floor", "pole", "beam", "roof45"].pick_random(), mat, Vector3(x, y, z) * 0.5, x)
 			5: w.undo() if i % 4 == 1 else w.replace_material(TestRun.block(x, 0, z, x + 1, 8, z + 1), mat)
+			6:
+				w.brush_terrain([Terrain.BrushOp.RAISE, Terrain.BrushOp.LOWER].pick_random(), x * 0.5, z * 0.5, 2, 1)
+				w.end_terrain_stroke()
 		var updated := w.support.duplicate()
 		w.recompute()
 		same = same and updated.size() == w.support.size()

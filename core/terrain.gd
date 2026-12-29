@@ -229,6 +229,21 @@ func apply(edits: Dictionary, forward: bool) -> void:
 	_bump()
 
 
+## Where edits (see brush) moved the ground, one square around them included.
+func area_of(edits: Dictionary) -> AABB:
+	if edits.is_empty():
+		return AABB()
+	var lo := Vector3(INF, INF, INF)
+	var hi := -lo
+	for id: int in edits:
+		var e: Vector4 = edits[id]
+		@warning_ignore("integer_division")
+		var foot := Vector3(ox + (id % n) * res, minf(e.x, e.z), oz + (id / n) * res)
+		lo = lo.min(foot)
+		hi = hi.max(Vector3(foot.x, maxf(e.x, e.z), foot.z))
+	return AABB(lo, hi - lo).grow(res + 0.1)
+
+
 func to_json() -> Dictionary:
 	var heights := []
 	heights.resize(h.size())
