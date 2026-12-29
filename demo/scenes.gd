@@ -11,6 +11,7 @@ const VIEWS := {
 	"roofkit": {target = Vector3(0, 0.8, 0), dist = 20.0, yaw = 0.55},
 	"rotation": {target = Vector3(0, 1.2, 0), dist = 13.0, yaw = 0.55},
 	"features": {target = Vector3(0, 1.5, -1), dist = 34.0, yaw = 0.35, pitch = 0.7},
+	"pools": {target = Vector3(0, 1, 0), dist = 21.0, yaw = 0.3, pitch = 0.75},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -21,6 +22,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
+		"pools": ["Pools", _pools],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -154,3 +156,27 @@ static func _gatehouse(w: BuildWorld) -> void:
 	for l: Array in [[left, both], [right, both], [both, either], [plate, either], [either, gate], [press, door],
 			[night, torches[0]], [night, torches[1]]]:
 		w.cycle_link(l[0], l[1])
+
+
+## A dungeon hall with a basin each of water, lava and acid, stepping stones over the
+## lava, and a pond outside.
+static func _pools(w: BuildWorld) -> void:
+	var solid := []
+	for x in range(-20, 21):
+		var along := posmod(x + 19, 13)  # 10 cells of basin, then 3 of walkway
+		var walkway := along >= 10 or x == -20 or x == 20
+		for z in range(-8, 8):
+			for y in 4:
+				var stone := absi(x) < 6 and z >= -2 and z < 1 and along % 4 != 0
+				if walkway or z < -5 or z > 4 or y == 0 or (along < 4 and y == 1) or stone:
+					solid.append(NodeKey.cell(x, y, z))
+	w.place(solid, "stone")
+	w.place(BuilderOps.wall_run_keys(-20, -8, 21, -8, 4, 6, false), "stone")
+	for i in 3:
+		w.pour_liquid(w.liquid_fill(Vector3i(-17 + 13 * i, 3, 3)), i)
+	for x: float in [-3.75, 2.75]:
+		w.place_decor(BuilderOps.decor_json("torch", Vector3(x, 3.25, -3.5), 0))
+	for i in 3:
+		w.brush_terrain(Terrain.BrushOp.LOWER, 0, 8.5, 4, 0.5)
+	w.end_terrain_stroke()
+	w.pour_liquid(w.liquid_fill(Vector3i(0, -2, 17)), 0)

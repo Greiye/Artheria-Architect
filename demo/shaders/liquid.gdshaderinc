@@ -5,7 +5,7 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap; // soft waves
 uniform sampler2D cells : repeat_enable, filter_linear_mipmap; // cell pattern
 uniform vec3 color : source_color;
 uniform vec3 deep : source_color;
-uniform float cut_y = 1000000.0; // walls-down cut, as in the building shader
+global uniform float cut_y; // walls-down plane, as in building.gdshader
 
 varying vec3 wp;
 varying vec3 wn;

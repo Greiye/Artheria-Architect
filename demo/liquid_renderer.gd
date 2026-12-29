@@ -15,6 +15,7 @@ var _meshes: Dictionary[int, MeshInstance3D] = {}
 var _glows: Dictionary[int, Array] = {} # chunk -> [[area, position, skin], ...]
 var _lights: Array[OmniLight3D] = []
 var _shown: Liquids
+var _ground := -1  # terrain version drawn
 
 
 static func material(skin: int) -> ShaderMaterial:
@@ -51,28 +52,30 @@ static func _noise(type: FastNoiseLite.NoiseType, frequency: float) -> NoiseText
 	return t
 
 
-## Bring the meshes in line after an edit, undo or load.
-func sync(liquids: Liquids, passes: Callable) -> void:
+## Bring the meshes in line after an edit, undo or load. Call it before the blocks'
+## renderer, which clears the list of chunks where blocks changed.
+func sync(world: BuildWorld) -> void:
+	var liquids := world.liquids
 	if _shown != liquids:
 		_shown = liquids
 		for m: MeshInstance3D in _meshes.values():
 			m.queue_free()
 		_meshes.clear()
 		_glows.clear()
+		_ground = -1
+	if _ground != world.terrain.version:  # banks may show or hide sides anywhere
+		_ground = world.terrain.version
 		for chunk in liquids.chunks():
 			liquids.dirty[chunk] = true
-	elif liquids.dirty.is_empty():
+	for chunk in world.dirty_chunks:
+		if _meshes.has(chunk):
+			liquids.dirty[chunk] = true
+	if liquids.dirty.is_empty():
 		return
-	for chunk: int in liquids.dirty:
-		_rebuild(liquids, chunk, passes)
+	for chunk in liquids.dirty:
+		_rebuild(liquids, chunk, world.open_to_liquid)
 	liquids.dirty.clear()
 	_place_lights()
-
-
-## Hide everything above a height (walls down); INF shows all.
-func set_cut(y: float) -> void:
-	for skin in Liquids.SKINS.size():
-		material(skin).set_shader_parameter("cut_y", minf(y, 1e6))
 
 
 func triangles() -> int:
@@ -109,25 +112,35 @@ func _rebuild(liquids: Liquids, chunk: int, passes: Callable) -> void:
 	_meshes[chunk].mesh = mesh
 
 
-# The largest glowing surfaces get the lamps.
+# The largest glowing surfaces get the lamps. A pool across a chunk border is drawn in
+# parts, so a part close to a lamp of its own kind goes without.
 func _place_lights() -> void:
 	var all := []
 	for g: Array in _glows.values():
 		all.append_array(g)
 	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	var want := mini(all.size(), MAX_LIGHTS)
-	while _lights.size() < want:
+	var chosen := []
+	for g: Array in all:
+		if chosen.size() < MAX_LIGHTS and not chosen.any(func(c: Array) -> bool:
+				return c[2] == g[2] and c[1].distance_to(g[1]) < _reach(c[0]) + 1):
+			chosen.append(g)
+	while _lights.size() < chosen.size():
 		var l := OmniLight3D.new()
 		l.shadow_enabled = false
+		l.light_specular = 0.0
 		add_child(l)
 		_lights.append(l)
 	for i in _lights.size():
-		_lights[i].visible = i < want
-		if i >= want:
+		_lights[i].visible = i < chosen.size()
+		if i >= chosen.size():
 			continue
-		var s := Liquids.SKINS[all[i][2]]
-		var reach := clampf(sqrt(all[i][0]) * 1.2, 1.5, 10.0)
-		_lights[i].position = all[i][1] + Vector3.UP * minf(reach * 0.35, 1.5)
+		var s := Liquids.SKINS[chosen[i][2]]
+		var reach := _reach(chosen[i][0])
+		_lights[i].position = chosen[i][1] + Vector3.UP * minf(reach * 0.35, 1.5)
 		_lights[i].omni_range = reach + 2.5
 		_lights[i].light_color = s.color
 		_lights[i].light_energy = 2.2 * s.light
+
+
+static func _reach(area: float) -> float:
+	return clampf(sqrt(area) * 1.2, 1.5, 10.0)

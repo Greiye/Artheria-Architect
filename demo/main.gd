@@ -1,17 +1,17 @@
 ## Artheria: Architect. Ties the parts together: the building (file, world), what
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
-## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, R yaw15 (Shift back), T/G pitch, V roll,
+## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, 4 pools, R yaw15 (Shift back), T/G pitch, V roll,
 ## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
-## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
+## pools|features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
 const WALLS_DOWN := 1.6  ## height of the cut, metres
-const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse"}
+const SCENE_KEYS := {KEY_0: "seed", KEY_1: "yard", KEY_2: "tavern", KEY_3: "gatehouse", KEY_4: "pools"}
 
 var file := BuildingExport.BuildingFile.new()
 var world := file.world
@@ -23,6 +23,7 @@ var blocks := ChunkRenderer.new()
 var props := PropRenderer.new()
 var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
+var liquids := LiquidRenderer.new()
 var ghost := Ghost.new()
 var flames := Flames.new()
 var picker := Picker.new()
@@ -30,6 +31,7 @@ var machines := Machines.new(self)
 var pawn := Pawn.new(self)
 var player := Player.new(self)
 var sites := SiteTools.new(self)
+var liquid_tools := LiquidTools.new(self)
 var tools := BuildTools.new(self)
 var ui := BuilderUi.new(self)
 
@@ -40,7 +42,8 @@ var _links: Array = []
 
 func _ready() -> void:
 	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [blocks, props, roofs, ground, liquids, ghost, camera, flames, machines, pawn, player, sites,
+			liquid_tools, tools, ui]:
 		add_child(node)
 	picker.sync(world)
 
@@ -92,6 +95,7 @@ func _add_daylight() -> void:
 ## Bring everything drawn or worked out in line with the world. Each part only
 ## redoes what changed. Call after every edit, undo and load.
 func changed() -> void:
+	liquids.sync(world)
 	blocks.sync(world, cut())
 	roofs.sync(world, walls_down)
 	ground.sync(world.terrain)

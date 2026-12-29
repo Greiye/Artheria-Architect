@@ -65,6 +65,12 @@ static func skin_index(id: String) -> int:
 	return NONE
 
 
+## The liquid in a cell, up to its surface.
+func box_of(k: int) -> AABB:
+	var high := CELL if cells.has(k + STEP_Y) else SURFACE
+	return AABB(Vector3(NodeKey.cell_of(k)) * CELL, Vector3(CELL, high, CELL))
+
+
 func is_empty() -> bool:
 	return cells.is_empty()
 

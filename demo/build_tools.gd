@@ -8,6 +8,7 @@ enum Kind {
 	WALL, ROOM, PIECE, STAMP, DECOR, PAINT, CARVE, REPLACE,
 	ROOF, COPY, BLUEPRINT, TERRAIN, FOUNDATION, CELLAR,  # SiteTools
 	PART, LINK, ADJUST, USE,  # Machines
+	FILL, POUR, RESKIN, DRAIN,  # LiquidTools
 }
 
 const NUDGES := {
@@ -67,6 +68,7 @@ func cancel() -> void:
 	_drag_from = null
 	m.sites.cancel()
 	m.machines.cancel()
+	m.liquid_tools.cancel()
 	forget_ghost()
 
 
@@ -85,7 +87,7 @@ func yaw() -> float:
 
 func hit_at(screen: Vector2, ground_only := false) -> Picker.Hit:
 	return m.picker.cast(m.camera.project_ray_origin(screen), m.camera.project_ray_normal(screen),
-			m.cut(), ground_only)
+			m.cut(), ground_only, LiquidTools.hits_liquid(kind))
 
 
 # ---------- input ----------
@@ -134,7 +136,7 @@ func copy_piece(screen: Vector2) -> bool:
 
 func _click(pressed: bool) -> void:
 	var hit := hit_at(mouse)
-	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed):
+	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.liquid_tools.click(hit, pressed):
 		pass
 	elif hit == null:
 		return
@@ -187,6 +189,8 @@ func _use(hit: Picker.Hit) -> void:
 			m.world.remove_decor(hit.decor_id)
 		Kind.CARVE when hit.roof >= 0:
 			m.world.remove_roof(hit.roof)
+		Kind.CARVE when hit.liquid != Picker.NOTHING:
+			m.world.pour_liquid([hit.liquid], Liquids.NONE)
 		Kind.CARVE when node:
 			m.world.carve([hit.key])
 		_:
@@ -296,11 +300,11 @@ func show_ghost() -> void:
 		forget_ghost()
 		return
 	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, hit.point.snappedf(0.1),
-			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state()]
+			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), hit.liquid, m.liquid_tools.skin]
 	if now == _shown:
 		return
 	_shown = now
-	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit):
+	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.liquid_tools.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:
@@ -317,6 +321,8 @@ func show_ghost() -> void:
 		Kind.DECOR:
 			var spot := decor_spot(hit)
 			m.ghost.show_decor(id, spot.pos, spot.yaw, spot.ok)
+		Kind.CARVE when hit.liquid != Picker.NOTHING:
+			m.ghost.show_box(m.world.liquids.box_of(hit.liquid).grow(0.005), false)
 		_ when hit.key != Picker.NOTHING:  # paint, replace, carve
 			m.ghost.show_box(m.world.box_of(hit.key).grow(0.005), kind != Kind.CARVE)
 		_:
