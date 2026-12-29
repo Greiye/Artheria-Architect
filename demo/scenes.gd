@@ -14,6 +14,7 @@ const VIEWS := {
 	"mill": {target = Vector3(2, 2.4, 0), dist = 15.0, yaw = 0.95, pitch = 0.3},
 	"traps": {target = Vector3(0, 2, 0), dist = 17.0, yaw = 0.25, pitch = 0.75},
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
+	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -25,7 +26,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
-		"works": ["Machine hall", _works],
+		"works": ["Machine hall", _works], "vault": ["Vault", _vault],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -283,4 +284,39 @@ static func _works(w: BuildWorld) -> void:
 	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(-6.5, 1, -1.925), 0, true))
 	w.set_decor_field(latch, "inv", true)  # a clutch lets go on a signal
 	for l: Array in [[plate, hold], [far, latch], [latch, push], [lever, latch], [lever, latch]]:
+		w.cycle_link(l[0], l[1])
+
+
+## A windmill's dynamo and a battery behind the wall run a shock floor and two turrets.
+## A lever by the entrance opens the relay and cuts the power.
+static func _vault(w: BuildWorld) -> void:
+	w.place(BuilderOps.wall_run_keys(-14, -4, 14, -4, 0, 8, true), "brick")
+	w.place(BuilderOps.wall_run_keys(14, -4, 14, 4, 0, 8, true), "brick")
+	w.place(BuilderOps.wall_run_keys(4, -4, 4, -1, 0, 5, true), "stone")  # cover
+	var hub := Vector3(-3.75, 4.75, -3.25)
+	w.place_decor(RotationParts.json("mech_windmill", hub, Vector3.LEFT))
+	var dynamo := w.place_decor(RotationParts.json("mech_dynamo", hub + Vector3.RIGHT, Vector3.RIGHT))
+	var on_floor := func(type: String, at: Vector3, turns := 0) -> int:
+		return w.place_decor(MachineCatalog.part_json(type, at, turns * PI / 2))
+	var on_wall := func(type: String, x: float, y: float) -> int:
+		return w.place_decor(MachineCatalog.part_json(type, Vector3(x, y, -1.925), 0, true))
+	var top: int = on_floor.call("elec_insulator", Vector3(-1.5, 4, -2))
+	var battery: int = on_floor.call("elec_battery", Vector3(-1.5, 0, -1.7))
+	var relay: int = on_wall.call("elec_relay", 0, 1.5)
+	var cables := [[dynamo, top], [top, battery], [battery, relay]]
+	var last := relay
+	for x: int in [-1, 0, 1]:
+		for z: int in [0, 1]:
+			if x != 0 and z == 1:
+				continue
+			var plate: int = on_floor.call("trap_shock", Vector3(x + 0.5, 0, z + 0.5))
+			cables.append([last, plate])
+			last = plate
+	for z: float in [-0.5, 1.25]:
+		var gun: int = on_floor.call("trap_turret", Vector3(6.5, 0, z), 3)
+		cables.append([last, gun])
+		last = gun
+	var lever: int = on_wall.call("logic_lever", -5, 1)
+	w.set_decor_field(relay, "inv", true)
+	for l: Array in cables + [[lever, relay]]:
 		w.cycle_link(l[0], l[1])

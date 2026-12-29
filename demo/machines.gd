@@ -1,4 +1,4 @@
-## Machine parts as live nodes, the sims that drive them (signals and rotation), and
+## Machine parts as live nodes, the sims that drive them (signals, rotation, power), and
 ## the place, link, adjust and use tools. A frame only steps the sims (idle circuits
 ## evaluate nothing) and moves doors that are part-way; lamps and link colours change
 ## when a signal does. All links are one draw call; RotationView draws what turns.
@@ -25,7 +25,9 @@ var m: Main
 var sim := LogicSim.new(BuildWorld.new())
 var turning := RotationSim.new([])
 var mech := MechTraps.new(turning)
+var power := ElectricSim.new([])
 var view := RotationView.new()
+var wiring: ElectricView
 var traps: TrapView
 var _world: BuildWorld  # the one turning was made for
 var demo := PartDemo.new()  # shown by the UI while H is held
@@ -57,6 +59,8 @@ func _init(main: Main) -> void:
 	add_child(_root)
 	add_child(view)
 	add_child(traps)
+	wiring = ElectricView.new(main)
+	add_child(wiring)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
 	_lamp_on.emission = ACCENT
@@ -97,6 +101,7 @@ func sync() -> void:
 	sim = LogicSim.new(m.world, m.is_night(), sim)
 	turning = RotationSim.new(m.world.decor, m.world.links, turning if _world == m.world else null)
 	mech = MechTraps.new(turning, m.world, mech if _world == m.world else null)
+	power = ElectricSim.new(m.world.decor, m.world.links, power if _world == m.world else null)
 	_world = m.world
 	view.rebuild(turning, m.world.decor, m.world.links)
 	_shown = -1
@@ -106,6 +111,7 @@ func sync() -> void:
 	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _lids, _chests, _secret, _levers, _plates, _wheels, _link_points]:
 		known.clear()
 	traps.clear()
+	wiring.clear()
 	for d: Variant in m.world.decor:
 		var def := MachineCatalog.def_of(d)
 		var box := DecorShape.bounds(d)
@@ -125,6 +131,7 @@ func sync() -> void:
 		_nodes[id] = node
 		_build(node, id, def, d, box)
 	traps.finish()
+	wiring.finish()
 	_place_links()
 	if not _link_points.has(_link_from):
 		_link_from = 0
@@ -137,6 +144,7 @@ func apply_cut() -> void:
 		_nodes[id].visible = _nodes[id].position.y < m.cut()
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
+	wiring.set_cut(m.cut())
 
 
 static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -184,7 +192,12 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 		_lamps[id] = _block(root, Vector3(0.07, 0.05, 0.03), traps.build(root, id, def, d, box), IRON)
 		return
 	match def.kind:
+		Part.ELECTRIC:
+			wiring.build(root, id, def, d)
+			return
 		Part.ROTATING:  # RotationView draws it; here only the lamp of those with a signal
+			if d.type == "mech_dynamo":
+				wiring.build(root, id, def, d)
 			if def.has_input or def.has_output:
 				_lamps[id] = _block(root, Vector3(0.09, 0.05, 0.09), Vector3(0, box.size.y - 0.04, 0), IRON)
 			return
@@ -261,7 +274,7 @@ func _place_links() -> void:
 	for i in m.world.links.size():
 		var l: BuildWorld.LogicLink = m.world.links[i]
 		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 1e-4), _link_points[l.from])
-				if l.port == "belt"  # drawn as a real belt
+				if l.port == "belt" or l.port == "cable"  # drawn as real ones
 				else between(_link_points[l.from], _link_points[l.to], LINK_WIDTH))
 
 
@@ -299,6 +312,9 @@ func _process(delta: float) -> void:
 		turning.update(delta, sim)
 		view.refresh()
 		mech.update(delta)
+	if not power.ids.is_empty():
+		power.update(delta, turning, sim)
+		wiring.refresh(delta)
 	if sim.count() == 0:
 		return
 	sim.set_night(m.is_night())
@@ -360,8 +376,9 @@ func _sends(id: int) -> bool:
 	return def != null and def.has_output
 
 
-func _is_pulley(id: int) -> bool:
-	return DecorShape.type_of(m.world.decor_by_id(id)) == "mech_pulley"
+## "belt" for a pulley, "cable" for an electrical part, else "".
+func _tie(id: int) -> String:
+	return BuildWorld._tie(m.world.decor_by_id(id))
 
 
 func _usable(id: int) -> bool:
@@ -413,7 +430,7 @@ func _target(hit: Picker.Hit) -> Array:
 	if def.kind == Part.TRAPDOOR:
 		return _trapdoor_target(hit)
 	var on_wall := absf(hit.normal.y) < 0.5
-	var snap := 0.5 if def.moves or m.tools.id == "trap_spikes" else 0.25
+	var snap := 0.5 if def.moves or m.tools.id in ["trap_spikes", "trap_shock"] else 0.25
 	var pos := hit.point.snapped(Vector3(snap, 0, snap))
 	var part: Dictionary
 	if on_wall:
@@ -428,7 +445,7 @@ func _target(hit: Picker.Hit) -> Array:
 		if hit.ground:
 			pos.y = m.world.terrain.height_at(pos.x, pos.z)
 		part = MachineCatalog.part_json(m.tools.id, pos + m.tools.nudge,
-				m.tools.quarter_turns() * PI / 2 if def.kind in [Part.TRAP, Part.TRIPWIRE] else m.tools.yaw())
+				m.tools.quarter_turns() * PI / 2 if def.kind in [Part.TRAP, Part.TRIPWIRE, Part.ELECTRIC] else m.tools.yaw())
 	var fits := not (on_wall and def.floor_only) and hit.normal.y > -0.5 and m.world.mounted(part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	for d: Variant in m.world.decor:
@@ -458,16 +475,16 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := turning.describe(id)
+			var state := " ".join([turning.describe(id), power.describe(id)]).strip_edges()
 			if state != "":
 				m.say(state)
 		elif tool == Kind.LINK and _link_from != 0:
 			ok = id == _link_from or m.world.link_problem(_link_from, id) == ""
 		elif tool == Kind.LINK:
-			ok = _sends(id) or _is_pulley(id)
+			ok = _sends(id) or _tie(id) != ""
 		else:
 			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or _def(id) != null and (_def(id).moves
-					or _def(id).kind == Part.TRAP)
+					or _def(id).kind == Part.TRAP or _def(id).kind == Part.ELECTRIC and _def(id).has_input)
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
 	else:
@@ -531,9 +548,10 @@ func _click_link(id: int, pressed: bool) -> void:
 	if _link_from == 0:
 		if not pressed or not part:
 			return
-		if _is_pulley(id):
+		if _tie(id) != "":
 			_link_from = id
-			m.say("Now pick the pulley at the other end of the belt. Esc cancels.")
+			m.say("Now pick the pulley at the other end of the belt. Esc cancels." if _tie(id) == "belt"
+					else "Now pick the electrical part at the other end of the cable. Esc cancels.")
 		elif _sends(id):
 			_link_from = id
 			m.say("From %s: now pick the part it should drive. Esc cancels." % _name(id))
@@ -559,8 +577,10 @@ func _click_link(id: int, pressed: bool) -> void:
 	var what := "Link removed" if port == null else "Linked to reset" if port == "reset" \
 			else "Linked to set" if latch and def.kind == Part.LATCH else "Linked"
 	m.changed()
-	if _is_pulley(from):
-		m.say("Belt taken off." if port == null else "Belt on. Link the same two pulleys again to take it off.")
+	if _tie(from) != "":
+		var what_kind := _tie(from).capitalize()
+		m.say("%s taken off." % what_kind if port == null
+				else "%s on. Link the same two parts again to take it off." % what_kind)
 		return
 	m.say("%s: %s to %s. %s" % [what, _name(from), _name(id),
 			"Link again to step through %s, reset, none." % ("set" if def.kind == Part.LATCH else "fire") if latch else "Link again to remove."])
@@ -596,6 +616,12 @@ func _adjust(id: int, shift: bool) -> void:
 		m.world.set_decor_field(id, "inv", true if held else null)
 		m.changed()
 		m.say("%s: %s" % [def.name, "open until its signal comes on." if held else "shut until its signal comes on."])
+		return
+	if def != null and def.kind == Part.ELECTRIC and def.has_input:
+		var off := not LogicSim._flag(m.world.decor_by_id(id), "inv")
+		m.world.set_decor_field(id, "inv", true if off else null)
+		m.changed()
+		m.say("%s: a signal switches it %s." % [def.name, "off" if off else "on"])
 		return
 	if def == null or not def.has_output:
 		m.say("Nothing to adjust on that part.")

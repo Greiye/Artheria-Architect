@@ -21,6 +21,11 @@ const MECHANICAL := {
 	"mech_ram": {harm = "crush", damage = 60.0, reach = 3.0},
 	"mech_boulder": {harm = "crush", hit = 80.0, reach = 20.0},
 }
+## Run on electric power, see ElectricSim and Turret.
+const ELECTRICAL := {
+	"trap_shock": {harm = "shock", damage = 25.0, box = AABB(Vector3(-0.5, 0, -0.5), Vector3(1, 0.2, 1))},
+	"trap_turret": {harm = "pierce", hit = 10.0, reach = 9.0},
+}
 const WIRE := AABB(Vector3(-0.03, 0.03, 0.06), Vector3(0.06, 0.06, 0))
 const WIRE_REACH := 6.0
 const BODY_RADIUS := 0.28
@@ -32,7 +37,16 @@ static func is_trap(type: String) -> bool:
 
 
 static func row_of(type: String) -> Dictionary:
-	return TABLE[type] if TABLE.has(type) else MECHANICAL.get(type, {})
+	return TABLE[type] if TABLE.has(type) else MECHANICAL.get(type, ELECTRICAL.get(type, {}))
+
+
+## A shock floor's box, or all a turret can reach: half a disc in front of it.
+static func electric_zone(decor: Dictionary) -> AABB:
+	var at := DecorShape.place(DecorShape.pos_of(decor), DecorShape.yaw_of(decor))
+	if decor.type == "trap_shock":
+		return at * (ELECTRICAL.trap_shock.box as AABB)
+	var far: float = ELECTRICAL.trap_turret.reach
+	return at * AABB(Vector3(-far, 0, 0), Vector3(far * 2, 1.7, far))
 
 
 ## Everything a mechanical trap's head passes through.
@@ -103,7 +117,7 @@ static func touches(box: AABB, feet: Vector3) -> bool:
 ## Every trap as plain numbers, in the format liquids use for their hazards:
 ## {id, kind, harm, hit or damage, warn, hold, rearm (0 = once), min, max}. A
 ## mechanical trap has driven = true in place of the times, and the box is all its
-## head can reach.
+## head can reach. An electrical one has powered = true.
 static func hazards(world: BuildWorld) -> Array:
 	var out := []
 	for d: Variant in world.decor:
@@ -114,6 +128,15 @@ static func hazards(world: BuildWorld) -> Array:
 		var box := zone(world, d)
 		var h := {"id": DecorShape.id_of(d), "kind": type, "harm": row.harm, "warn": row.warn, "hold": row.hold,
 				"rearm": rearm_of(d), "min": _row(box.position), "max": _row(box.end)}
+		var how := "hit" if row.has("hit") else "damage"
+		h[how] = row[how]
+		out.append(h)
+	for d: Variant in world.decor:
+		var row: Dictionary = ELECTRICAL.get(DecorShape.type_of(d), {})
+		if row.is_empty():
+			continue
+		var box := electric_zone(d)
+		var h := {"id": DecorShape.id_of(d), "kind": d.type, "harm": row.harm, "powered": true, "min": _row(box.position), "max": _row(box.end)}
 		var how := "hit" if row.has("hit") else "damage"
 		h[how] = row[how]
 		out.append(h)

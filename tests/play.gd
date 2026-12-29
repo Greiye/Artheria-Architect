@@ -19,7 +19,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines, _rotating, _traps, _works,
+	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault,
 			_pawn, _plays, _saves]:
 		await part.call()
 	m.free()
@@ -446,6 +446,52 @@ func _works() -> void:
 	await _frames(3)
 	t.check(m.machines.demo.visible and m.machines.demo._mech.traps.size() == 1, "closing wall: has a demo")
 	await _hold(KEY_H, false)
+
+
+func _vault() -> void:
+	m.segment = 0
+	m.open_scene("vault")
+	await _frames(20)
+	var of := func(type: String) -> int:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0].id
+	var plate: int = of.call("trap_shock")
+	var gun: int = of.call("trap_turret")
+	t.check(m.machines.power.live(plate) and m.machines.power.live(gun), "vault: everything has power")
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(0.5, 0.05, 0.5)
+	await _frames(30)
+	t.check(m.machines.traps.hits >= 1 and m.machines.traps.lost > 5, "vault: the shock floor hurts")
+	m.player.position = Vector3(5.2, 0.05, 1.3)
+	await _frames(5)
+	var before: int = m.machines.traps.hits
+	await _frames(240)
+	t.check(m.machines.traps.hits > before and m.ui.hint.text.contains("Turret"), "vault: a turret shoots the player")
+	m.machines.use(of.call("logic_lever"))
+	await _frames(20)
+	t.check(not m.machines.power.live(plate) and not m.machines.power.live(gun), "vault: the lever cuts the power")
+	before = m.machines.traps.hits
+	m.player.position = Vector3(0.5, 0.05, 0.5)
+	await _frames(120)
+	t.check(m.machines.traps.hits == before, "vault: nothing hurts without power")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.8, "yaw": 0.5, "dist": 12.0})
+	m.tools.pick(Kind.PART, "elec_battery")
+	await _click(Vector3(-1.9, 0, 0.1))
+	m.tools.pick(Kind.PART, "trap_shock")
+	await _click(Vector3(1.6, 0, 0.6))
+	t.check(m.world.decor.size() == 2, "cable: battery and shock floor placed")
+	var ends: Array = m.world.decor.map(func(d: Dictionary) -> Vector3: return DecorShape.bounds(d).get_center())
+	m.tools.pick(Kind.LINK, "link")
+	await _click(ends[0])
+	await _click(ends[1])
+	await _frames(5)
+	t.check(m.world.links.size() == 1 and m.world.links[0].port == "cable", "cable: two clicks connect them")
+	t.check(m.machines.power.live(m.world.decor[1].id), "cable: carries power")
+	await _key(KEY_Z, true)
+	await _frames(5)
+	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
 
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no
