@@ -312,6 +312,9 @@ func _build_dock(root: Control) -> void:
 	_options(right, "Pitch", {"30°": 30, "45°": 45, "60°": 60}, s, "roof_pitch")
 	_options(right, "Brush", {"1.5 m": 1.5, "3 m": 3.0, "5 m": 5.0, "8 m": 8.0}, s, "brush_size")
 	_options(right, "Strength", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, s, "brush_strength")
+	var w := m.weather
+	_options(right, "Size", {"Small": "small", "Medium": "medium", "Large": "large"}, w, "size")
+	_options(right, "Speed", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, w, "strength")
 	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
@@ -367,6 +370,9 @@ func _tools() -> Array:
 				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
 				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
+				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
+				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
+				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],
 			]
 		["Furnish", _]:
 			for id in BuilderCatalog.decor:
@@ -470,11 +476,13 @@ func refresh_buttons() -> void:
 	m.tools.forget_ghost()
 	var kind := m.tools.kind
 	var brush := kind == Kind.TERRAIN
-	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION]
+	_rows.Height.visible = not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.WEATHER]
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush
 	_rows.Strength.visible = brush
+	_rows.Size.visible = kind == Kind.WEATHER
+	_rows.Speed.visible = kind == Kind.WEATHER
 	for c: Array in _choices:
 		_mark(c[0], c[1] == c[2].call())
 	for t: Array in _tool_buttons:

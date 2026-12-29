@@ -19,9 +19,9 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _reacts, _hangs_windows,
-			_roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle, _pawn, _rooms,
-			_hidden_rooms, _moods, _plays, _saves]:
+	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _weathers, _reacts,
+			_hangs_windows, _roofs_and_blueprints, _machines, _rotating, _traps, _works, _vault, _castle, _pawn,
+			_rooms, _hidden_rooms, _moods, _plays, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -230,6 +230,39 @@ func _shapes_ground() -> void:
 	m.tools.pick(Kind.FOUNDATION, "foundation")
 	await _drag(Vector3(4, 0, -2), Vector3(6, 0, 0))
 	t.check(m.world.cells.has(NodeKey.cell(9, 0, -2)), "foundation: filled up")
+
+
+func _weathers() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	var face := Vector3(0, 1, -1.925)
+	var air := Vector3(0, 1, -1.75)
+	var triangles := m.blocks.triangles
+	for id: String in ["decay", "overgrowth"]:
+		m.tools.pick(Kind.WEATHER, id)
+		m.weather.size = "small"
+		await _move(_at(face))
+		await _button(_at(face), true)
+		await _frames(20)
+		await _button(_at(face), false)
+	var level := m.world.weathering.level_at(air)
+	t.check(level.x > 0.5 and level.y > 0.5, "brushes: holding the button ages the wall")
+	t.check(m.world.weathering.level_at(air - Vector3(0, 0, 0.5)) == Vector2.ZERO, "brushes: not its other side")
+	t.check(m.blocks.triangles == triangles and m.world.dirty_chunks.is_empty(), "brushes: no mesh is rebuilt")
+	t.check(ChunkRenderer.material.get_shader_parameter("weather_size") != Vector3.ZERO, "brushes: the shader sees it")
+	await _key(KEY_Z, true)
+	level = m.world.weathering.level_at(air)
+	t.check(level.x > 0.5 and level.y == 0, "brushes: Ctrl+Z takes one stroke off")
+	m.tools.pick(Kind.WEATHER, "clean")
+	m.weather.size = "large"
+	await _move(_at(face))
+	await _button(_at(face), true)
+	await _frames(60)
+	await _button(_at(face), false)
+	t.check(m.world.weathering.is_empty(), "brushes: clean takes it off")
+	t.check(ChunkRenderer.material.get_shader_parameter("weather_size") == Vector3.ZERO, "brushes: and the shader stops looking")
+	m.weather.size = "medium"
 
 
 ## Paint a path up to a house by hand, then X, undo and the switch.

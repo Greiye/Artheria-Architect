@@ -33,6 +33,7 @@ var machines := Machines.new(self)
 var pawn := Pawn.new(self)
 var player := Player.new(self)
 var sites := SiteTools.new(self)
+var weather := WeatherTools.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
 var ui := BuilderUi.new(self)
@@ -46,7 +47,7 @@ var _links: Array = []
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player,
-			sites, tools, reactions, ui]:
+			sites, weather, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -94,6 +95,7 @@ func _ready() -> void:
 func changed() -> void:
 	blocks.sync(world, cut())
 	roofs.sync(world, walls_down)
+	weather.view.sync(world.weathering)
 	ground.sync(world.terrain)
 	ground.settle_trees()
 	if not _same(world.decor, _decor) or not _same(world.links, _links):
