@@ -182,6 +182,7 @@ func _build_top(root: Control) -> void:
 		_undo, _redo,
 		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
 		toggle("Textures", true, ChunkRenderer.set_textures, "Delta atlas on/off (flat colour fallback)"),
+		toggle("React", true, m.reactions.set_reacting, "Paths open doorways in walls. X on one makes it plain again"),
 		rooms_button,
 		button("New", m.open_empty),
 		_examples(),

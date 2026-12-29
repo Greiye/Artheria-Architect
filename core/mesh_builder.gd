@@ -176,7 +176,7 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 				corners.append_array([Vector3(x, h.y, -h.z), Vector3(x, low, 0), Vector3(x, h.y, h.z),
 						Vector3(x, -h.y, h.z), Vector3(x, -h.y, -h.z)])
 			solid.call(corners, CHANNEL, Vector3(0, -h.y + 0.05, 0))
-		"door", "window":
+		"door", "doorOpen", "window":
 			for b in frame_boxes(p.def_id):
 				m.hexahedron(b, p.at, color, uv)
 		_:
@@ -193,7 +193,9 @@ static func frame_boxes(def_id: String) -> Array[AABB]:
 		AABB(Vector3(h.x - J, -h.y, -h.z), Vector3(J, size.y, size.z)),
 		AABB(Vector3(-h.x, h.y - J, -h.z), Vector3(size.x, J, size.z)),
 	]
-	if Catalog.pieces[def_id].shape == "window":
+	if Catalog.pieces[def_id].shape == "doorOpen":
+		boxes.append_array(PieceShape.open_leaves(size))
+	elif Catalog.pieces[def_id].shape == "window":
 		boxes.append(AABB(-h, Vector3(size.x, J, size.z)))
 		boxes.append(AABB(Vector3(-0.03, -h.y, -0.03), Vector3(0.06, size.y, 0.06)))
 		boxes.append(AABB(Vector3(-h.x, -0.03, -0.03), Vector3(size.x, 0.06, 0.06)))

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints,
+	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _reacts, _roofs_and_blueprints,
 			_machines, _rotating, _traps, _works, _vault, _castle, _pawn, _rooms, _hidden_rooms, _moods, _plays,
 			_saves]:
 		await part.call()
@@ -227,6 +227,54 @@ func _shapes_ground() -> void:
 	m.tools.pick(Kind.FOUNDATION, "foundation")
 	await _drag(Vector3(4, 0, -2), Vector3(6, 0, 0))
 	t.check(m.world.cells.has(NodeKey.cell(9, 0, -2)), "foundation: filled up")
+
+
+## Paint a path up to a house by hand, then X, undo and the switch.
+func _reacts() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	await _drag(Vector3(-2, 0, -4), Vector3(2, 0, -1))
+	var walls := m.world.walls.size()
+	m.tools.pick(Kind.TERRAIN, "paint4")
+	m.sites.brush_size = 1.2
+	await _move(_at(Vector3(0, 0, 5)))
+	await _button(_at(Vector3(0, 0, 5)), true)
+	for i in 60:
+		await _move(_at(Vector3(0, 0, 5 - i * 0.1)))
+	await _frames(8)
+	t.check(m.reactions._shown.size() == 1 and m.world.walls.size() == walls, "react: an outline shows the coming doorway")
+	await _button(_at(Vector3(0, 0, -1)), false)
+	t.check(m.world.reactions.size() == 1 and m.world.walls.size() < walls, "react: letting go opens it")
+	t.check(m.world.dirty_chunks.is_empty() and m.reactions.get_child_count() == 3, "react: drawn, and the halves slide apart")
+	await _frames(40)
+	t.check(m.reactions.get_child_count() == 1, "react: the move ends")
+	m.sites.brush_size = 3.0
+
+	var door := Vector3(0, 1.5, -1)
+	await _move(_at(door))
+	t.check(m.ui.hint.text.contains("X makes it plain"), "react: pointing at it tells about X")
+	await _key(KEY_X)
+	t.check(m.world.walls.size() == walls and m.world.pieces.is_empty(), "react: X puts the wall back")
+	await _key(KEY_X)
+	t.check(m.world.walls.size() < walls, "react: X again lets it react")
+	await _key(KEY_Z, true)
+	await _key(KEY_Z, true)
+	t.check(m.world.reactions.size() == 1 and not m.world.reactions[0].plain, "react: each X is one undo step")
+
+	m.camera.yaw = 0.0
+	m.camera.look()
+	m.player.toggle()
+	m.player.position = Vector3(0, 0.1, 1.5)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(70)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.z < -1.5 and m.player.is_on_floor(), "react: the player walks in through the door")
+	await _key(KEY_ESCAPE)
+	m.reactions.set_reacting(false)
+	m.open_empty()
+	t.check(not m.world.react, "react: the switch holds for the next building")
+	m.reactions.set_reacting(true)
 
 
 func _roofs_and_blueprints() -> void:

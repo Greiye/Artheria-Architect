@@ -1,8 +1,8 @@
 ## Artheria: Architect. Ties the parts together: the building (file, world), what
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
-## Keys: 0 seed, 1 yard, 2 tavern, 3 gatehouse, 4 mill, 5 trap hall, 6 machine hall, 7 vault, 9 castle, R yaw15 (Shift back), T/G pitch, V roll,
-## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
+## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
+## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|castle|
 ## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
@@ -34,6 +34,7 @@ var pawn := Pawn.new(self)
 var player := Player.new(self)
 var sites := SiteTools.new(self)
 var tools := BuildTools.new(self)
+var reactions := ReactionView.new(self)
 var ui := BuilderUi.new(self)
 var hidden: HiddenRoomTool  ## made in _ready: its switch goes into the UI
 var moods: RoomMoods  ## the same
@@ -44,7 +45,8 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player,
+			sites, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -102,6 +104,7 @@ func changed() -> void:
 		flames.sync(world)
 		machines.sync()
 	picker.use(world)
+	reactions.sync()
 	if player.playing:
 		make_solid()
 	sites.forget_structure()
@@ -132,6 +135,12 @@ func make_solid() -> void:
 
 func say(text: String) -> void:
 	ui.hint.text = text
+
+
+## A path calls for a doorway and there is none: tell the reason.
+func say_why_not() -> void:
+	if not world.react_notes.is_empty():
+		say("No doorway here: %s." % world.react_notes[0].to_lower())
 
 
 func undo() -> void:
@@ -184,6 +193,7 @@ func open(building: BuildingExport.BuildingFile, view := {}) -> void:
 	player.stop(false)
 	player.start = Player.START
 	file = building
+	file.world.react = world.react
 	world = file.world
 	for key: String in view:
 		camera.set(key, view[key])
