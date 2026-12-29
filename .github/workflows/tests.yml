@@ -2,12 +2,22 @@ name: tests
 on:
   push:
   pull_request:
+env:
+  GODOT: 4.8-stable
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "10.0.x"
-      - run: dotnet run --project tests -c Release
+      - name: Get Godot
+        run: |
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot-builds/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo mv "/tmp/godot/Godot_v${GODOT}_linux.x86_64" /usr/local/bin/godot
+      - name: Import assets
+        run: timeout 180 godot --headless --path . --import
+      - name: Core tests
+        run: timeout 180 godot --headless --path . -s tests/run.gd
+      - name: Play the builder with simulated clicks
+        run: timeout 180 godot --headless --fixed-fps 60 --path . -s tests/play.gd
