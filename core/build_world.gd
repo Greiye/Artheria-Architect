@@ -9,9 +9,9 @@ const BAKED_ROOF_SHAPE := "roof"
 const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
 const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
-const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links"]
+const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"room_settings"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links"]
+	"decor", "markers", "roofs", "stations", "links", "roomSettings"]
 
 
 ## Output of one machine part feeds another. Port is "", "reset" on a latch,
@@ -55,6 +55,8 @@ var roofs: Array = []:
 				_roof_defs[i] = r
 ## Signal links between machine parts (decor ids), see LogicSim.
 var links: Array = []
+## What the builder chose for single rooms, see RoomSettings.
+var room_settings: Array = []
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -129,7 +131,8 @@ func _restore(r: EditRecord, forward: bool) -> void:
 		update_support()
 	else:
 		terrain.apply(r.ground, forward)
-		recompute()
+		ground_moved(terrain.area_of(r.ground))
+		update_support()
 
 
 ## Swap in a decor list, but leave levers and latches as they stand now: pulling a
@@ -308,6 +311,13 @@ func set_decor_field(id: int, key: String, value: Variant) -> bool:
 	return true
 
 
+## For RoomSettings.set_value. Entries that change must be new ones.
+func set_room_settings(list: Array) -> void:
+	_begin()
+	room_settings = list
+	_commit()
+
+
 # ---------- machine parts and their links ----------
 ## Is this part on the ground, against a block, wall or piece, or a rotating part
 ## that joins on to another?
@@ -483,7 +493,7 @@ func end_terrain_stroke() -> Array[int]:
 	_rec.mounted = _stroke_mounted  # the ground has already moved under them
 	_drop_to_ground(_stroke_decor)
 	if edits.values().any(func(e: Vector4) -> bool: return e.x != e.z):
-		recompute()
+		ground_moved(terrain.area_of(edits))
 		_settle()
 	return _commit()
 
@@ -576,7 +586,7 @@ func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: Strin
 				if not has(k):
 					_set_node(k, CellNode.new(mat))
 	_drop_to_ground(loose)
-	recompute()
+	ground_moved(terrain.area_of(_rec.ground))
 	_settle()
 	if _rec.collapsed.any(func(k: int) -> bool: return not weak.has(k)):
 		_rollback()
@@ -764,11 +774,12 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
 	add_links(part.world.links, ids)
 	markers.append_array(Blueprint.move_markers(part.world.markers, 0, by))
+	room_settings = RoomSettings.join(room_settings, RoomSettings.move(part.world.room_settings, 0, by))
 	if not part.world.roof_defs().is_empty():
 		roofs = roofs + part.world.roof_defs().map(
 				func(r: RoofDef) -> Dictionary: return r.turned(0, move).to_json())
 	if not _rec.ground.is_empty():
-		recompute()
+		ground_moved(terrain.area_of(_rec.ground))
 	_settle()
 	return _commit()
 
@@ -832,6 +843,8 @@ func serialize(include_extra := true) -> Dictionary:
 	if not links.is_empty():
 		save["links"] = links.map(func(l: LogicLink) -> Array:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	if not room_settings.is_empty():
+		save["roomSettings"] = room_settings.duplicate(true)
 	if include_extra:
 		save.merge(extra_fields.duplicate(true), true)
 	return save
@@ -886,6 +899,7 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	room_settings = RoomSettings.read(data.get("roomSettings"))
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):
