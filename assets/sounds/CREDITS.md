@@ -2,7 +2,7 @@
 
 All CC0 1.0 (public domain), checked on each source page on 2026-12-29. No
 attribution required; credited here anyway. Cut, looped with a cross-fade where
-the source was no loop, set to the same loudness (-24 LUFS) and saved as Ogg.
+the source was no loop, set to about the same loudness (-24 LUFS) and saved as Ogg.
 
 | File | Source | By |
 |---|---|---|
