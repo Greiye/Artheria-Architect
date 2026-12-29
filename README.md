@@ -98,6 +98,24 @@ the next Play.
 - In an export, a hidden room's item in `rooms` has `"hidden": true` and `"doors"`,
   the decor ids of the doors that reveal it. The games don't read these yet.
 
+### Room mood: light, fog and sound
+
+Select a room and pick a mood (Cosy, Smoky tavern, Cold crypt, Damp cave, Eerie, Holy)
+or set light, fog and sound yourself. A room without a mood looks as before.
+
+- Light is a `ReflectionProbe` box that only replaces the ambient light, so it stays
+  behind walls and casts no shadows. Fog is one box with an analytic shader. Rooms are
+  split into few boxes, up to 64 light boxes in view (`core/room_mood.gd`,
+  `demo/room_mood_view.gd`). Godot prepares the light boxes one by one: a big building
+  takes a second or two to light up after loading.
+- Sound fades between rooms. It follows the player in Play and the selected room while
+  its panel is open. The loops are CC0, 1.6 MB in all (`assets/sounds/CREDITS.md`).
+- Saved in `roomSettings` as `"mood": {...}`, with undo and blueprints. The games don't
+  read it yet.
+
+The sun, moon, sky and distance haze follow the segment clock (`core/day_cycle.gd`,
+`demo/day_rig.gd`). **Keep daylight** beside the clock holds the sun at 10:00 for building.
+
 ## Machines: logic gates and moving doors
 
 The **Machines** tab places parts and links their on/off signals. Nothing
