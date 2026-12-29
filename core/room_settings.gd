@@ -13,6 +13,8 @@ const C := Catalog.CELL
 const REACH := 2
 
 var _world: BuildWorld
+var _rooms: Array[Rooms.Room] = []
+var _seen: Array # the list _of was made from
 var _of := {} # Rooms.Room -> its entries, in list order
 static var _near: Array[Vector2i] = [] # offsets within REACH, nearest first
 
@@ -21,8 +23,11 @@ func _init(world: BuildWorld) -> void:
 	_world = world
 
 
-## Match the entries to the rooms. Call after each detection, and after an undo or load.
+## Match the entries to the rooms. Call after each detection. Changes to the entries
+## themselves, by an undo or through another RoomSettings, are noticed without it.
 func resolve(rooms: Array[Rooms.Room]) -> void:
+	_rooms = rooms
+	_seen = _world.room_settings
 	_of.clear()
 	var near: Array[Dictionary] = []
 	for e: Dictionary in _world.room_settings:
@@ -31,6 +36,12 @@ func resolve(rooms: Array[Rooms.Room]) -> void:
 	# After the exact ones, so that they can't override a room's own settings.
 	for e in near:
 		_give(e, rooms, _offsets())
+
+
+func _entries_of(room: Rooms.Room) -> Array:
+	if not is_same(_seen, _world.room_settings):
+		resolve(_rooms)
+	return _of.get(room, [])
 
 
 func _give(e: Dictionary, rooms: Array[Rooms.Room], offsets: Array[Vector2i]) -> bool:
@@ -57,15 +68,15 @@ static func _offsets() -> Array[Vector2i]:
 
 ## When walls between rooms go, the first entry that has the key wins.
 func get_value(room: Rooms.Room, key: String, default: Variant = null) -> Variant:
-	for e: Dictionary in _of.get(room, []):
+	for e: Dictionary in _entries_of(room):
 		if e.has(key):
 			return e[key]
 	return default
 
 
-## One undo step. null clears the key. Needs no new resolve.
+## One undo step. null clears the key.
 func set_value(room: Rooms.Room, key: String, value: Variant) -> void:
-	var mine: Array = _of.get(room, [])
+	var mine := _entries_of(room)
 	if value == null: # from all of them, or the next one in line would take over
 		_replace(room, mine.filter(func(e: Dictionary) -> bool: return e.has(key)), key, null)
 		return
@@ -98,12 +109,13 @@ func _replace(room: Rooms.Room, old: Array, key: String, value: Variant) -> void
 				into[i] = copy
 	_of[room] = mine
 	_world.set_room_settings(list)
+	_seen = _world.room_settings
 
 
 ## Every setting of a room, for the export.
 func all_of(room: Rooms.Room) -> Dictionary:
 	var out := {}
-	for e: Dictionary in _of.get(room, []):
+	for e: Dictionary in _entries_of(room):
 		out.merge(e)
 	out.erase("at")
 	return out.duplicate(true)
@@ -111,7 +123,7 @@ func all_of(room: Rooms.Room) -> Dictionary:
 
 ## The cell that names a room as long as its settings last.
 func anchor(room: Rooms.Room) -> Vector3i:
-	var at: Array = _of[room][0].at
+	var at: Array = _entries_of(room)[0].at
 	return Vector3i(at[0], at[1], at[2])
 
 

@@ -29,6 +29,7 @@ static func run(t: TestRun) -> void:
 	_hidden(t)
 	_mesh(t)
 	_detected(t)
+	_tool(t)
 
 
 static func _settings(t: TestRun) -> void:
@@ -48,7 +49,6 @@ static func _settings(t: TestRun) -> void:
 
 	s.set_value(a, "mood", {fog = 0.7})
 	w.undo()
-	s.resolve(all)
 	t.check(s.get_value(a, "mood").fog == 0.5 and s.get_value(a, "hidden") == true, "settings: undo a change")
 	w.undo()
 	w.undo()
@@ -63,6 +63,16 @@ static func _settings(t: TestRun) -> void:
 	t.check(s.get_value(b, "mood").fog == 0.1 and s.get_value(a, "mood").fog == 0.5, "settings: redo")
 	s.set_value(b, "mood", null)
 	t.check(w.room_settings.size() == 1, "settings: an empty entry goes")
+	w.undo()
+
+	# Two features, each with its own RoomSettings, before the next detection.
+	var second := RoomSettings.new(w)
+	second.resolve(all)
+	s.set_value(a, "mood", {fog = 0.6})
+	second.set_value(a, "hidden", null)
+	t.check(w.room_settings.size() == 2 and s.get_value(a, "mood").fog == 0.6
+		and s.get_value(a, "hidden") == null, "settings: two users don't overwrite each other")
+	w.undo()
 	w.undo()
 
 	var loaded := BuildWorld.new()
@@ -136,6 +146,58 @@ static func _detected(t: TestRun) -> void:
 		t.check(copy.rooms.size() == 1 and copy.doors.size() == 1, "hidden: a blueprint keeps it at turn %d" % r)
 		there.undo()
 		t.check(there.room_settings.is_empty(), "hidden: undoing the stamp takes it away at turn %d" % r)
+
+
+## The switch and play mode, with the real detector, panel and logic.
+static func _tool(t: TestRun) -> void:
+	var w := RoomTests._hut()
+	RoomTests._cut(w, 2, 0, 4, 0, 1, 4)
+	var view := RoomView.new()
+	var panel := RoomPanel.new(view)
+	var tool := HiddenRoomTool.new(view, panel)
+	var look := func() -> void:
+		var found := Rooms.new(w)
+		found.find()
+		view.rooms = found
+		view.changed.emit()
+		tool.setup(w, LogicSim.new(w))
+	look.call()
+	panel.select(view.rooms.list[0])
+	t.check(not tool.switch.button_pressed, "hidden: switch starts off")
+	tool.switch.button_pressed = true # as a click does
+	t.check(w.room_settings.size() == 1 and tool.note.text.begins_with("No door"), "hidden: switch marks it, asks for a door")
+	var door := MachineCatalog.part_json("mech_door", Vector3(1.5, 0.5, 0), 0.0)
+	var door_id := w.place_decor(door)
+	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(4, 0.5, -1), 0.0))
+	w.cycle_link(lever, door_id)
+	look.call()
+	t.check(tool.switch.button_pressed and tool.note.text.begins_with("1 door"), "hidden: panel follows an edit (%s)" % tool.note.text)
+	t.check(tool.covers() == 0, "hidden: no cover while building")
+	var sim := tool._sim
+	tool.playing = true
+	tool.check_doors()
+	t.check(tool.covers() == 1, "hidden: covered in play")
+	sim.use(lever)
+	sim.update(0.3)
+	tool.check_doors()
+	t.check(tool.covers() == 0, "hidden: lever opens the door, the room shows")
+	tool.playing = false
+	sim.use(lever)
+	sim.update(0.5)
+	sim.update(0.5)
+	tool.playing = true
+	tool.check_doors()
+	t.check(tool.covers() == 1, "hidden: covered again on the next play")
+	tool.playing = false
+	w.undo() # the link
+	w.undo() # the lever
+	w.undo() # the door
+	w.undo() # the switch
+	look.call()
+	t.check(not tool.switch.button_pressed, "hidden: undo turns the switch off")
+	tool.free()
+	panel.free()
+	view.free()
 
 
 static func _hidden(t: TestRun) -> void:
