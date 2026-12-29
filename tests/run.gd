@@ -6,9 +6,12 @@ const SUITES := {
 	"core": preload("core_tests.gd"),
 	"features": preload("feature_tests.gd"),
 	"nav": preload("nav_tests.gd"),
+	"rooms": preload("room_tests.gd"),
 	"logic": preload("logic_tests.gd"),
 	"rotation": preload("rotation_tests.gd"),
 	"traps": preload("trap_tests.gd"),
+	"mood": preload("mood_tests.gd"),
+	"hidden": preload("hidden_room_tests.gd"),
 }
 
 
