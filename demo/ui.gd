@@ -206,6 +206,8 @@ func _build_top(root: Control) -> void:
 	row.add_child(button("Advance segment", m.advance_segment))
 	row.add_child(toggle("Auto-maintain", true, func(on: bool) -> void: m.pawn.auto_maintain = on,
 			"8 s idle: pawn seeks the current segment's station"))
+	row.add_child(toggle("Keep daylight", false, func(on: bool) -> void: m.day.keep_daylight = on,
+			"Build in daylight at any time. The clock goes on."))
 	room_panel = RoomPanel.new(m.rooms)
 	room_panel.visible = false
 	segment_panel.add_child(room_panel)

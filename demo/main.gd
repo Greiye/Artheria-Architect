@@ -25,6 +25,7 @@ var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var ghost := Ghost.new()
 var flames := Flames.new()
+var day := DayRig.new()
 var rooms := RoomView.new()
 var picker := Picker.new()
 var machines := Machines.new(self)
@@ -34,6 +35,7 @@ var sites := SiteTools.new(self)
 var tools := BuildTools.new(self)
 var ui := BuilderUi.new(self)
 var hidden: HiddenRoomTool  ## made in _ready: its switch goes into the UI
+var moods: RoomMoods  ## the same
 
 # What the decor nodes were made for; entries are replaced, never changed.
 var _decor: Array = []
@@ -41,19 +43,22 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	_add_daylight()
-	for node: Node in [blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player, sites, tools, ui]:
+	for node: Node in [day, blocks, props, roofs, ground, ghost, camera, flames, rooms, machines, pawn, player, sites, tools, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
 	hidden.covers_changed.connect(machines.apply_cut)
 	add_child(hidden)
+	moods = RoomMoods.new(rooms, ui.room_panel, player)
+	moods.edited.connect(changed)
+	add_child(moods)
 	picker.sync(world)
 
 	var args := {}
 	for arg in OS.get_cmdline_user_args():
 		args[arg.get_slice("=", 0)] = arg.get_slice("=", 1) if arg.contains("=") else ""
 	segment = posmod(int(args.get("--segment", "0")), Stations.SEGMENTS_PER_DAY)
+	day.set_segment(segment, true)
 	walls_down = args.has("--walls-down")
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	rooms.hide_above = cut()
@@ -80,24 +85,6 @@ func _ready() -> void:
 		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
 
 
-func _add_daylight() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 220
-	add_child(sun)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.62, 0.72, 0.8)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.58, 0.62)
-	env.ambient_light_energy = 0.75
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	var sky := WorldEnvironment.new()
-	sky.environment = env
-	add_child(sky)
-
-
 # ---------- after an edit ----------
 ## Bring everything drawn or worked out in line with the world. Each part only
 ## redoes what changed. Call after every edit, undo and load.
@@ -120,6 +107,7 @@ func changed() -> void:
 	pawn.forget_ways()
 	rooms.refresh(world)
 	hidden.setup(world, machines.sim)
+	moods.setup(world)
 	ui.refresh_stats()
 	ui.refresh_segment()
 
@@ -175,6 +163,7 @@ func is_night() -> bool:
 
 func advance_segment() -> void:
 	segment = posmod(segment + 1, Stations.SEGMENTS_PER_DAY)
+	day.set_segment(segment)
 	flames.light_up(segment, machines.sim)
 	pawn.note_input()
 	pawn.seek()
