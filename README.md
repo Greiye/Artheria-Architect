@@ -256,7 +256,7 @@ the hole and hangs it. Taking it out closes the wall again.
   sides and wall above.
 - **X** undoes the last of these that happened: a door goes back to a window, a joined
   window to separate ones, any other to plain wall. X again brings it back.
-- Nothing is cut where part of the building would fall: stone and marble carry 2 m of
+- Nothing is cut where part of the building would fall: in a small house, stone and marble carry 2 m of
   windows, the other materials 3 m. Tilted, nudged or away from a wall, and with
   **React** off, frames are placed freely as before.
 - `core/frame_fitter.gd` finds the holes and the joined windows. Cutting a window's hole
