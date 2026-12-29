@@ -24,6 +24,7 @@ static var _materials: Dictionary[Color, StandardMaterial3D] = {}
 var m: Main
 var sim := LogicSim.new(BuildWorld.new())
 var turning := RotationSim.new([])
+var mech := MechTraps.new(turning)
 var view := RotationView.new()
 var traps: TrapView
 var _world: BuildWorld  # the one turning was made for
@@ -95,6 +96,7 @@ static func _link_material() -> StandardMaterial3D:
 func sync() -> void:
 	sim = LogicSim.new(m.world, m.is_night(), sim)
 	turning = RotationSim.new(m.world.decor, m.world.links, turning if _world == m.world else null)
+	mech = MechTraps.new(turning, m.world, mech if _world == m.world else null)
 	_world = m.world
 	view.rebuild(turning, m.world.decor, m.world.links)
 	_shown = -1
@@ -134,6 +136,7 @@ func apply_cut() -> void:
 	for id in _nodes:
 		_nodes[id].visible = _nodes[id].position.y < m.cut()
 	view.set_cut(minf(m.cut(), 1e6))
+	traps.set_cut(m.cut())
 
 
 static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -295,6 +298,7 @@ func _process(delta: float) -> void:
 			turning.set_worked(id, _someone_in(_wheels[id]))
 		turning.update(delta, sim)
 		view.refresh()
+		mech.update(delta)
 	if sim.count() == 0:
 		return
 	sim.set_night(m.is_night())
@@ -505,6 +509,8 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 
 
 func _misfit(part: Dictionary) -> String:
+	if m.tools.id == "mech_blade" and part.is_empty():
+		return "A swinging blade needs a level axle. R turns it."
 	if m.tools.id == "mech_windmill" and (part.is_empty() or m.world.mounted(part)):
 		return "A windmill goes high on a wall or on the end of a shaft, with 2.5 m free around its hub."
 	if part.is_empty():

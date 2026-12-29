@@ -21,6 +21,7 @@ var _wires: Dictionary[int, AABB] = {}
 var _phases: Dictionary[int, int] = {}  # as last shown
 var _movers: Dictionary[int, Node3D] = {}  # spikes, dart or fire
 var _struck: Dictionary[int, int] = {}  # the last strike that hit the player
+var _heads := TrapHeads.new()
 var _boxes := MultiMeshInstance3D.new()
 var _playing := false
 
@@ -43,6 +44,7 @@ func _init(main: Main) -> void:
 	_boxes.material_override = mat
 	_boxes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_boxes)
+	add_child(_heads)
 
 
 # ---------- building ----------
@@ -85,7 +87,7 @@ static func _mesh(parent: Node3D, mesh: Mesh, color: Color) -> MeshInstance3D:
 ## texture runs on from block to block.
 func _like_floor(parent: Node3D, box: AABB, around: AABB) -> void:
 	var color := Color(0.42, 0.52, 0.30)  # bare ground
-	var tile := BuilderCatalog.tile_for_material("stone")
+	var tile := BuilderCatalog.tile_for_material("plaster")
 	var y := floori(around.end.y * 2 - 0.1)
 	var c := around.get_center()
 	for at: Vector2 in [Vector2(c.x, c.z), Vector2(around.position.x - 0.25, c.z), Vector2(around.end.x + 0.25, c.z),
@@ -204,7 +206,13 @@ static func _jet(reach: float) -> CPUParticles3D:
 ## After every part is built.
 func finish() -> void:
 	var many := _boxes.multimesh
-	many.instance_count = _ids.size()
+	var mech := m.machines.mech
+	_heads.rebuild(mech, true)
+	many.instance_count = _ids.size() + mech.traps.size()
+	for i in mech.traps.size():
+		var z := MechTraps.swept(mech.traps[i])
+		many.set_instance_transform(_ids.size() + i, Transform3D(Basis.from_scale(z.size), z.get_center()))
+		many.set_instance_color(_ids.size() + i, QUIET)
 	for i in _ids.size():
 		var z := _zones[_ids[i]]
 		many.set_instance_transform(i, Transform3D(Basis.from_scale(z.size), z.get_center()))
@@ -218,7 +226,7 @@ func _process(delta: float) -> void:
 		hits = 0
 		lost = 0
 		_struck.clear()
-	_boxes.visible = m.ui.tab == "Machines" and not _playing and not _ids.is_empty()
+	_boxes.visible = m.ui.tab == "Machines" and not _playing and _boxes.multimesh.instance_count > 0
 	var sim := m.machines.sim
 	for id in _wires:
 		sim.set_pressed(id, Traps.touches(_wires[id], m.pawn.position)
@@ -234,7 +242,17 @@ func _process(delta: float) -> void:
 			_hurt(id, sim.strikes_of(id), delta)
 
 
-## Doors, lids: m.machines moves these with the sim.
+	_heads.refresh()
+	for t in m.machines.mech.traps:
+		if _playing and Traps.touches(t.danger, m.player.position):
+			_hurt(t.id, t.strikes, delta)
+
+
+func set_cut(y: float) -> void:
+	_heads.set_cut(y)
+
+
+## A trapdoor's lid, moved by Machines with the other doors.
 func swing(id: int, open: float) -> void:
 	var angle := -open * 1.5
 	if _movers[id].rotation.z != angle:
@@ -273,7 +291,7 @@ func _strike(id: int, on: bool) -> void:
 
 func _hurt(id: int, strike: int, delta: float) -> void:
 	var type := DecorShape.type_of(m.world.decor_by_id(id))
-	var row: Dictionary = Traps.TABLE[type]
+	var row := Traps.row_of(type)
 	var fresh: bool = _struck.get(id, -1) != strike
 	if fresh:
 		_struck[id] = strike

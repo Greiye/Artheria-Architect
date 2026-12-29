@@ -13,6 +13,7 @@ const VIEWS := {
 	"features": {target = Vector3(0, 1.5, -1), dist = 34.0, yaw = 0.35, pitch = 0.7},
 	"mill": {target = Vector3(2, 2.4, 0), dist = 15.0, yaw = 0.95, pitch = 0.3},
 	"traps": {target = Vector3(0, 2, 0), dist = 17.0, yaw = 0.25, pitch = 0.75},
+	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -24,6 +25,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
+		"works": ["Machine hall", _works],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -233,4 +235,52 @@ static func _traps(w: BuildWorld) -> void:
 	links.append([chest, on_wall.call("trap_flame", 8.5, 0.75, -1.425)])
 	var lever: int = on_wall.call("logic_lever", 6.5, 1, -1.425)
 	for l: Array in links + [[lever, latch], [lever, latch]]:  # twice: reset
+		w.cycle_link(l[0], l[1])
+
+
+## One windmill drives a line shaft under the roof: a boulder held back at the start,
+## two blades, a crusher, three saws, and a wall that a hidden plate sets going.
+static func _works(w: BuildWorld) -> void:
+	w.place(BuilderOps.wall_run_keys(-20, -4, 20, -4, 0, 10, true), "stone")
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var at := func(x: int, y: int, z: int) -> Vector3: return Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25
+	var put := func(type: String, centre: Vector3, dir: Vector3) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, centre, dir))
+	put.call("windmill", at.call(-22, 8, 0), -X)
+	put.call("shaft", at.call(-20, 8, 0), X)
+	var line := {-19: "gearbox", -8: "blade", -4: "blade", 1: "gearbox", 8: "gearbox", 16: "gearbox"}
+	for x in range(-19, 17):
+		var type: String = line.get(x, "shaft")
+		put.call(type, at.call(x, 8, 0), Y if x == 8 else Z if type == "gearbox" else X)
+	# The boulder, let go by a clutch.
+	for y: int in [7, 6, 5, 4, 3]:
+		put.call("shaft", at.call(-19, y, 0), Y)
+	var hold: int = put.call("clutch", at.call(-19, 2, 0), Y)
+	put.call("gearbox", at.call(-19, 1, 0), Z)
+	put.call("boulder", Vector3(-8.25, 0.75, 0.25), X)
+	put.call("crusher", Vector3(0.75, 3.5, 0.25), Y)
+	# Down the back wall to the saws.
+	put.call("shaft", at.call(8, 8, -1), Z)
+	put.call("shaft", at.call(8, 8, -2), Z)
+	put.call("gearbox", at.call(8, 8, -3), X)
+	for y: int in [7, 6, 5, 4, 3, 2]:
+		put.call("shaft", at.call(8, y, -3), Y)
+	put.call("gearbox", at.call(8, 1, -3), X)
+	for z: int in [-2, -1, 0, 1, 2]:
+		put.call("shaft" if z % 2 else "saw", at.call(8, 1, z), Z)
+	# The closing wall.
+	for y: int in [7, 6, 5, 3]:
+		put.call("shaft", at.call(16, y, 0), Y)
+	var push: int = put.call("clutch", at.call(16, 4, 0), Y)
+	put.call("gearbox", at.call(16, 2, 0), Z)
+	put.call("ram", Vector3(7.75, 1.25, 0.25), -X)
+
+	var plate := w.place_decor(MachineCatalog.part_json("logic_hidden_plate", Vector3(-3.5, 0, 0.25), 0))
+	var far := w.place_decor(MachineCatalog.part_json("logic_hidden_plate", Vector3(3, 0, 0.25), 0))
+	var latch := w.place_decor(MachineCatalog.part_json("logic_latch", Vector3(3, 1.25, -1.925), 0, true))
+	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(-6.5, 1, -1.925), 0, true))
+	w.set_decor_field(latch, "inv", true)  # a clutch lets go on a signal
+	for l: Array in [[plate, hold], [far, latch], [latch, push], [lever, latch], [lever, latch]]:
 		w.cycle_link(l[0], l[1])

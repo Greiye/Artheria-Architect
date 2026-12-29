@@ -30,6 +30,7 @@ const EXAMPLES := {
 	"gatehouse": "Gatehouse: levers, gates and a portcullis",
 	"mill": "Mill: a windmill and a treadwheel grind grain",
 	"traps": "Trap hall: a corridor to walk in Play",
+	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
 }
 
 var m: Main

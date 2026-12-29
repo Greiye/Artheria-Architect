@@ -101,15 +101,19 @@ to the chest at the far end.
 | Group | Parts |
 |---|---|
 | Hidden triggers | Tripwire (its wire runs to the wall opposite, up to 6 m), hidden plate (looks like the floor it lies on), rigged chest (on while open) |
-| Traps | Floor spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
+| Signal traps | Floor spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
 | Doors | **Adjust** a door or portcullis to hold it open until its signal comes, so it shuts behind you |
 
 - A trap warns, strikes, and is ready again after its time. **Adjust** steps that time;
   the last step is once only. A second link from the same sender is its reset, and a
   reset that stays on keeps the trap safe.
+- **Driven by a shaft:** saw, swinging blade, crusher, closing wall and boulder. Open
+  **Examples > Machine hall** (key 6). Start or stop them with a clutch. The boulder is the
+  other way round: a turning shaft holds it back, and it rolls when the shaft stops.
 - Red boxes show the danger zones while building. In Play they and the lamps are
   hidden, and hits on the player are counted. Nothing is ever hurt.
 - `core/traps.gd` holds harm, strength, warning and reach as plain numbers.
+  `core/mech_traps.gd` works out where the driven ones are.
   `Traps.hazards(world)` lists them in the format liquids use, plus timing. They are not in
   exported files yet, because the games can't run the triggers and would take a trap
   for one that is always on.

@@ -9,7 +9,8 @@ extends RefCounted
 ## yaw, up and bounds, so blueprints can turn parts without knowing about them.
 
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
-		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE }
+		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
+		SAW, BLADE, CRUSHER, RAM, BOULDER }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -44,6 +45,16 @@ const PARTS := {
 		"hint": "Sends a signal while its shaft turns. Adjust sets the lowest speed."},
 	"mech_millstone": {"kind": Kind.MILLSTONE, "name": "Millstone", "w": 1.5, "d": 1.0, "price": 60,
 		"load": 4.0, "hint": "Grinds grain. Drive it from above."},
+	"mech_saw": {"kind": Kind.SAW, "name": "Saw", "w": 1.0, "d": 0.5, "price": 60,
+		"load": 0.4, "hint": "Cuts whoever touches it while it turns."},
+	"mech_blade": {"kind": Kind.BLADE, "name": "Swinging blade", "w": 0.5, "d": 0.5, "price": 80,
+		"load": 1.0, "hint": "Hangs from a level axle and swings across it, down to just above the floor."},
+	"mech_crusher": {"kind": Kind.CRUSHER, "name": "Crusher", "w": 1.5, "d": 1.0, "price": 120,
+		"load": 1.0, "hint": "Slams down up to 3 m once a turn. Hang it up and drive it from above."},
+	"mech_ram": {"kind": Kind.RAM, "name": "Closing wall", "w": 2.5, "d": 0.5, "price": 150,
+		"load": 1.0, "hint": "Creeps out up to 3 m while its shaft turns, back when reversed. Two can face each other."},
+	"mech_boulder": {"kind": Kind.BOULDER, "name": "Boulder", "w": 1.5, "d": 1.5, "price": 120,
+		"load": 1.0, "hint": "Held back while its shaft turns. Rolls when the shaft stops, so put a clutch before it."},
 }
 
 
@@ -106,7 +117,9 @@ static func shape_of(decor: Dictionary) -> Shape:
 		Kind.CRANK: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.TREADWHEEL: s.ends = [[s.centre - s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.WINDMILL: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
-		Kind.MILLSTONE: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
+		Kind.RAM: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
+		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
+		Kind.MILLSTONE, Kind.CRUSHER: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.CLUTCH, Kind.GEARSHIFT:
 			s.ends = [[s.centre - a * 0.25, s.axis, 0, 1.0], [s.centre + a * 0.25, s.axis, 1, 1.0]]
 		Kind.GEARBOX:
@@ -159,8 +172,8 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 			if e[1] == n_axis and (e[0] - target.centre).dot(n) > 0.0: end = e[0]
 		if end != null: point = end
 	match kind:
-		Kind.MILLSTONE: dir = Vector3.UP
-		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK:
+		Kind.MILLSTONE, Kind.CRUSHER: dir = Vector3.UP
+		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK, Kind.RAM, Kind.BOULDER:
 			if n.y == 0 or (kind == Kind.CRANK and target and n.y > 0): dir = n
 			elif kind == Kind.WINDMILL or n.y < 0: return {}
 			else: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
@@ -172,6 +185,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind):
 					dir = axis_vector(target.axis)
+	if kind == Kind.BLADE and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre
@@ -198,11 +212,15 @@ static func reach(kind: Kind, axis: int) -> Vector3:
 	var across := 0.25
 	var along := 0.25
 	match kind:
-		Kind.LARGE_COG: across = 0.75
+		Kind.LARGE_COG, Kind.SAW: across = 0.75
+		Kind.RAM: across = 1.25
+		Kind.BOULDER:
+			across = 0.75
+			along = 0.75
 		Kind.TREADWHEEL:
 			across = 1.25
 			along = 0.5
-		Kind.MILLSTONE:
+		Kind.MILLSTONE, Kind.CRUSHER:
 			across = 0.75
 			along = 0.5
 	var r := Vector3.ONE * across
