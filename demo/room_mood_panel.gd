@@ -1,4 +1,4 @@
-# Sets the mood of one room: presets, then colour and sliders for light, fog and sound.
+# Goes into RoomPanel.rows. Sets the mood of one room: presets, then colour and sliders for light, fog and sound.
 class_name RoomMoodPanel
 extends VBoxContainer
 
@@ -10,7 +10,6 @@ const TITLES := {light = "Light", fog = "Fog", sound = "Sound"}
 const FIRST := {light = "ffa25a", fog = "b8c4cc", sound = "hearth"}
 
 var _mood := {}
-var _title := Label.new()
 var _presets := HFlowContainer.new()
 var _on := {} # part -> CheckBox
 var _pick := {} # part -> ColorPickerButton or OptionButton
@@ -20,7 +19,6 @@ var _filling := false
 
 
 func _init() -> void:
-	add_child(_title)
 	add_child(_presets)
 	_preset("None", {})
 	for p in RoomMood.PRESETS:
@@ -29,8 +27,8 @@ func _init() -> void:
 		_add_part(part)
 
 
-func show_room(title: String, mood: Dictionary) -> void:
-	_title.text = title
+## Sets the controls without telling anyone.
+func show_mood(mood: Dictionary) -> void:
 	_fill(mood)
 
 

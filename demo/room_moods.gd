@@ -39,12 +39,13 @@ func mood_of(room: Rooms.Room) -> Dictionary:
 	return {} if room == null else RoomMood.clean(_settings.get_value(room, RoomMood.KEY))
 
 
-## The room whose mood the panel sets; null for none. It is heard while selected.
+## For RoomPanel.room_selected: the room whose mood the panel sets, null for none. It is
+## heard while selected.
 func select(room: Rooms.Room) -> void:
 	_selected = room
 	var mood := mood_of(room)
-	if room != null:
-		panel.show_room(room.name, mood)
+	panel.visible = room != null
+	panel.show_mood(mood)
 	sound.play(mood)
 
 
