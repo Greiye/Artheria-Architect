@@ -141,7 +141,7 @@ func sync() -> void:
 
 func apply_cut() -> void:
 	for id in _nodes:
-		_nodes[id].visible = _nodes[id].position.y < m.cut()
+		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id)
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
 	wiring.set_cut(m.cut())

@@ -7,4 +7,4 @@
 - `furniture/`: generated here by `tools/gen-furniture.mjs`.
 
 After adding or changing a model run `node tools/gen-prop-table.mjs`; the
-tests fail while `core/PropModels.cs` does not match the files.
+tests fail while `core/prop_models.gd` does not match the files.
