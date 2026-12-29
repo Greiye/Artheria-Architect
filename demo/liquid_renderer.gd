@@ -11,8 +11,8 @@ const HOT := preload("res://demo/shaders/liquid_hot.gdshader")
 
 static var _materials: Array[ShaderMaterial] = []
 
-var _meshes: Dictionary[Vector2i, MeshInstance3D] = {}
-var _glows: Dictionary[Vector2i, Array] = {} # chunk -> [[area, position, skin], ...]
+var _meshes: Dictionary[int, MeshInstance3D] = {}
+var _glows: Dictionary[int, Array] = {} # chunk -> [[area, position, skin], ...]
 var _lights: Array[OmniLight3D] = []
 var _shown: Liquids
 
@@ -63,7 +63,7 @@ func sync(liquids: Liquids, passes: Callable) -> void:
 			liquids.dirty[chunk] = true
 	elif liquids.dirty.is_empty():
 		return
-	for chunk: Vector2i in liquids.dirty:
+	for chunk: int in liquids.dirty:
 		_rebuild(liquids, chunk, passes)
 	liquids.dirty.clear()
 	_place_lights()
@@ -83,7 +83,7 @@ func triangles() -> int:
 	return n
 
 
-func _rebuild(liquids: Liquids, chunk: Vector2i, passes: Callable) -> void:
+func _rebuild(liquids: Liquids, chunk: int, passes: Callable) -> void:
 	_glows.erase(chunk)
 	var parts := LiquidMesh.build(liquids, chunk, passes)
 	if parts.is_empty():

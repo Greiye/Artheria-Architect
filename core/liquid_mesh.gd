@@ -39,7 +39,7 @@ class Surface:
 
 
 ## skin index -> Surface. `passes` is the Callable described in Liquids.
-static func build(liquids: Liquids, chunk: Vector2i, passes: Callable) -> Dictionary[int, Surface]:
+static func build(liquids: Liquids, chunk: int, passes: Callable) -> Dictionary[int, Surface]:
 	var faces: Array[Dictionary] = [{}, {}, {}, {}, {}, {}] # per direction: key -> tag
 	var cells := liquids.cells
 	var up := Liquids.STEP_Y
@@ -100,7 +100,7 @@ static func _merge(faces: Dictionary, dir: int, out: Dictionary[int, Surface]) -
 		var skin := tag >> 8
 		if not out.has(skin):
 			out[skin] = Surface.new()
-		_emit(out[skin], Liquids.cell_of(k), dir, nu, nv, tag & 255)
+		_emit(out[skin], NodeKey.cell_of(k), dir, nu, nv, tag & 255)
 
 
 static func _row(faces: Dictionary, k: int, du: int, nu: int, tag: int) -> bool:

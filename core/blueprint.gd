@@ -80,6 +80,10 @@ static func make(from: BuildWorld, keys: Array, p_name: String) -> Blueprint:
 				and JsonText.is_num(at.get("z")) and box.grow(pad).has_point(JsonText.vec(at))
 	b.world.decor = move_decor(from.decor.filter(func(d: Variant) -> bool:
 		return d is Dictionary and mine.call(d.get("pos"), 0.3)), 0, -lo)
+	for k in from.liquids.cells:
+		var c := NodeKey.cell_of(k)
+		if c.x >= lo.x and c.x < hi.x and c.z >= lo.z and c.z < hi.z and c.y >= lo.y and c.y <= hi.y:
+			b.world.liquids.edit([QuarterTurn.key(k, 0, -lo)], from.liquids.cells[k], {})
 	b.world.add_links(from.links)  # only those with both ends inside
 	b.world.markers = move_markers(from.markers.filter(func(m: Variant) -> bool: return mine.call(m, 0.5)), 0, -lo)
 	b.world.roofs = from.roof_defs().filter(func(r: RoofDef) -> bool:
@@ -106,6 +110,8 @@ func turn(r: int) -> Turned:
 				Vector3(at.x, p.pos.y, at.y), QuarterTurn.yaw(p.yaw, r), p.pitch_steps, p.roll_steps))
 	w.decor = move_decor(world.decor, r, Vector3i.ZERO)
 	w.add_links(world.links)
+	for k in world.liquids.cells:
+		w.liquids.edit([QuarterTurn.key(k, r)], world.liquids.cells[k], {})
 	w.markers = move_markers(world.markers, r, Vector3i.ZERO)
 	w.roofs = world.roof_defs().map(func(f: RoofDef) -> Dictionary: return f.turned(r).to_json())
 	t.ground = ground
@@ -188,6 +194,8 @@ func to_json() -> Dictionary:
 	var o := {"format": FORMAT, "version": VERSION, "name": name, "size": [size.x, size.y]}
 	if save.has("links"):
 		o["links"] = save.links
+	if save.has("liquids"):
+		o["liquids"] = save.liquids
 	for field: String in ["cells", "walls", "pieces", "decor", "roofs", "markers", "mats"]:
 		o[field] = save.get(field, [])
 	if ground > 0:

@@ -2,16 +2,15 @@ class_name Liquids
 extends RefCounted
 ## Still liquid blocks: a sparse grid of 0.5 m cells, each holding one skin.
 ## Liquids are not nodes: they carry nothing, need no support and never flow.
-## Cell keys are packed the same way as solid cells (x, z, then y).
+## Keys and chunk ids are those of solid cells (NodeKey, SupportGraph.chunk_of).
 ##
 ## What a liquid may not enter is asked through a Callable
 ## `passes(key: int, dir: int) -> bool`, true when nothing solid stands between
 ## the cell and its neighbour on that side (and the neighbour itself is free).
 
-const CELL := 0.5
+const CELL := Catalog.CELL
 ## An open surface sits this high in its cell, so a full basin still has a rim.
 const SURFACE := 0.42
-const CHUNK_BITS := 6 # 64 cells = 32 m, as the building's chunks
 const NONE := -1
 
 ## Largest pool one fill makes (1,024 cubic metres). More counts as a leak.
@@ -23,9 +22,9 @@ const OFF := 1024
 const SPAN := 2048
 const YS := 512
 const YOFF := 128
-const STEP_X := SPAN * YS
-const STEP_Z := YS
-const STEP_Y := 1
+const STEP_X := NodeKey.DX
+const STEP_Z := NodeKey.DZ
+const STEP_Y := NodeKey.DY
 
 ## Directions, in this order everywhere: +x -x +z -z +y -y.
 const STEPS: Array[int] = [STEP_X, -STEP_X, STEP_Z, -STEP_Z, STEP_Y, -STEP_Y]
@@ -46,31 +45,17 @@ const SKINS: Array[Dictionary] = [
 ## key -> skin index. Read freely; change only through the methods below.
 var cells: Dictionary[int, int] = {}
 ## Chunks whose mesh is out of date. The renderer empties it.
-var dirty: Dictionary[Vector2i, bool] = {}
+var dirty: Dictionary[int, bool] = {}
 var version := 0
 
-var _chunks: Dictionary[Vector2i, Dictionary] = {} # chunk -> { key: true }
+var _chunks: Dictionary[int, Dictionary] = {} # chunk -> { key: true }
 var _foreign: Array = [] # saved rows with a skin this version doesn't know
-
-
-static func key(x: int, y: int, z: int) -> int:
-	return ((x + OFF) * SPAN + (z + OFF)) * YS + (y + YOFF)
-
-
-static func cell_of(k: int) -> Vector3i:
-	@warning_ignore("integer_division")
-	return Vector3i(k / STEP_X - OFF, k % YS - YOFF, (k / YS) % SPAN - OFF)
 
 
 static func in_range(c: Vector3i) -> bool:
 	# One cell clear of the edge, so a neighbour's key never wraps round.
 	return c.x > -OFF and c.x < OFF - 1 and c.z > -OFF and c.z < OFF - 1 \
 		and c.y > -YOFF and c.y < YS - YOFF - 1
-
-
-static func chunk_of(k: int) -> Vector2i:
-	var c := cell_of(k)
-	return Vector2i(c.x >> CHUNK_BITS, c.z >> CHUNK_BITS)
 
 
 static func skin_index(id: String) -> int:
@@ -84,11 +69,11 @@ func is_empty() -> bool:
 	return cells.is_empty()
 
 
-func chunk_keys(chunk: Vector2i) -> Array:
+func chunk_keys(chunk: int) -> Array:
 	return _chunks[chunk].keys() if _chunks.has(chunk) else []
 
 
-func chunks() -> Array[Vector2i]:
+func chunks() -> Array[int]:
 	return _chunks.keys()
 
 
@@ -99,7 +84,7 @@ func edit(keys: Array, skin: int, edits: Dictionary) -> bool:
 	var changed := false
 	for k: int in keys:
 		var before: int = cells.get(k, NONE)
-		if before == skin or (skin != NONE and not in_range(cell_of(k))):
+		if before == skin or (skin != NONE and not in_range(NodeKey.cell_of(k))):
 			continue
 		edits[k] = Vector2i(edits[k].x if edits.has(k) else before, skin)
 		_put(k, skin)
@@ -117,7 +102,7 @@ func apply(edits: Dictionary, forward: bool) -> void:
 
 
 func _put(k: int, skin: int) -> void:
-	var chunk := chunk_of(k)
+	var chunk := SupportGraph.chunk_of(k)
 	if skin == NONE:
 		cells.erase(k)
 		if _chunks.has(chunk):
@@ -132,13 +117,13 @@ func _put(k: int, skin: int) -> void:
 	mark_dirty(k)
 
 
-## A solid block next to a liquid changes which faces show, so call this for
-## solid edits too.
 func mark_dirty(k: int) -> void:
-	var c := cell_of(k)
-	dirty[Vector2i(c.x >> CHUNK_BITS, c.z >> CHUNK_BITS)] = true
-	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		dirty[Vector2i((c.x + d.x) >> CHUNK_BITS, (c.z + d.y) >> CHUNK_BITS)] = true
+	var chunk := SupportGraph.chunk_of(k)
+	dirty[chunk] = true
+	for dir in 4:
+		var beside := SupportGraph.chunk_of(k + STEPS[dir])
+		if beside != chunk:
+			dirty[beside] = true
 
 
 # ---------- filling and picking ----------
@@ -149,7 +134,7 @@ func fill_keys(start: Vector3i, passes: Callable) -> Array[int]:
 	if not in_range(start):
 		return out
 	var level := start.y + YOFF
-	var first := key(start.x, start.y, start.z)
+	var first := NodeKey.cell(start.x, start.y, start.z)
 	var seen: Dictionary[int, bool] = {first: true}
 	out.append(first)
 	var at := 0
@@ -207,7 +192,7 @@ func raycast(origin: Vector3, dir: Vector3, max_t: float) -> Dictionary:
 	var t := 0.0
 	while t <= max_t:
 		if in_range(c):
-			var k := key(c.x, c.y, c.z)
+			var k := NodeKey.cell(c.x, c.y, c.z)
 			if cells.has(k):
 				var hit := _enter(k, c, o, d, t, minf(next.x, minf(next.y, next.z)))
 				if hit <= max_t:
@@ -243,7 +228,7 @@ func touching(feet: Vector3, height: float) -> Dictionary:
 		var c := Vector3i(x, y, z)
 		if not in_range(c):
 			continue
-		var k := key(x, y, z)
+		var k := NodeKey.cell(x, y, z)
 		if not cells.has(k):
 			continue
 		var top := y * CELL + (CELL if cells.has(k + STEP_Y) else SURFACE)
@@ -279,7 +264,7 @@ static func boxes_of(some: Dictionary) -> Array[Dictionary]:
 			for j in sz:
 				for h in sy:
 					left.erase(k + i * STEP_X + j * STEP_Z + h)
-		out.append({skin = skin, at = cell_of(k), size = Vector3i(sx, sy, sz)})
+		out.append({skin = skin, at = NodeKey.cell_of(k), size = Vector3i(sx, sy, sz)})
 	return out
 
 
@@ -374,6 +359,6 @@ static func from_json(rows: Variant) -> Liquids:
 		for x in size.x:
 			for z in size.z:
 				for y in size.y:
-					keys.append(key(at.x + x, at.y + y, at.z + z))
+					keys.append(NodeKey.cell(at.x + x, at.y + y, at.z + z))
 		out.edit(keys, skin, edits)
 	return out

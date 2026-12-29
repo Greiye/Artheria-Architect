@@ -11,7 +11,7 @@ const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
 const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links"]
+	"decor", "markers", "roofs", "stations", "links", "liquids"]
 
 
 ## Output of one machine part feeds another. Port is "" except "reset" on a latch.
@@ -33,6 +33,7 @@ class EditRecord:
 	var lists_before: Dictionary[StringName, Array] = {}
 	var lists_after: Dictionary[StringName, Array] = {}
 	var ground := {}
+	var liquids := {}  ## cell: Vector2i(skin before, after)
 	## Machine parts that had something to hold on to before the ground moved.
 	var mounted: Array[int] = []
 
@@ -54,6 +55,8 @@ var roofs: Array = []:
 				_roof_defs[i] = r
 ## Signal links between machine parts (decor ids), see LogicSim.
 var links: Array = []
+## Still liquid. It bears nothing, so it is not part of the support graph.
+var liquids := Liquids.new()
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -93,13 +96,15 @@ func _set_node(k: int, v: RefCounted) -> void:
 func _commit() -> Array[int]:
 	var r := _rec
 	_drop_fallen_machines(r)
+	if not liquids.is_empty():  # blocks push it out
+		liquids.edit(r.after.keys().filter(func(k: int) -> bool: return cells.has(k)), Liquids.NONE, r.liquids)
 	_rec = null
 	for list in TRACKED:
 		if get(list) == r.lists_before[list]:
 			r.lists_before.erase(list)
 		else:
 			r.lists_after[list] = get(list).duplicate()
-	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty()):
+	if not (r.before.is_empty() and r.lists_after.is_empty() and r.ground.is_empty() and r.liquids.is_empty()):
 		_undo.append(r)
 		if _undo.size() > UNDO_LIMIT:
 			_undo.pop_front()
@@ -124,6 +129,8 @@ func _restore(r: EditRecord, forward: bool) -> void:
 			_restore_decor(lists[list])
 		else:
 			set(list, lists[list].duplicate())
+	if not r.liquids.is_empty():
+		liquids.apply(r.liquids, forward)
 	if r.ground.is_empty():
 		update_support()
 	else:
@@ -241,6 +248,82 @@ func replace_material(keys: Array, mat: String) -> void:
 			_set_node(k, CellNode.new(mat, cells[k].paint, cells[k].shape))
 	_settle()
 	_commit()
+
+
+# ---------- liquids ----------
+## Cells a liquid poured in here would fill, up to this level. Empty when it would
+## run out, or when the cell itself is taken.
+func liquid_fill(at: Vector3i) -> Array[int]:
+	if not Liquids.in_range(at) or not _takes_liquid(NodeKey.cell(at.x, at.y, at.z)):
+		return []
+	_index_pieces()
+	return liquids.fill_keys(at, func(k: int, dir: int) -> bool:
+		return open_to_liquid(k, dir) and not _piece_between(k, k + Liquids.STEPS[dir]))
+
+
+## Put liquid in these cells; those taken by blocks or ground are skipped. Returns
+## how many changed.
+func pour_liquid(keys: Array, skin: int) -> int:
+	return _change_liquid(keys.filter(_takes_liquid), skin)
+
+
+## Turn the whole pool this cell belongs to into another liquid.
+func reskin_liquid(k: int, skin: int) -> int:
+	return _change_liquid(liquids.pool(k), skin)
+
+
+func drain_liquid(k: int) -> int:
+	return _change_liquid(liquids.pool(k), Liquids.NONE)
+
+
+func _change_liquid(keys: Array, skin: int) -> int:
+	_begin()
+	liquids.edit(keys, skin, _rec.liquids)
+	var changed := _rec.liquids.size()
+	_commit()
+	return changed
+
+
+func _takes_liquid(k: int) -> bool:
+	return not mats.has(k) and not _buried(k)
+
+
+## Is the way from a cell to its neighbour free of blocks, walls and ground? Dirs
+## are those of Liquids. Pieces don't count: they rarely cover a whole face.
+func open_to_liquid(k: int, dir: int) -> bool:
+	var n := k + Liquids.STEPS[dir]
+	if mats.has(n):
+		return false
+	if dir < 4:  # the edge wall sits on the low side of the higher cell
+		if mats.has(-((maxi(k, n) << 1) + (1 if dir < 2 else 0) + 1)):
+			return false
+	return not _buried(n)
+
+
+## Is the whole cell under ground? Half-buried ones count as free: that is a shore.
+func _buried(k: int) -> bool:
+	var c := NodeKey.cell_of(k)
+	if terrain.is_level():
+		return c.y < 0
+	return terrain.range_over_cells(c.x, c.z, c.x + 1, c.z + 1).x >= (c.y + 1) * Catalog.CELL - 0.01
+
+
+func _piece_between(k: int, n: int) -> bool:
+	if pieces.is_empty():
+		return false
+	const HALF := Vector3(0.5, 0.5, 0.5)
+	var a := (Vector3(NodeKey.cell_of(k)) + HALF) * Catalog.CELL
+	var b := (Vector3(NodeKey.cell_of(n)) + HALF) * Catalog.CELL
+	for place in [k, n]:
+		for id: int in _pieces_at.get(place, []):
+			var p := pieces[NodeKey.piece_id(id)]
+			var def := Catalog.pieces[p.def_id]
+			if def.passable or def.kind == "opening":
+				continue
+			var back := p.at.affine_inverse()
+			if AABB(-def.size / 2, def.size).intersects_segment(back * a, back * b):
+				return true
+	return false
 
 
 # ---------- decor ----------
@@ -715,6 +798,10 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	var ids := {}
 	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
 	add_links(part.world.links, ids)
+	for skin in Liquids.SKINS.size():
+		liquids.edit(part.world.liquids.cells.keys().filter(func(k: int) -> bool:
+			return part.world.liquids.cells[k] == skin and _takes_liquid(k + shift)
+		).map(func(k: int) -> int: return k + shift), skin, _rec.liquids)
 	markers.append_array(Blueprint.move_markers(part.world.markers, 0, by))
 	if not part.world.roof_defs().is_empty():
 		roofs = roofs + part.world.roof_defs().map(
@@ -784,6 +871,9 @@ func serialize(include_extra := true) -> Dictionary:
 	if not links.is_empty():
 		save["links"] = links.map(func(l: LogicLink) -> Array:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	var liquid_rows := liquids.to_json()
+	if not liquid_rows.is_empty():
+		save["liquids"] = liquid_rows
 	if include_extra:
 		save.merge(extra_fields.duplicate(true), true)
 	return save
@@ -838,6 +928,7 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	liquids = Liquids.from_json(data.get("liquids"))
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):
