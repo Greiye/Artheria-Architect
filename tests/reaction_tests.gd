@@ -15,10 +15,10 @@ class Plot:
 	var boxes: Array[AABB] = []
 
 	func cell(x: int, y: int, z: int) -> void:
-		cells[DoorwayFinder.cell_key(z, y + raise, x) if swap else DoorwayFinder.cell_key(x, y + raise, z)] = "stone"
+		cells[NodeKey.cell(z, y + raise, x) if swap else NodeKey.cell(x, y + raise, z)] = "stone"
 
 	func wall_x(x: int, y: int, z: int) -> void: # thin wall along x
-		walls[DoorwayFinder.wall_key(z, y + raise, x, 1) if swap else DoorwayFinder.wall_key(x, y + raise, z, 0)] = "stone"
+		walls[NodeKey.wall(z, y + raise, x, 1) if swap else NodeKey.wall(x, y + raise, z, 0)] = "stone"
 
 	func paint(x0: int, z0: int, x1: int, z1: int, on := true) -> void:
 		for x in range(x0, x1 + 1):
@@ -59,23 +59,6 @@ class Plot:
 	func find() -> Array[DoorwayFinder.Site]:
 		return DoorwayFinder.find(view(), Rect2i(-40, -40, 80, 80))
 
-	## Do what BuildWorld will do with a plan.
-	func settle(r: Reactions, area := Rect2i(-40, -40, 80, 80)) -> Reactions.Plan:
-		var p := r.plan(view(), area)
-		for old in p.close:
-			for k: int in old.before:
-				(cells if k >= 0 else walls)[k] = old.before[k]
-			r.list.erase(old)
-		for s in p.open:
-			var made := Reactions.Reaction.new()
-			made.site = s
-			for k in s.keys:
-				var from := cells if k >= 0 else walls
-				made.before[k] = from[k]
-				from.erase(k)
-			r.list.append(made)
-		return p
-
 
 static func run(t: TestRun) -> void:
 	for swap: bool in [false, true]:
@@ -84,7 +67,9 @@ static func run(t: TestRun) -> void:
 				_doorways(t, swap, block, raise)
 	_shapes(t)
 	_refusals(t)
-	_going_back(t)
+	for block: bool in [false, true]:
+		_in_world(t, block)
+	_world_cases(t)
 	_cost(t)
 
 
@@ -183,52 +168,137 @@ static func _refusals(t: TestRun) -> void:
 	t.check(got.all(func(s: DoorwayFinder.Site) -> bool: return s.start + s.width < 8), "react: the building's corner stays")
 
 
-static func _going_back(t: TestRun) -> void:
-	for block: bool in [false, true]:
-		var name := "react (%s): " % ("block" if block else "thin")
-		var p := _plot()
-		p.house(block)
-		var cells := p.cells.duplicate()
-		var walls := p.walls.duplicate()
-		var r := Reactions.new()
-		p.paint(-1, -10, 1, 0)
-		p.settle(r)
-		t.check(r.list.size() == 1 and p.cells.size() + p.walls.size() == cells.size() + walls.size() - 8,
-			name + "the doorway is cut")
-		t.check(p.settle(r).is_empty(), name + "a second look changes nothing")
-		p.paint(-6, -10, 6, -1)
-		t.check(p.settle(r).is_empty(), name + "widening the path into a yard leaves the doorway")
-		p.paint(-6, -10, 6, 0, false)
-		p.settle(r)
-		t.check(r.list.is_empty() and p.cells == cells and p.walls == walls, name + "erasing the path puts the wall back")
+# ---------- in a real building ----------
+const PATH := 4
 
-		p.paint(-1, -10, 1, 0)
-		p.settle(r)
-		p.paint(-1, 0, 1, 14)
-		p.settle(r)
-		t.check(r.list.size() == 1 and r.list[0].site.kind == DoorwayFinder.Kind.ARCH, name + "going on through turns the door into an arch")
 
-		# Make plain, as BuildWorld will do it.
-		var made := r.list[0]
-		t.check(r.at(Vector3(0, 1.5, 0)) == made and r.at(Vector3(3, 1.5, 0)) == null, name + "pointing finds the reaction")
-		for k: int in made.before:
-			(p.cells if k >= 0 else p.walls)[k] = made.before[k]
-		made.plain = true
-		t.check(p.settle(r).is_empty() and p.cells == cells and p.walls == walls, name + "a plain spot stays plain")
-		p.paint(-1, -10, 1, 14, false)
-		p.settle(r)
-		p.paint(-1, -10, 1, 0)
-		t.check(p.settle(r).is_empty(), name + "even after the path is painted again")
+static func _house(block := false, mat := "stone") -> BuildWorld:
+	var w := BuildWorld.new()
+	w.place(BuilderOps.room_keys(-6, 0, 6, 12, 1, 6, block == false), mat)
+	return w
 
-	var p := _plot()
-	p.house(false)
-	p.paint(-1, -10, 1, 0)
-	var r := Reactions.new()
-	p.settle(r)
-	var key: int = r.list[0].before.keys()[0]
-	p.walls[key] = "wood"
-	r.hand_edited([key])
-	t.check(p.settle(r).is_empty() and p.walls[key] == "wood", "react: a doorway you fill in by hand is yours")
+
+## One brush stroke along z at x = 0, or erase it.
+static func _stroke(w: BuildWorld, z0: float, z1: float, layer := PATH, x := 0.0, radius := 1.0) -> void:
+	var z := z0
+	while z <= z1:
+		w.brush_terrain(Terrain.BrushOp.PAINT, x, z, radius, 1, 0, layer)
+		z += 0.25
+	w.end_terrain_stroke()
+
+
+static func _text(w: BuildWorld) -> String:
+	return TestRun.canon(w.serialize())
+
+
+## Blocks, walls and pieces only: what stands.
+static func _solid(w: BuildWorld) -> String:
+	var save := w.serialize()
+	return TestRun.canon({"cells": save.cells, "walls": save.walls, "pieces": save.pieces})
+
+
+static func _in_world(t: TestRun, block: bool) -> void:
+	var name := "react (%s house): " % ("block" if block else "thin")
+	var w := _house(block)
+	var painted: int = w.mats.keys()[-1]
+	for k: int in w.mats:
+		if k < 0 or NodeKey.cell_of(k).y > 0:
+			painted = k
+			w.paint([k], "#aa3311")  # going back must keep the paint
+	var start := _solid(w)
+	var fresh := _text(w)
+	t.check(w.has(painted), name + "stands")
+	_stroke(w, -5, -0.5)
+	t.check(w.reactions.size() == 1 and w.pieces.size() == 1, name + "a path stroke cuts a doorway and hangs a door")
+	if w.reactions.size() != 1:
+		return
+	var with_door := _text(w)
+	var nav := NavGrid.of(w)
+	var inside := nav.nearest(Vector3(0, 0.5, 3), 1)
+	t.check(inside >= 0 and not nav.path_to(inside, nav.ways_from(nav.nearest(Vector3(0, 0, -3)))).is_empty(),
+			name + "people can walk in")
+	w.undo()
+	t.check(_text(w) == fresh, name + "one undo takes back path and doorway")
+	w.redo()
+	t.check(_text(w) == with_door, name + "redo brings both back")
+
+	var copy := BuildWorld.new()
+	t.check(copy.load_save(JsonText.parse(JsonText.stringify(w.serialize()))) == "" and _text(copy) == with_door,
+			name + "the save keeps it")
+	_stroke(copy, -6, 0, 0, 0, 3)
+	t.check(copy.reactions.is_empty() and _solid(copy) == start, name + "erasing the path after a reload restores the wall")
+
+	var made := w.reaction_at(Vector3(0, 1.5, 0))
+	t.check(made != null and w.reaction_at(Vector3(2.5, 1.5, 0)) == null, name + "pointing finds it")
+	w.toggle_plain(made)
+	t.check(_solid(w) == start, name + "make plain restores the wall, paint included")
+	_stroke(w, -5, -0.5, 0)
+	_stroke(w, -5, -0.5)
+	t.check(_solid(w) == start, name + "a plain spot stays plain when the path is painted again")
+	w.toggle_plain(w.reaction_at(Vector3(0, 1.5, 0)))
+	t.check(w.reactions.size() == 1 and not w.reactions[0].plain and w.pieces.size() == 1, name + "and can react again")
+	w.undo()
+	t.check(_solid(w) == start and w.reactions[0].plain, name + "both ways are one undo step")
+
+
+static func _world_cases(t: TestRun) -> void:
+	var w := _house()
+	_stroke(w, -5, -0.5)
+	var hole: Array = w.reactions[0].before.keys()
+	w.place(hole, "wood")
+	t.check(w.reactions[0].plain and w.has(hole[0]), "react: a doorway filled in by hand stays filled")
+	_stroke(w, -5, -0.5, 0)
+	t.check(w.mats[hole[0]] == BuildWorld.mat_index["wood"], "react: and erasing the path leaves that wall alone")
+
+	w = _house()
+	_stroke(w, -5, -0.5)
+	w.carve(w.mats.keys())
+	t.check(w.reactions.is_empty() and w.pieces.is_empty(), "react: a torn down house leaves nothing behind")
+	w.place(BuilderOps.room_keys(-6, 0, 6, 12, 1, 6, true), "wood")
+	t.check(w.reactions.size() == 1, "react: a house built where a path ends gets its doorway")
+
+	w = _house()
+	w.react = false
+	_stroke(w, -5, -0.5)
+	t.check(w.reactions.is_empty() and w.walls.size() == 12 * 4 * 6, "react: switched off, a path only paints")
+
+	w = _house()
+	w.place_decor(BuilderOps.decor_json("torch", Vector3(0, 1.6, -0.08), PI))
+	_stroke(w, -5, -0.5)
+	t.check(w.reactions.is_empty() and w.react_notes.size() == 1, "react: a torch in the way is left alone, with a reason")
+
+	# A ledge the wall can just carry, but not over a doorway.
+	w = _house()
+	var ledge := [NodeKey.cell(0, 6, -1), NodeKey.cell(0, 6, -2), NodeKey.cell(0, 6, -3)]
+	w.place(ledge, "stone")
+	var before := _solid(w)
+	var held := w.support.duplicate()
+	_stroke(w, -5, -0.5)
+	t.check(w.has(ledge[2]) and _solid(w) == before and w.react_notes.size() == 1,
+			"react: no doorway where part of the building would fall")
+	t.check(w.support == held, "react: and support is as it was")
+
+	w = _house()
+	_stroke(w, -5, -0.5)
+	var part := Blueprint.make(w, w.mats.keys(), "House").turn(0)
+	w.stamp(part, Vector3i(20, 0, 0))
+	t.check(w.reactions.size() == 1 and w.pieces.size() == 2, "react: a stamped copy keeps the door as an ordinary one")
+	var file := BuildingExport.BuildingFile.new()
+	file.name = "House"
+	file.world = w
+	var out: Dictionary = BuildingExport.to_json(file).world
+	t.check(not out.has("reactions") and out.pieces.size() == 2, "react: exports carry the door, not the bookkeeping")
+
+	w = _house()
+	_stroke(w, -6, 9, PATH, 0, 3)
+	t.check(w.reactions.size() == 2 and w.pieces.is_empty()
+			and w.reactions.all(func(r: Reactions.Reaction) -> bool: return r.site.kind == DoorwayFinder.Kind.ARCH),
+			"react: a wide path through the house makes an arch in both walls")
+
+	for bad: Variant in [3, [3], [{}], [{"kind": "door", "at": [1]}],
+			[{"kind": "door", "at": [0, 0, 1, 0, -1, 2, 1, 4], "before": [[1]]}],
+			[{"kind": "door", "at": [0, 0, 1, 0, -1, 2, 1, 4], "before": [[0, 1, 0, 0, "cheese", 0, 0]]}]]:
+		t.check(Reactions.from_json(bad).is_empty(), "react: a damaged entry is dropped")
 
 
 static func _cost(t: TestRun) -> void:
@@ -254,3 +324,10 @@ static func _cost(t: TestRun) -> void:
 	var t0 := Time.get_ticks_usec()
 	DoorwayFinder.find(p.view(), Rect2i(-40, -40, 81, 81))
 	print("  PERF react: whole 40 x 40 m square painted, %d reads, %.1f ms" % [_reads, (Time.get_ticks_usec() - t0) / 1000.0])
+	var file := BuildingExport.parse(TestRun.fixture("tavern"))
+	var w := file.world
+	var k: int = w.walls.keys()[0]
+	print("  PERF react: tavern, one wall out %.2f ms with no path, " % TestRun.time(w.carve.bind([k])))
+	w.undo()
+	_stroke(w, -39, -34)
+	print("  PERF react: %.2f ms with a path in the world" % TestRun.time(w.carve.bind([k])))

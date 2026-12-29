@@ -61,6 +61,10 @@ func is_untouched() -> bool:
 	return _raised == 0 and _painted == 0
 
 
+func is_unpainted() -> bool:
+	return _painted == 0
+
+
 func index(i: int, j: int) -> int:
 	return j * n + i
 

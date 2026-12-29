@@ -108,6 +108,7 @@ static func to_json(file: BuildingFile) -> Dictionary:
 		o["vines"] = file.vines
 	var save := world.serialize()
 	save.erase("terrain")  # the games stand buildings on their own ground
+	save.erase("reactions")  # without the path they would close again; the doorways stay
 	_bake_roofs(world, save.cells)
 	o["world"] = save
 	if not world.roofs.is_empty():

@@ -9,9 +9,9 @@ const BAKED_ROOF_SHAPE := "roof"
 const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
 const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
-const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links"]
+const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"reactions"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links"]
+	"decor", "markers", "roofs", "stations", "links", "reactions"]
 
 
 ## Output of one machine part feeds another. Port is "" except "reset" on a latch.
@@ -35,6 +35,10 @@ class EditRecord:
 	var ground := {}
 	## Machine parts that had something to hold on to before the ground moved.
 	var mounted: Array[int] = []
+	## A stamp or a dig: nothing opens or closes by itself.
+	var quiet := false
+	## Its openings are already dealt with.
+	var reacted := false
 
 
 # Undo shares list entries with the live lists. So an edit replaces a decor entry,
@@ -54,6 +58,12 @@ var roofs: Array = []:
 				_roof_defs[i] = r
 ## Signal links between machine parts (decor ids), see LogicSim.
 var links: Array = []
+## Doorways the building made by itself, see Reactions.
+var reactions: Array = []
+## Off: paths open and close nothing. What has already opened stays.
+var react := true
+## Why the last edit left a wall alone where a path calls for a doorway.
+var react_notes: Array[String] = []
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -92,6 +102,7 @@ func _set_node(k: int, v: RefCounted) -> void:
 ## Close the edit. Returns the nodes that collapsed.
 func _commit() -> Array[int]:
 	var r := _rec
+	_react(r)
 	_drop_fallen_machines(r)
 	_rec = null
 	for list in TRACKED:
@@ -400,6 +411,166 @@ func add_links(more: Array, ids: Variant = null) -> void:
 			links.append(LogicLink.new(from, to, l.port))
 
 
+# ---------- reactions ----------
+## Let the building answer an edit, inside the edit's own undo step.
+func _react(r: EditRecord) -> void:
+	if r.reacted:
+		return
+	react_notes = []
+	_keep_hand_edits(r)
+	if r.quiet or not react or absf(terrain.res - Catalog.CELL) > 1e-9:
+		return
+	if terrain.is_unpainted() and reactions.is_empty():
+		return
+	var area := _edited_area(r)
+	if area.has_area():
+		_react_in(area)
+
+
+func _react_in(area: Rect2i) -> void:
+	var plan := Reactions.plan(reactions, _path_view(), area)
+	for old in plan.forget + plan.close:
+		reactions.erase(old)
+	if not plan.close.is_empty():
+		for old in plan.close:
+			_close(old)
+		_settle()
+	for site in plan.open:
+		if not _open(site):
+			site.refused = "Part of the building would fall without that wall"
+			plan.refused.append(site)
+	for site in plan.refused:
+		if not site.refused in react_notes:
+			react_notes.append(site.refused)
+
+
+## An opening whose blocks or door the player changed by hand is theirs from then on.
+func _keep_hand_edits(r: EditRecord) -> void:
+	for i in reactions.size():
+		var made: Reactions.Reaction = reactions[i]
+		if made.before.keys().any(func(k: int) -> bool: return r.before.has(k)) \
+				or made.doors.any(func(id: int) -> bool: return r.before.has(NodeKey.piece(id))):
+			reactions[i] = made.as_plain()
+
+
+## Grid points an edit may matter to.
+func _edited_area(r: EditRecord) -> Rect2i:
+	var lo := Vector2i(1 << 20, 1 << 20)
+	var hi := -lo
+	for id: int in r.ground:
+		# The path may already have touched a wall, and only now be long enough.
+		var p := Vector2i(id % terrain.n + roundi(terrain.ox / terrain.res), id / terrain.n + roundi(terrain.oz / terrain.res))
+		lo = lo.min(p - Vector2i(8, 8))
+		hi = hi.max(p + Vector2i(8, 8))
+	for k in r.before:
+		if NodeKey.is_piece(k):
+			continue
+		var at := NodeKey.cell_of(k if k >= 0 else (-k - 1) >> 1)
+		lo = lo.min(Vector2i(at.x - 3, at.z - 3))
+		hi = hi.max(Vector2i(at.x + 4, at.z + 4))
+	return Rect2i(lo, hi - lo + Vector2i.ONE) if hi.x >= lo.x else Rect2i()
+
+
+func _path_view() -> DoorwayFinder.View:
+	const PATH := 4  # its place in Terrain.LAYERS
+	var v := DoorwayFinder.View.new()
+	v.cells = cells
+	v.walls = walls
+	v.ground = terrain.height_at
+	var i0 := roundi(terrain.ox / terrain.res)
+	var j0 := roundi(terrain.oz / terrain.res)
+	var n := terrain.n
+	var layer := terrain.layer
+	v.is_path = func(x: int, z: int) -> bool:
+		var i := x - i0
+		var j := z - j0
+		return i >= 0 and j >= 0 and i < n and j < n and layer[j * n + i] == PATH
+	var own := {}
+	for made: Reactions.Reaction in reactions:
+		for id in made.doors:
+			own[id] = true
+	v.blocked = func(box: AABB) -> bool:
+		for id in pieces:
+			if not own.has(id) and box.intersects(pieces[id].box):
+				return true
+		return decor.any(func(d: Variant) -> bool:
+			var b := DecorShape.bounds(d)
+			return DecorShape.has_bounds(b) and box.intersects(b))
+	v.covered = func(x: float, y: float, z: float) -> bool:
+		for roof in roof_defs():
+			if roof.top_at(x, z) >= y:
+				return true
+		for id in pieces:
+			var b := pieces[id].box
+			if b.end.y >= y and x > b.position.x and x < b.end.x and z > b.position.z and z < b.end.z:
+				return true
+		return false
+	return v
+
+
+## Cut an opening, and hang the door if it is one. False when something would fall:
+## then nothing has changed.
+func _open(site: DoorwayFinder.Site) -> bool:
+	update_support()
+	var weak := _weak.duplicate()
+	var made := Reactions.Reaction.new()
+	made.site = site
+	for k in site.keys:
+		if has(k):
+			made.before[k] = node_of(k)
+			_set_node(k, null)
+	if site.kind == DoorwayFinder.Kind.DOOR:
+		var id := next_piece_id
+		_set_node(NodeKey.piece(id), PieceNode.new("doorOpen" if site.width == 2 else "doorOpenWide", "wood",
+				site.box().get_center(), (0.0 if site.dir > 0 else PI) if site.axis == 0 else site.dir * PI / 2))
+		made.doors.append(id)
+	update_support()
+	if _weak.keys().any(func(k: int) -> bool: return not weak.has(k)):
+		_close(made)
+		update_support()
+		return false
+	reactions.append(made)
+	return true
+
+
+## Put back what stood in an opening.
+func _close(made: Reactions.Reaction) -> void:
+	for id in made.doors:
+		if pieces.has(id):
+			_put_back(NodeKey.piece(id), null)
+	for k in made.before:
+		if not has(k):
+			_put_back(k, made.before[k])
+
+
+## As _set_node, but a node that ends up as the edit found it is no change.
+func _put_back(k: int, v: RefCounted) -> void:
+	_set_node(k, v)
+	if is_same(_rec.before[k], v):
+		_rec.before.erase(k)
+		_rec.after.erase(k)
+
+
+func reaction_at(point: Vector3) -> Reactions.Reaction:
+	return Reactions.at(reactions, point)
+
+
+## Turn an automatic doorway back into the wall it was, and leave that spot plain; on
+## a plain spot, let it react again. One undo step.
+func toggle_plain(made: Reactions.Reaction) -> void:
+	_begin()
+	_rec.reacted = true
+	react_notes = []
+	reactions.erase(made)
+	if made.plain:
+		_react_in(Reactions.footprint(made.site).grow(3))
+	else:
+		_close(made)
+		reactions.append(made.as_plain())
+		_settle()
+	_commit()
+
+
 # ---------- terrain ----------
 var _stroke: Variant = null  # vertex edits of the open stroke
 var _stroke_decor: Array[int] = []
@@ -512,6 +683,7 @@ func dig_cellar(xa: int, za: int, xb: int, zb: int, depth_cells: int, mat: Strin
 		return "That is too deep."
 
 	_begin()
+	_rec.quiet = true
 	update_support()
 	var weak := _weak.duplicate()  # what would fall anyway
 	_rec.mounted = _mounted_parts()
@@ -690,6 +862,7 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 	var shift := NodeKey.cell(by.x, by.y, by.z) - NodeKey.cell(0, 0, 0)
 	var move := Vector3(by) * C
 	_begin()
+	_rec.quiet = true
 	if not part.dug.is_empty():
 		_rec.mounted = _mounted_parts()
 		var loose := _ground_decor()
@@ -784,6 +957,8 @@ func serialize(include_extra := true) -> Dictionary:
 	if not links.is_empty():
 		save["links"] = links.map(func(l: LogicLink) -> Array:
 			return [l.from, l.to] if l.port == "" else [l.from, l.to, l.port])
+	if not reactions.is_empty():
+		save["reactions"] = Reactions.to_json(reactions)
 	if include_extra:
 		save.merge(extra_fields.duplicate(true), true)
 	return save
@@ -838,6 +1013,7 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	reactions = Reactions.from_json(data.get("reactions"))
 	extra_fields = {}
 	for key: String in data:
 		if not key in SAVE_FIELDS and not (key == "terrain" and ground != null):

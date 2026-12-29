@@ -7,7 +7,7 @@ extends RefCounted
 ## the ground stores its layers. For a wall along x, "along" is x and "across" is z; for
 ## a wall along z it is the other way round. A lane is one cell of a wall's length.
 
-const CELL := 0.5
+const CELL := Catalog.CELL
 const DOOR_ROWS := 4 ## 2 m
 const MAX_RUN := 14 ## A path touching more wall than this runs beside it, not into it.
 const MAX_THICK := 2
@@ -69,21 +69,12 @@ class Site:
 			and base < o.base + o.rows and o.base < base + rows
 
 
-# Same packing as NodeKey: cells >= 0, edge walls < 0.
-static func cell_key(x: int, y: int, z: int) -> int:
-	return ((x + 1024) * 2048 + z + 1024) * 512 + y + 128
-
-
-static func wall_key(x: int, y: int, z: int, axis: int) -> int:
-	return -(cell_key(x, y, z) * 2 + axis + 1)
-
-
 static func _cell(axis: int, along: int, y: int, across: int) -> int:
-	return cell_key(along, y, across) if axis == 0 else cell_key(across, y, along)
+	return NodeKey.cell(along, y, across) if axis == 0 else NodeKey.cell(across, y, along)
 
 
 static func _wall(axis: int, along: int, y: int, line: int) -> int:
-	return wall_key(along, y, line, 0) if axis == 0 else wall_key(line, y, along, 1)
+	return NodeKey.wall(along, y, line, 0) if axis == 0 else NodeKey.wall(line, y, along, 1)
 
 
 ## Openings called for by the path inside `area` (grid points, end exclusive).
@@ -270,11 +261,24 @@ static func _fit(view: View, axis: int, dir: int, line: int, start: int, width: 
 			for k in _keys(s, lane, y):
 				if view.solid(k):
 					s.keys.append(k)
-	# Reach a little past both faces: what hangs on the wall counts too.
-	var room := s.box().grow(0.05)
-	if view.blocked.is_valid() and view.blocked.call(room):
-		s.refused = "Something is attached where the doorway would go"
+	if view.blocked.is_valid() and view.blocked.call(_way_through(s)):
+		s.refused = "Something is in the way of the doorway"
 	return s
+
+
+## The room a person needs: the opening, what hangs on either face, and a step inside.
+## It starts above the floor, so rugs and floor boards don't count.
+static func _way_through(s: Site) -> AABB:
+	var box := s.box().grow(0.05)
+	box.position.y += 0.15
+	box.size.y -= 0.2
+	var step := Vector3(0, 0, 0.5 * s.dir) if s.axis == 0 else Vector3(0.5 * s.dir, 0, 0)
+	return box.merge(AABB(box.position + step, box.size))
+
+
+## Is there still wall on either side? Without it there is nothing to open or close.
+static func framed(view: View, s: Site) -> bool:
+	return _stands(view, s, s.start - 1, s.base) or _stands(view, s, s.start + s.width, s.base)
 
 
 static func _keys(s: Site, lane: int, y: int) -> PackedInt64Array:
