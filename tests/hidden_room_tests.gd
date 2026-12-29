@@ -1,4 +1,4 @@
-# Room settings and hidden rooms, on hand-made rooms: no detection needed.
+# Room settings and hidden rooms, on hand-made rooms and on a detected one.
 class_name HiddenRoomTests
 extends RefCounted
 
@@ -26,42 +26,63 @@ static func run(t: TestRun) -> void:
 	_settings(t)
 	_hidden(t)
 	_mesh(t)
+	_detected(t)
 
 
 static func _settings(t: TestRun) -> void:
-	var s := RoomSettings.new()
+	var w := BuildWorld.new()
+	var s := RoomSettings.new(w)
 	var a := _room(0, 0, 10, 8)
 	var b := _room(10, 0, 20, 8)
 	var up := _room(0, 0, 10, 8, 8)
-	s.resolve(_list([a, b, up]))
+	var all := _list([a, b, up])
+	s.resolve(all)
 	s.set_value(a, "hidden", true)
 	s.set_value(a, "mood", {fog = 0.5})
 	s.set_value(b, "mood", {fog = 0.1})
-	t.check(s.entries.size() == 2, "settings: one entry per room")
+	t.check(w.room_settings.size() == 2, "settings: one entry per room")
 	t.check(s.get_value(a, "hidden") == true and s.get_value(b, "hidden", false) == false
 		and s.get_value(up, "hidden") == null, "settings: stay in their own room and storey")
 
-	var saved: Variant = JSON.parse_string(JSON.stringify(s.to_json()))
-	var loaded := RoomSettings.new()
-	loaded.from_json(saved)
-	t.check(loaded.to_json() == s.to_json(), "settings: survive a save")
-	loaded.from_json([1, {}, {at = [1, 2]}, {at = ["a", 0, 0], hidden = true}, {at = [1, 1, 1]}, null])
-	t.check(loaded.entries.is_empty(), "settings: malformed entries are skipped")
-	loaded.from_json(null)
-	t.check(loaded.entries.is_empty(), "settings: old files have none")
+	s.set_value(a, "mood", {fog = 0.7})
+	w.undo()
+	s.resolve(all)
+	t.check(s.get_value(a, "mood").fog == 0.5 and s.get_value(a, "hidden") == true, "settings: undo a change")
+	w.undo()
+	w.undo()
+	s.resolve(all)
+	t.check(s.get_value(b, "mood") == null and s.get_value(a, "mood") == null
+		and s.get_value(a, "hidden") == true, "settings: undo one step at a time")
+	w.undo()
+	t.check(w.room_settings.is_empty() and not w.can_undo(), "settings: undo to nothing")
+	for i in 3:
+		w.redo()
+	s.resolve(all)
+	t.check(s.get_value(b, "mood").fog == 0.1 and s.get_value(a, "mood").fog == 0.5, "settings: redo")
+	s.set_value(b, "mood", null)
+	t.check(w.room_settings.size() == 1, "settings: an empty entry goes")
+	w.undo()
+
+	var loaded := BuildWorld.new()
+	loaded.load_save(JsonText.parse(JsonText.stringify(w.serialize())))
+	t.check(loaded.room_settings == w.room_settings and loaded.extra_fields.is_empty(), "settings: survive a save")
+	t.check(RoomSettings.read([1, {}, {at = [1, 2]}, {at = ["a", 0, 0], hidden = true}, {at = [1, 1, 1]}, null]).is_empty(),
+		"settings: malformed entries are skipped")
+	t.check(not BuildWorld.new().serialize().has("roomSettings"), "settings: no field without any")
 
 	s.resolve(_list([]))
-	t.check(s.entries.size() == 2 and s.get_value(a, "hidden") == null, "settings: sleep without their room")
+	t.check(w.room_settings.size() == 2 and s.get_value(a, "hidden") == null, "settings: sleep without their room")
 	var again := _room(0, 0, 10, 8)
 	s.resolve(_list([again]))
 	t.check(s.get_value(again, "hidden") == true, "settings: come back with it")
-	again.cells.erase(Vector2i(s.entries[0].at[0], s.entries[0].at[2]))
+	again.cells.erase(Vector2i(w.room_settings[0].at[0], w.room_settings[0].at[2]))
 	s.resolve(_list([again]))
 	t.check(s.get_value(again, "hidden") == true, "settings: a pillar on the anchor changes nothing")
 	var left := _room(0, 0, 4, 8) # a new wall runs over the anchor
 	var right := _room(6, 0, 10, 8)
-	var walled := RoomSettings.new()
-	walled.from_json([{at = [5, 1, 4], hidden = true, mood = {fog = 0.9}}, {at = [8, 1, 4], mood = {fog = 0.3}}])
+	var other := BuildWorld.new()
+	other.room_settings = [{at = [5, 1, 4], hidden = true, mood = {fog = 0.9}}, {at = [8, 1, 4], mood = {fog = 0.3}}]
+	var walled := RoomSettings.new(other)
 	walled.resolve(_list([left, right]))
 	t.check(walled.get_value(right, "mood").fog == 0.3, "settings: a near entry never overrides a room's own")
 	t.check(walled.get_value(right, "hidden") == true and walled.get_value(left, "hidden") == null,
@@ -70,18 +91,41 @@ static func _settings(t: TestRun) -> void:
 	s.resolve(_list([merged]))
 	t.check(s.get_value(merged, "mood").fog == 0.5, "settings: the first entry wins in a merged room")
 	s.set_value(merged, "mood", null)
-	t.check(s.get_value(merged, "mood") == null and s.entries.size() == 1, "settings: clearing clears both")
+	t.check(s.get_value(merged, "mood") == null and w.room_settings.size() == 1, "settings: clearing clears both")
 
-	var cut := s.cut_out(Vector3i(0, 0, 0), Vector3i(10, 6, 8))
-	t.check(cut.size() == 1 and s.cut_out(Vector3i(0, 2, 0), Vector3i(10, 6, 8)).is_empty(),
-		"settings: a copy takes what is inside")
-	var at := Vector2i(cut[0].at[0], cut[0].at[2])
-	for turn: Array in [[0, at], [1, Vector2i(-at.y - 1, at.x)], [2, -at - Vector2i.ONE], [3, Vector2i(at.y, -at.x - 1)]]:
-		var other := RoomSettings.new()
-		other.stamp(cut, turn[0], Vector3i(5, 1, 7))
-		other.stamp(cut, turn[0], Vector3i(5, 1, 7))
-		t.check(other.entries.size() == 1 and other.entries[0].at == [turn[1].x + 5, 2, turn[1].y + 7]
-			and other.entries[0].hidden == true, "settings: stamped at turn %d" % turn[0])
+
+## The hut of the room tests with a door in its south wall, found, copied and exported.
+static func _detected(t: TestRun) -> void:
+	var w := RoomTests._hut()
+	RoomTests._cut(w, 2, 0, 4, 0, 1, 4)
+	w.place_decor(MachineCatalog.part_json("mech_door", Vector3(1.5, 0.5, 0), 0.0))
+	var found := Rooms.new(w)
+	found.find()
+	var s := RoomSettings.new(w)
+	s.resolve(found.list)
+	t.check(found.list.size() == 1, "hidden: the hut is a room")
+	if found.list.is_empty():
+		return
+	s.set_value(found.list[0], "hidden", true)
+	var h := HiddenRooms.new()
+	h.update(found.list, s, w.decor)
+	t.check(h.doors_of(found.list[0]).size() == 1, "hidden: a real door belongs to a real room")
+	t.check(HiddenRoomView.mesh_of(found.list[0], found.list).get_aabb().end.y == 3.5, "hidden: cover reaches the real ceiling")
+
+	var keys := w.cells.keys() + w.walls.keys()
+	var part := Blueprint.parse(Blueprint.make(w, keys, "Hut").to_text())
+	for r in 4:
+		var there := BuildWorld.new()
+		there.stamp(part.turn(r), Vector3i(20, 0, 30))
+		var rooms := Rooms.new(there)
+		rooms.find()
+		var set_there := RoomSettings.new(there)
+		set_there.resolve(rooms.list)
+		var copy := HiddenRooms.new()
+		copy.update(rooms.list, set_there, there.decor)
+		t.check(copy.rooms.size() == 1 and copy.doors.size() == 1, "hidden: a blueprint keeps it at turn %d" % r)
+		there.undo()
+		t.check(there.room_settings.is_empty(), "hidden: undoing the stamp takes it away at turn %d" % r)
 
 
 static func _hidden(t: TestRun) -> void:
@@ -91,7 +135,7 @@ static func _hidden(t: TestRun) -> void:
 	var c := _room(20, 0, 30, 8)
 	var up := _room(0, 0, 10, 8, 8)
 	var all := _list([a, b, c, up])
-	var s := RoomSettings.new()
+	var s := RoomSettings.new(BuildWorld.new())
 	s.resolve(all)
 	for room in [b, c, up]:
 		s.set_value(room, "hidden", true)

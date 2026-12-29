@@ -3,7 +3,7 @@
 class_name HiddenRoomView
 extends Node3D
 
-const C := 0.5
+const C := Catalog.CELL
 const INSET := 0.12 ## sides stand back from the wall's middle, clear of a shut door
 const FADE := 0.5
 const OPEN_SKY := 3.0 ## cover height where there is no ceiling

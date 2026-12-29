@@ -4,24 +4,28 @@
 # floor cell: {at: [x, y, z], hidden: true, mood: {...}}, half-metre cells, y = the floor.
 # It belongs to the room on that floor. When the room goes, the entry sleeps, and comes
 # back with the room. Every feature owns one key and leaves the others alone.
+# The entries live in BuildWorld.room_settings, which saves and undoes them.
 class_name RoomSettings
 extends RefCounted
 
-const C := 0.5 # Catalog cell size
+const C := Catalog.CELL
 ## Cells. Something built on the anchor cell itself must not put the entry to sleep.
 const REACH := 2
 
-var entries: Array[Dictionary] = []
-
+var _world: BuildWorld
 var _of := {} # Rooms.Room -> its entries, in list order
 static var _near: Array[Vector2i] = [] # offsets within REACH, nearest first
+
+
+func _init(world: BuildWorld) -> void:
+	_world = world
 
 
 ## Match the entries to the rooms. Call after each detection, and after an undo or load.
 func resolve(rooms: Array[Rooms.Room]) -> void:
 	_of.clear()
 	var near: Array[Dictionary] = []
-	for e in entries:
+	for e: Dictionary in _world.room_settings:
 		if not _give(e, rooms, [Vector2i.ZERO]):
 			near.append(e)
 	# After the exact ones, so that they can't override a room's own settings.
@@ -59,26 +63,41 @@ func get_value(room: Rooms.Room, key: String, default: Variant = null) -> Varian
 	return default
 
 
-## null clears the key. Goes through the world's edit step, so that undo covers it.
+## One undo step. null clears the key. Needs no new resolve.
 func set_value(room: Rooms.Room, key: String, value: Variant) -> void:
 	var mine: Array = _of.get(room, [])
 	if value == null: # from all of them, or the next one in line would take over
-		for e: Dictionary in mine.duplicate():
-			e.erase(key)
-			if e.size() == 1:
-				entries.erase(e)
-				mine.erase(e)
+		_replace(room, mine.filter(func(e: Dictionary) -> bool: return e.has(key)), key, null)
 		return
-	for e: Dictionary in mine:
-		if e.has(key):
-			e[key] = value
-			return
-	if mine.is_empty():
+	var with := mine.filter(func(e: Dictionary) -> bool: return e.has(key))
+	if with.is_empty():
+		with = mine
+	if with.is_empty():
 		var m := room.middle()
-		mine.append({at = [floori(m.x / C), roundi(room.floor_y / C), floori(m.z / C)]})
-		entries.append(mine[0])
-		_of[room] = mine
-	mine[0][key] = value
+		with = [{at = [floori(m.x / C), roundi(room.floor_y / C), floori(m.z / C)]}]
+	_replace(room, [with[0]], key, value)
+
+
+# Undo shares the entries with the live list, so changed ones are swapped for copies.
+func _replace(room: Rooms.Room, old: Array, key: String, value: Variant) -> void:
+	var list: Array = _world.room_settings.duplicate()
+	var mine: Array = _of.get(room, []).duplicate()
+	for e: Dictionary in old:
+		var copy := e.duplicate()
+		if value == null:
+			copy.erase(key)
+		else:
+			copy[key] = value
+		for into: Array in [list, mine]:
+			var i := into.find_custom(func(x: Dictionary) -> bool: return is_same(x, e))
+			if copy.size() == 1:
+				into.remove_at(i)
+			elif i < 0:
+				into.append(copy)
+			else:
+				into[i] = copy
+	_of[room] = mine
+	_world.set_room_settings(list)
 
 
 ## Every setting of a room, for the export.
@@ -97,49 +116,33 @@ func anchor(room: Rooms.Room) -> Vector3i:
 
 
 # ---------- saving and copying ----------
-func to_json() -> Array:
-	return entries.duplicate(true)
-
-
-## Skips anything malformed: files get edited by hand.
-func from_json(data: Variant) -> void:
-	entries.clear()
-	_of.clear()
-	if data is not Array:
-		return
-	for e: Variant in data:
-		if e is Dictionary and e.get("at") is Array and e.at.size() == 3 and e.size() > 1 \
-				and e.at.all(func(v: Variant) -> bool: return v is int or v is float):
-			var copy: Dictionary = e.duplicate(true)
-			copy.at = [int(e.at[0]), int(e.at[1]), int(e.at[2])]
-			entries.append(copy)
-
-
-## The entries inside a box of cells (end not included), counted from its low corner.
-func cut_out(from: Vector3i, end: Vector3i) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for e in entries:
-		var at := Vector3i(e.at[0], e.at[1], e.at[2])
-		if at == at.clamp(from, end - Vector3i.ONE):
-			var copy := e.duplicate(true)
-			copy.at = [at.x - from.x, at.y - from.y, at.z - from.z]
-			out.append(copy)
-	return out
-
-
-## Adds copied entries, turned like QuarterTurn.cell and then moved. They replace what
-## is anchored on the same cells.
-func stamp(copies: Array[Dictionary], turn: int, by: Vector3i) -> void:
-	for e in copies:
+## The entries of a file, without anything malformed: files get edited by hand.
+static func read(data: Variant) -> Array:
+	return JsonText.list(data).filter(func(e: Variant) -> bool:
+		return e is Dictionary and e.size() > 1 and BuildWorld._is_row(e.get("at"), 0, 3)
+	).map(func(e: Dictionary) -> Dictionary:
 		var copy := e.duplicate(true)
-		var x: int = e.at[0]
-		var z: int = e.at[2]
-		for i in posmod(turn, 4):
-			var old_x := x
-			x = -z - 1
-			z = old_x
-		copy.at = [x + by.x, e.at[1] + by.y, z + by.z]
-		for i in range(entries.size() - 1, -1, -1):
-			if entries[i].at == copy.at:
-				entries.remove_at(i)
-		entries.append(copy)
+		copy.at = [int(e.at[0]), int(e.at[1]), int(e.at[2])]
+		return copy)
+
+
+## Copies, turned and then shifted in cells.
+static func move(entries: Array, r: int, by: Vector3i) -> Array:
+	return entries.map(func(e: Dictionary) -> Dictionary:
+		var copy := e.duplicate(true)
+		var to := QuarterTurn.cell(e.at[0], e.at[2], r)
+		copy.at = [to.x + by.x, e.at[1] + by.y, to.y + by.z]
+		return copy)
+
+
+## Those anchored in a box of cells, upper corner left out.
+static func within(entries: Array, lo: Vector3i, hi: Vector3i) -> Array:
+	return entries.filter(func(e: Dictionary) -> bool:
+		var at := Vector3i(e.at[0], e.at[1], e.at[2])
+		return at == at.clamp(lo, hi - Vector3i.ONE))
+
+
+## Both lists; a new entry replaces one on the same cell.
+static func join(old: Array, new: Array) -> Array:
+	return old.filter(func(e: Dictionary) -> bool:
+		return not new.any(func(n: Dictionary) -> bool: return n.at == e.at)) + new

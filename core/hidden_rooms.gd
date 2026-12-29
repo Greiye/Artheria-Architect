@@ -7,7 +7,7 @@ extends RefCounted
 
 const KEY := "hidden" ## in RoomSettings
 const DOORS: Array[String] = ["mech_door", "mech_portcullis"]
-const C := 0.5
+const C := Catalog.CELL
 const OPEN := 0.02 ## openness from which one can see in
 ## How far in front of and behind a door its rooms start: thin walls, then block walls.
 const STEPS: Array[float] = [0.3, 0.55, 0.8]
@@ -31,17 +31,17 @@ func update(all: Array[Rooms.Room], settings: RoomSettings, decor: Array) -> voi
 	if rooms.is_empty():
 		return
 	for d: Variant in decor:
-		if d is Dictionary and DOORS.has(d.get("type", "")):
+		if DOORS.has(DecorShape.type_of(d)):
 			var beside := rooms_beside(d, rooms)
 			if not beside.is_empty():
-				doors[int(d.get("id", 0))] = beside
+				doors[DecorShape.id_of(d)] = beside
 
 
 ## The rooms a door leads to: none, one or two.
 static func rooms_beside(door: Dictionary, among: Array[Rooms.Room]) -> Array[Rooms.Room]:
 	var out: Array[Rooms.Room] = []
-	var pos := Vector3(door.pos.x, door.pos.y, door.pos.z)
-	var yaw: float = door.get("yaw", 0.0)
+	var pos := DecorShape.pos_of(door)
+	var yaw := DecorShape.yaw_of(door)
 	for side: float in [1.0, -1.0]:
 		var found: Rooms.Room = null
 		for step in STEPS:
