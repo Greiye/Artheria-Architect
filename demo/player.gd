@@ -5,6 +5,8 @@ extends CharacterBody3D
 
 const START := Vector3(0, 0.5, 0.6)
 
+const CLIMB := 2.2
+
 var m: Main
 var playing := false
 var start := START
@@ -15,11 +17,14 @@ var _view := {}
 var _hint := ""
 var _hand := Node3D.new()
 var _jump := false
+var _ladders: Array[Ladders.Run] = []
 
 
 func _init(main: Main) -> void:
 	m = main
 	visible = false
+	floor_max_angle = deg_to_rad(50)  # stairs are 45 degrees, right at the default limit
+	floor_block_on_wall = false  # or the edge where stairs meet a floor stops the climb
 	add_child(Pawn.body(Color(0.15, 0.72, 0.68)))
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -47,6 +52,7 @@ func play() -> void:
 	get_viewport().gui_release_focus()
 	playing = true
 	m.make_solid()
+	_ladders = Ladders.runs(m.world.pieces.values())
 	position = start
 	position.y = maxf(start.y, m.world.terrain.height_at(start.x, start.z) + 0.05)
 	velocity = Vector3.ZERO
@@ -57,7 +63,7 @@ func play() -> void:
 	m.camera.look()
 	m.tools.cancel()
 	m.ui.refresh_buttons()
-	m.say("Play: WASD move · Shift sprint · Space jump · E use or pick/drop · Esc return to build")
+	m.say("Play: WASD move, into a ladder to climb · Shift sprint · Space jump · E use or pick/drop · Esc return to build")
 
 
 ## Back to building. Without restore, for when another building takes its place.
@@ -125,6 +131,10 @@ func _physics_process(delta: float) -> void:
 	if _jump and is_on_floor():
 		velocity.y = 5.5
 	_jump = false
+	var ladder := Ladders.held(_ladders, position)
+	if ladder != null:  # walk at it to climb; let go and slide down slowly
+		var to := Vector3(ladder.x - position.x, 0, ladder.z - position.z).normalized()
+		velocity.y = CLIMB if move.dot(to) > 0.5 else maxf(velocity.y, -CLIMB)
 	move_and_slide()
 	if move != Vector3.ZERO:
 		rotation.y = atan2(-move.x, -move.z)

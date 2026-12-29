@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _builds, _edits, _furnishes, _shapes_ground, _roofs_and_blueprints, _machines,
-			_pawn, _plays, _saves]:
+			_pawn, _plays, _climbs, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -103,7 +103,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "features", "roofkit", "rotation"]:
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
 		t.check(m.blocks.triangles > 0 and m.world.dirty_chunks.is_empty(), "%s: opens and is drawn" % name)
@@ -345,6 +345,57 @@ func _plays() -> void:
 	t.check(m.player.is_on_floor() and absf(m.player.position.y) < 0.05, "play: stands on the ground outside")
 	await _key(KEY_ESCAPE)
 	t.check(not m.player.playing and TestRun.canon(m.world.serialize()) == before, "play: leaving puts everything back")
+
+
+func _climbs() -> void:
+	# A template placed by hand, and the pawn sent to bed on an upper floor.
+	_empty({dist = 45.0})
+	m.tools.pick(Kind.BLUEPRINT, "Four-story house")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.pieces.size() == 27 and m.world.decor.size() == 14, "template: one click places the house")
+	m.pawn.put(Vector3(-2, 0, 8))
+	m.segment = 7
+	m.advance_segment()
+	await _arrival()
+	t.check(m.pawn._cut_off.is_empty() and absf(m.pawn._floor - 6.5) < 0.1, "template: the pawn walks upstairs to bed (%.1f m)" % m.pawn._floor)
+	m.segment = 0
+
+	# Up the first flight, which rises towards +x from (-1, 0.5, -3).
+	m.player.toggle()
+	m.camera.yaw = -PI / 2  # looking along +x
+	m.camera.look()
+	m.player.position = Vector3(-2, 0.55, -3)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(130)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.y > 3.4, "play: up the stairs to the first floor (%.1f m)" % m.player.position.y)
+	# The ladder from the top floor to the roof, at (4, -3.9).
+	m.camera.yaw = 0  # looking along -z
+	m.camera.look()
+	m.player.position = Vector3(4, 9.55, -2.5)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(150)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.y > 12.4, "play: up the ladder (%.1f m)" % m.player.position.y)
+	await _hold(KEY_S, true)
+	await _frames(20)
+	await _hold(KEY_S, false)
+	await _frames(20)
+	t.check(m.player.is_on_floor() and absf(m.player.position.y - 12.5) < 0.05 and m.player.position.z > -3,
+			"play: and off it onto the roof (%.1v)" % m.player.position)
+	await _key(KEY_ESCAPE)
+
+	_empty()
+	m.tools.pick(Kind.WALL, "wall")
+	await _drag(Vector3(-2, 0, 0), Vector3(2, 0, 0))
+	m.tools.pick(Kind.PIECE, "ladder")
+	await _click(Vector3(0.1, 1.2, 0.075))
+	await _click(Vector3(1.1, 0, 0.3))
+	var ladders: Array = m.world.pieces.values()
+	t.check(ladders.size() == 2 and ladders.all(func(p: BuildWorld.PieceNode) -> bool:
+		return absf(p.pos.z - 0.125) < 1e-3 and absf(p.pos.y - 1) < 1e-3), "ladder: leans on the wall clicked, or beside the floor clicked")
 
 
 func _saves() -> void:

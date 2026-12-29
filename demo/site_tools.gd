@@ -238,7 +238,7 @@ func _roof_over(keys: Dictionary[int, bool], rect := Rect2()) -> RoofDef:
 ## Shift in cells that sets the chosen blueprint down at the cursor, or null.
 func _landing(hit: Picker.Hit) -> Variant:
 	const C := Catalog.CELL
-	var blueprint: Blueprint = blueprints.items.get(m.tools.id)
+	var blueprint: Blueprint = blueprints.find(m.tools.id)
 	if blueprint == null:
 		return null
 	var want := [m.tools.quarter_turns(), m.tools.id]

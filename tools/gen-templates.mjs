@@ -1,5 +1,5 @@
 // Writes the built-in building templates: ordinary blueprint files (core/Blueprint, format
-// "building-blueprint" v1) in assets/templates/. Run: node tools/gen-templates.mjs
+// "building-blueprint" v1) in assets/templates/. The file name is the name in the list. Run: node tools/gen-templates.mjs
 // Units are 0.5 m cells for blocks and walls, metres for pieces and furniture.
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -52,7 +52,7 @@ class Plan {
       x += r; y += r;
     }
   }
-  save(file, name, sx, sz) {
+  save(name, sx, sz) {
     const o = {
       format: 'building-blueprint', version: 1, name, size: [sx, sz],
       cells: [...this.cells.values()], walls: [...this.walls.values()], pieces: this.pieces,
@@ -60,8 +60,8 @@ class Plan {
     };
     const dir = new URL('../assets/templates/', import.meta.url);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(new URL(file, dir), JSON.stringify(o) + '\n');
-    console.log(`${file}: ${this.cells.size} cells, ${this.walls.size} walls, ${this.pieces.length} pieces, ${this.decor.length} furniture`);
+    writeFileSync(new URL(`${encodeURIComponent(name)}.blueprint.json`, dir), JSON.stringify(o) + '\n');
+    console.log(`${name}: ${this.cells.size} cells, ${this.walls.size} walls, ${this.pieces.length} pieces, ${this.decor.length} furniture`);
   }
 }
 
@@ -120,7 +120,7 @@ function fourStory() {
   p.put('bed', 1, top(3), 6.75, 2, 2, 4, 0.6);
   p.put('bookshelf', 9.5, top(3), 6.75, 3, 2, 1, 1.9);
   p.put('table', 7, top(3), 6, 0, 2, 2, 0.78);
-  p.save('four-story-house.blueprint.json', 'Four-story house', W, D);
+  p.save('Four-story house', W, D);
 }
 
 fourStory();

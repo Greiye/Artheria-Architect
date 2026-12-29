@@ -15,8 +15,10 @@ const GROUPS := {
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
+const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, carve a 1 x 1 m hole above it. Ladders stack."
 const STRUCTURE: Array[String] = [
-	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45", "stairs",
+	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45",
+	"stairs", "stairs1", "stairsHalf", "ladder", "ladder3",
 	"gable30", "gable30Block", "gable30Wide", "gable30Half", "gable45", "gable45Block", "gable45Wide",
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
 	"doorFrame", "windowFrame",
@@ -301,7 +303,8 @@ func _tools() -> Array:
 				[Kind.WALL, "wall", "Wall", "Drag between grid points to draw a wall."],
 			]
 			for id in STRUCTURE:
-				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
+				var ladder := Catalog.pieces[id].shape == "ladder"
+				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, LADDER_HINT if ladder else PIECE_HINT])
 		["Build", "Roofs"]:
 			tools = [
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Carve removes a roof."],
@@ -338,6 +341,10 @@ func _tools() -> Array:
 						if def.floor_only else " Click a wall or floor to place.")])
 		["Blueprints", _]:
 			tools = [[Kind.COPY, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room."]]
+			for name: String in m.sites.blueprints.templates():
+				if not m.sites.blueprints.items.has(name):
+					tools.append([Kind.BLUEPRINT, name, name,
+							"Ready-made building. Click to place it, R turns it 90°. Change it like anything you built."])
 			for name: String in m.sites.blueprints.names():
 				tools.append([Kind.BLUEPRINT, name, name, "Click to place it. R turns it 90°."])
 		["Terrain", _]:
@@ -384,7 +391,7 @@ func rebuild_tools() -> void:
 		_tool_grid.add_child(button("Open folder", m.sites.blueprints.show_in_file_manager,
 				"The saved blueprint files, to rename or share"))
 		var trash := button("Delete", m.sites.trash_blueprint, "Move the selected blueprint to the trash")
-		trash.disabled = m.tools.kind != Kind.BLUEPRINT
+		trash.disabled = m.tools.kind != Kind.BLUEPRINT or not m.sites.blueprints.items.has(m.tools.id)
 		_tool_grid.add_child(trash)
 	for tool: Array in _tools():
 		var b := button(tool[2], func() -> void:

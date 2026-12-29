@@ -87,7 +87,7 @@ static func _mesh(t: TestRun) -> void:
 
 
 static func _four_story(t: TestRun) -> void:
-	var bp := Blueprint.parse(TestRun.read("res://assets/templates/four-story-house.blueprint.json"))
+	var bp := Blueprint.parse(TestRun.read("res://assets/templates/Four-story house.blueprint.json"))
 	t.check(bp.error == "", "template: reads as a blueprint")
 	for r in 4:
 		var part := bp.turn(r)

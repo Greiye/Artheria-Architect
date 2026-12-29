@@ -5,7 +5,7 @@
 ## F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|
-## features|roofkit|rotation --building=<file> --tab=<name> --segment=N --use=<ids>
+## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
