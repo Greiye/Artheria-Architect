@@ -56,6 +56,8 @@ func _init(world: BuildWorld, night := false, previous: LogicSim = null) -> void
 		var def := MachineCatalog.def_of(d)
 		if def == null and not MachineCatalog.is_light(DecorShape.type_of(d)):
 			continue
+		if def != null and not def.has_input and not def.has_output:
+			continue  # shafts and cogs know nothing of signals
 		var p := Part.new()
 		p.id = DecorShape.id_of(d)
 		p.type = d.type
@@ -207,6 +209,12 @@ func use(id: int) -> bool:
 ## Someone is, or is no longer, on a pressure plate.
 func set_pressed(id: int, on: bool) -> void:
 	if _index.has(id) and _find(id).kind == MachineCatalog.Kind.PLATE:
+		_set_state(_index[id], on)
+
+
+## A speed sensor's shaft turns, or no longer does. RotationSim calls this.
+func set_sensor(id: int, on: bool) -> void:
+	if _index.has(id) and _find(id).kind == MachineCatalog.Kind.ROTATING and _find(id).def.has_output:
 		_set_state(_index[id], on)
 
 

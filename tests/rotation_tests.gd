@@ -6,7 +6,7 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 
-var _run: Object # a TestRun
+var _run: TestRun
 var decor: Array = []
 var links: Array = []
 
@@ -46,7 +46,7 @@ func fresh() -> void:
 func sim(previous: RotationSim = null) -> RotationSim: return RotationSim.new(decor, links, previous)
 
 
-static func run(t: Object) -> void:
+static func run(t: TestRun) -> void:
 	var all := RotationTests.new()
 	all._run = t
 	all.every()
@@ -64,6 +64,10 @@ func every() -> void:
 	turning()
 	teeth_mesh()
 	demos()
+	in_a_building()
+	stamping()
+	with_logic()
+	pawn_work()
 	scale()
 
 
@@ -248,7 +252,7 @@ func belts() -> void:
 	var c := add("pulley", Vector3(1, 6, 0), X)
 	check(RotationParts.belt_problem(decor[a - 1], decor[b - 1]) == "", "a belt can run at a slant")
 	check(RotationParts.belt_problem(decor[a - 1], decor[c - 1]) != "", "pulleys out of line can't share a belt")
-	links = [[a, b, "belt"], [a, c]]
+	links = [BuildWorld.LogicLink.new(a, b, "belt"), BuildWorld.LogicLink.new(a, c)]
 	var s := sim()
 	check(s.speed_of(b) == -12 and s.speed_of(c) == 0, "a belt keeps speed and direction")
 
@@ -314,7 +318,7 @@ func edits() -> void:
 	s.update(3.0)
 	check(s.speed_of(a) == 0, "and stops when it should")
 	# A saved and loaded building behaves the same.
-	decor = JSON.parse_string(JSON.stringify(decor))
+	decor = JsonText.parse(JsonText.stringify(decor))
 	s = sim()
 	s.use(crank)
 	s.update(0.1)
@@ -409,3 +413,101 @@ func demos() -> void:
 			for b: Dictionary in scene.parts:
 				if a.id < b.id and RotationParts.clash(a, b): clashes += 1
 		check(still == 0 and clashes == 0, "demo of %s: %d parts still, %d clash" % [type, still, clashes])
+
+
+# ---------- in a real building ----------
+## A stone wall with a crank on it and a train of shafts to a second wall.
+func _hall() -> BuildWorld:
+	var w := BuildWorld.new()
+	w.place(BuilderOps.wall_run_keys(0, 0, 0, 4, 0, 6, false), "stone")
+	w.place(BuilderOps.wall_run_keys(6, 0, 6, 4, 0, 6, false), "stone")
+	return w
+
+
+func in_a_building() -> void:
+	var w := _hall()
+	var wall := w.box_of(NodeKey.cell(0, 4, 1))
+	var face := wall.get_center() + X * 0.25
+	var ids: Array[int] = []
+	ids.append(w.place_decor(RotationParts.place("mech_shaft", face, X)))
+	while ids.size() < 5:
+		var last: Dictionary = w.decor_by_id(ids[-1])
+		var next := RotationParts.place("mech_shaft", RotationParts.shape_of(last).ends[1][0], X, 0, last)
+		check(w.mounted(next), "shaft %d hangs on the one before" % ids.size())
+		ids.append(w.place_decor(next))
+	var alone := RotationParts.json("mech_shaft", face + Vector3(1.25, 0.5, 5), X)
+	check(not w.mounted(alone), "a part in mid-air on its own is not held")
+	check(w.links.is_empty() and BuilderOps.cost(w) > 0, "parts have a price")
+	# Ends touch both walls: losing one leaves the train up, losing both drops it.
+	w.carve(BuilderOps.wall_run_keys(0, 0, 0, 4, 0, 6, false))
+	check(w.decor.size() == 5, "a train stays while its far end is held")
+	w.carve(BuilderOps.wall_run_keys(6, 0, 6, 4, 0, 6, false))
+	check(w.decor.is_empty(), "and falls with its last wall")
+	w.undo()
+	check(w.decor.size() == 5, "undo puts the whole train back")
+
+
+func stamping() -> void:
+	# Turned blueprints keep turning, belts included.
+	var w := _hall()
+	var at := Vector3(0.75, 1.25, 0.75)
+	var a := w.place_decor(RotationParts.json("mech_windmill", at + Vector3(0.5, 0, 0), -X))
+	w.place_decor(RotationParts.json("mech_gearbox", at + Vector3(1.5, 0, 0), Z))
+	w.place_decor(RotationParts.json("mech_pulley", at + Vector3(1.5, 0.5, 0), Y))
+	var far := w.place_decor(RotationParts.json("mech_pulley", at + Vector3(0.5, 0.5, 1.0), Y))
+	check(w.link_problem(3, far) == "" and w.link_problem(a, far) != "", "only pulleys take a belt")
+	check(w.cycle_link(3, far) == "belt" and RotationSim.new(w.decor, w.links).speed_of(far) != 0, "the belt turns the far pulley")
+	var part := Blueprint.make(w, w.all_nodes(), "mill")
+	check(part.world.links.size() == 1, "a blueprint takes the belt")
+	for r in 4:
+		var turned := part.turn(r).world
+		var s := RotationSim.new(turned.decor, turned.links)
+		var same := s.rpm.size() == 4
+		for v in s.rpm: same = same and absf(v) == 12.0
+		check(same, "quarter turn %d still runs" % r)
+	var saved: Dictionary = JsonText.parse(JsonText.stringify(w.serialize()))
+	var copy := BuildWorld.new()
+	copy.load_save(saved)
+	check(copy.links.size() == 1 and copy.links[0].port == "belt" and copy.decor.size() == 4, "belts are saved")
+	check(w.cycle_link(far, 3) == null and w.links.is_empty(), "linking back takes the belt off")
+
+
+func with_logic() -> void:
+	# lever -> clutch, and a sensor behind it -> lamp gate
+	var w := BuildWorld.new()
+	var crank := w.place_decor(RotationParts.json("mech_crank", Vector3(0.25, 0.25, 0.25), -X))
+	var clutch := w.place_decor(RotationParts.json("mech_clutch", Vector3(0.75, 0.25, 0.25), X))
+	var sensor := w.place_decor(RotationParts.json("mech_sensor", Vector3(1.25, 0.25, 0.25), X))
+	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(0, 0, 3), 0))
+	var gate := w.place_decor(MachineCatalog.part_json("logic_or", Vector3(1, 0, 3), 0))
+	check(w.link_problem(lever, clutch) == "" and w.link_problem(sensor, gate) == "" \
+			and w.link_problem(clutch, gate) != "" and w.link_problem(lever, sensor) != "", "who sends and who listens")
+	w.cycle_link(lever, clutch)
+	w.cycle_link(sensor, gate)
+	var logic := LogicSim.new(w)
+	var turning := RotationSim.new(w.decor, w.links)
+	var tick := func(n: int) -> void:
+		for i in n:
+			logic.update(0.05)
+			turning.update(0.05, logic)
+	turning.use(crank)
+	tick.call(4)
+	check(logic.signal_of(gate), "a turning shaft switches a gate through its sensor")
+	logic.use(lever)
+	tick.call(4)
+	check(turning.speed_of(clutch) != 0 and turning.speed_of(sensor) == 0, "a lever opens the clutch")
+	check(not logic.signal_of(gate), "and the sensor falls silent")
+
+
+func pawn_work() -> void:
+	var w := BuildWorld.new()
+	w.place_decor(RotationParts.place("mech_treadwheel", Vector3(3.1, 0, 3.1), Y))
+	var st := Stations.derive(w)
+	check(st.size() == 1 and st[0].tag == "treadwheel" and Stations.pawn_tag(2, st) == "treadwheel" \
+			and Stations.pawn_tag(3, st) == "storage", "a pawn walks the treadwheel")
+	check(RotationParts.worker_zone(w.decor[0]).has_point(st[0].approach), "and stands inside it to work")
+	var nav := NavGrid.of(w)
+	check(nav.spot_for(st[0], nav.ways_from(nav.nearest(Vector3(3, 0, 8)))) >= 0, "and can walk in")
+	w.place_decor(RotationParts.place("mech_millstone", Vector3(8.1, 0, 8.1), Y))
+	nav = NavGrid.of(w)
+	check(nav.point_of(nav.nearest(Vector3(8.25, 0, 8.25))).distance_to(Vector3(8.25, 0, 8.25)) > 0.7, "nobody walks through a millstone")

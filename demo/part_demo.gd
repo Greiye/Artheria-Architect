@@ -163,7 +163,7 @@ static func scene_of(type: String) -> Dictionary:
 				"lines": ["A gearbox takes rotation round a corner.", "The far side turns the other way.", "R chooses which two faces stay closed."], "act": wind}
 		RotationParts.Kind.PULLEY:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, Vector3(1, 3, 3), X), _part(4, "mech_shaft", Vector3(2, 3, 3), X)],
-				"links": [[2, 3, "belt"]],
+				"links": [BuildWorld.LogicLink.new(2, 3, "belt")],
 				"lines": ["Drag with Link from one pulley to another to stretch a belt.",
 					"Both turn the same way at the same speed, up to %d m apart." % int(RotationParts.MAX_BELT)], "act": wind}
 		RotationParts.Kind.CLUTCH:

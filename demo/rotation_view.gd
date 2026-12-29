@@ -104,10 +104,10 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	for d: Variant in decor:
 		if d is Dictionary and d.get("type") == "mech_pulley": by_id[int(d.id)] = d
 	var belts: Array = []
-	for l: Variant in links:
-		if l is Array and l.size() > 2 and l[2] == "belt" and by_id.has(int(l[0])) and by_id.has(int(l[1])):
-			belts.append([RotationParts.shape_of(by_id[int(l[0])]), RotationParts.shape_of(by_id[int(l[1])]),
-				sim.first[sim._index[int(l[0])]]])
+	for l: BuildWorld.LogicLink in links:
+		if l.port == "belt" and by_id.has(l.from) and by_id.has(l.to):
+			belts.append([RotationParts.shape_of(by_id[l.from]), RotationParts.shape_of(by_id[l.to]),
+				sim.first[sim._index[l.from]]])
 	for piece: String in wanted:
 		var list: Array = wanted[piece]
 		var mm := _batch(piece, mesh_of(piece), _material, list.size())

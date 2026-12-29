@@ -56,7 +56,7 @@ var _sensors := PackedInt32Array()
 var _logic_seen := -1
 
 
-## decor and links as saved. previous: the sim before an edit, so nothing jumps.
+## world.decor and world.links. previous: the sim before an edit, so nothing jumps.
 func _init(decor: Array, links: Array = [], previous: RotationSim = null) -> void:
 	if previous: time = previous.time
 	for d: Variant in decor:
@@ -143,10 +143,10 @@ func _connect(links: Array) -> void:
 			if diagonal != (large != other_large) or far != (large and other_large): continue
 			var ratio := -(1.0 if large == other_large else 2.0 if large else 0.5)
 			_join(first[a], first[b], ratio, -1, atan2(step[1], step[0]))
-	for l: Variant in links:
-		if not (l is Array and l.size() > 2 and l[2] == "belt"): continue
-		var a: int = _index.get(int(l[0]), -1)
-		var b: int = _index.get(int(l[1]), -1)
+	for l: BuildWorld.LogicLink in links:
+		if l.port != "belt": continue
+		var a: int = _index.get(l.from, -1)
+		var b: int = _index.get(l.to, -1)
 		if a >= 0 and b >= 0: _join(first[a], first[b], 1.0)
 
 
@@ -297,7 +297,7 @@ func update(dt: float, logic: Object = null) -> void:
 	if logic:
 		for part in _sensors:
 			var on := 1 if absf(rpm[first[part]]) > maxf(0.0, _least[part] - 0.01) else 0
-			if on != _signal[part] or _logic_seen < 0:
+			if on != _signal[part]:
 				_signal[part] = on
 				logic.set_sensor(ids[part], on == 1)
 

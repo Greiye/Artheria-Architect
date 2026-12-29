@@ -87,9 +87,7 @@ static func axis_basis(axis: int) -> Basis:
 
 
 static func bounds_of(decor: Dictionary) -> AABB:
-	var b: Dictionary = decor.bounds
-	var low := Vector3(b.minx, decor.pos.y, b.minz)
-	return AABB(low, Vector3(b.maxx, b.top, b.maxz) - low)
+	return DecorShape.bounds(decor)
 
 
 static func shape_of(decor: Dictionary) -> Shape:
@@ -100,7 +98,7 @@ static func shape_of(decor: Dictionary) -> Shape:
 	var box := bounds_of(decor)
 	s.centre = box.get_center()
 	s.size = box.size
-	var yaw: float = decor.get("yaw", 0.0)
+	var yaw := DecorShape.yaw_of(decor)
 	s.dir = Vector3.UP if decor.get("up", false) else Vector3(roundf(sin(yaw)), 0, roundf(cos(yaw)))
 	s.axis = 1 if s.dir.y != 0 else 0 if s.dir.x != 0 else 2
 	var a := axis_vector(s.axis)
@@ -131,11 +129,12 @@ static func json(type: String, centre: Vector3, dir: Vector3) -> Dictionary:
 	half[1 if up else 0 if dir.x != 0 else 2] = def.d / 2.0
 	var d := {
 		"type": type, "r": 0,
-		"pos": {"x": centre.x, "y": centre.y - half.y, "z": centre.z},
+		"pos": JsonText.xyz(centre - Vector3(0, half.y, 0)),
 		"yaw": 0.0 if up else atan2(dir.x, dir.z),
 		"occ": [], "host": {"cells": []},
-		"bounds": {"minx": centre.x - half.x, "maxx": centre.x + half.x,
-			"minz": centre.z - half.z, "maxz": centre.z + half.z, "top": centre.y + half.y},
+		"bounds": {"minx": JsonText.r4(centre.x - half.x), "maxx": JsonText.r4(centre.x + half.x),
+			"minz": JsonText.r4(centre.z - half.z), "maxz": JsonText.r4(centre.z + half.z),
+			"top": JsonText.r4(centre.y + half.y)},
 	}
 	if up: d.up = true
 	return d
