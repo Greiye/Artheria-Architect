@@ -10,7 +10,7 @@ const VERSION := 1
 const DISTRICTS: Array[String] = ["downtown", "market", "industrial", "residential", "ruined"]
 const FRONTS: Array[String] = ["-z", "+z", "-x", "+x"]
 const SIDE_FRONT := {"n": "-z", "s": "+z", "w": "-x", "e": "+x"}
-const FIELDS: Array[String] = ["format", "version", "name", "front", "weight", "vines", "districts", "world"]
+const FIELDS: Array[String] = ["format", "version", "name", "front", "weight", "vines", "districts", "world", "rooms"]
 
 
 class BuildingFile:
@@ -112,6 +112,10 @@ static func to_json(file: BuildingFile) -> Dictionary:
 	o["world"] = save
 	if not world.roofs.is_empty():
 		o["roofs"] = world.roofs.duplicate(true)
+	var rooms := Rooms.new(world)
+	rooms.find()
+	if not rooms.list.is_empty():
+		o["rooms"] = rooms.to_json()
 	o.merge(file.extra_fields, true)
 	return o
 

@@ -1,5 +1,4 @@
 # Room detection on small hand-made buildings, plus the two real fixtures.
-class_name RoomTests
 extends RefCounted
 
 
@@ -15,11 +14,7 @@ static func _slab(w: BuildWorld, y: int) -> void:
 	w.place(_block(0, 0, 10, 8, y), "iron")
 
 static func _block(x0: int, z0: int, x1: int, z1: int, y: int) -> Array[int]:
-	var keys: Array[int] = []
-	for x in range(x0, x1):
-		for z in range(z0, z1):
-			keys.append(NodeKey.cell(x, y, z))
-	return keys
+	return TestRun.block(x0, y, z0, x1, y + 1, z1)
 
 static func _cut(w: BuildWorld, x0: int, z0: int, x1: int, z1: int, y: int, height: int, thin := true) -> void:
 	w.carve(BuilderOps.wall_run_keys(x0, z0, x1, z1, y, height, thin))
@@ -112,12 +107,7 @@ static func run(t: TestRun) -> void:
 	is_like.call(w, "Bedroom 1 @4.0 18.0m2; Room 0 @0.5 20.0m2|", "two storeys and a stair hole")
 
 	w = _hut(false)
-	var roof := RoofDef.new()
-	roof.x1 = 5.0
-	roof.z1 = 4.0
-	roof.y = 3.5
-	roof.pitch = 60.0
-	w.place_roof(roof)
+	w.place_roof(RoofDef.make(false, Rect2(0, 0, 5, 4), 3.5, 60))
 	is_like.call(w, ONE, "under a smooth roof")
 	_slab(w, 7)
 	is_like.call(w, "Room 0 @0.5 20.0m2; Room 0 @4.0 15.0m2|", "attic inside a smooth roof")
@@ -140,4 +130,23 @@ static func run(t: TestRun) -> void:
 		t.check(got == row[1], "rooms: %s = %s (%s)" % [row[0], row[1], got])
 	for kinds: Array in RoomTypes.KINDS.values():
 		for type: String in kinds:
-			t.check(BuilderCatalog.DECOR.has(type), "rooms: %s is in the catalog" % type)
+			t.check(BuilderCatalog.decor.has(type), "rooms: %s is in the catalog" % type)
+
+	var file := BuildingExport.BuildingFile.new()
+	file.world = _hut()
+	_put(file.world, "stove", 2, 0.5, 2)
+	var out := BuildingExport.to_json(file)
+	t.check(out.rooms.size() == 1 and out.rooms[0].type == "kitchen" and out.rooms[0].stations == [1]
+			and out.rooms[0].min == [0.0, 0.0] and out.rooms[0].max == [5.0, 4.0], "rooms: exported with their stations")
+	var back := BuildingExport.parse(JsonText.stringify(out))
+	back.world.remove_decor(1)
+	t.check(BuildingExport.to_json(back).rooms[0].type == "room", "rooms: a re-export works them out again")
+
+	for row: Array in [["tavern", 3, 1034.5], ["parkour-yard", 14, 180.0]]:
+		w = BuildingExport.parse(TestRun.fixture(row[0])).world
+		var r2: Array[Rooms] = []
+		var copy := TestRun.time(func() -> void: r2.append(Rooms.new(w)))
+		var find := TestRun.time(r2[0].find)
+		var names := r2[0].list.map(func(q: Rooms.Room) -> String: return "%s %d %.2f" % [q.name, q.stars, q.area])
+		print("PERF rooms: %s copy %.1f ms, find %.1f ms off the main thread: %s" % [row[0], copy, find, ", ".join(names)])
+		t.check(r2[0].list.size() == row[1] and copy < 20 and find < 500, "rooms: %s has %d rooms" % [row[0], row[1]])
