@@ -17,6 +17,9 @@ public sealed partial class ChunkRenderer : Node3D
     private readonly ShaderMaterial _material;
     private readonly MeshInstance3D _ghost;
     private readonly ShaderMaterial _ghostMat;
+    /// <summary>Shared by everything built, so walls-down and textures apply to all of it.</summary>
+    public Material Material => _material;
+    private readonly ShaderMaterial _ghostMeshMat;
     public int ChunkCount => _chunks.Count;
     public long Triangles { get; private set; }
     public double LastRebuildMs { get; private set; }
@@ -82,6 +85,24 @@ public sealed partial class ChunkRenderer : Node3D
                     render_mode unshaded, blend_mix, depth_draw_opaque, cull_disabled;
                     uniform vec4 tint : source_color = vec4(0.2, 1.0, 0.6, 0.45);
                     void fragment() { ALBEDO = tint.rgb; ALPHA = tint.a; }
+                    """,
+            },
+        };
+        // Whole buildings need some shading to read as a shape.
+        _ghostMeshMat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode unshaded, blend_mix, depth_draw_always, cull_disabled, shadows_disabled;
+                    uniform vec4 tint : source_color = vec4(0.2, 1.0, 0.6, 0.6);
+                    varying vec3 n;
+                    void vertex() { n = NORMAL; }
+                    void fragment() {
+                        ALBEDO = tint.rgb * (0.55 + 0.35 * n.y + 0.12 * n.x + 0.06 * n.z);
+                        ALPHA = tint.a;
+                    }
                     """,
             },
         };
@@ -155,7 +176,8 @@ public sealed partial class ChunkRenderer : Node3D
         Triangles += mesh.Triangles;
     }
 
-    private static ArrayMesh ToArrayMesh(MeshData m)
+    /// <summary>Upload a mesh, as another surface of <paramref name="into"/> if given.</summary>
+    internal static ArrayMesh ToArrayMesh(MeshData m, ArrayMesh? into = null)
     {
         int n = m.Vertices.Length / 3;
         var verts = new Vector3[n];
@@ -176,7 +198,7 @@ public sealed partial class ChunkRenderer : Node3D
         arrays[(int)Mesh.ArrayType.Color] = colors;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
         arrays[(int)Mesh.ArrayType.Index] = m.Indices;
-        var mesh = new ArrayMesh();
+        var mesh = into ?? new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         return mesh;
     }
@@ -210,6 +232,8 @@ public sealed partial class ChunkRenderer : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _ghost.Mesh = mesh;
+        _ghost.MaterialOverride = _ghostMat;
+        _ghost.Position = Vector3.Zero;
         _ghostMat.SetShaderParameter("tint", valid
             ? new Color(0.2f, 1f, 0.6f, 0.45f)
             : new Color(1f, 0.25f, 0.2f, 0.5f));
@@ -234,9 +258,23 @@ public sealed partial class ChunkRenderer : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _ghost.Mesh = mesh;
+        _ghost.MaterialOverride = _ghostMat;
+        _ghost.Position = Vector3.Zero;
         _ghostMat.SetShaderParameter("tint", valid
             ? new Color(0.2f, 1f, 0.6f, 0.45f)
             : new Color(1f, 0.25f, 0.2f, 0.5f));
+        _ghost.Visible = true;
+    }
+
+    /// <summary>Ghost of a whole mesh. Moving it costs nothing but the position.</summary>
+    public void SetGhostMesh(Mesh mesh, Vector3 at, bool valid)
+    {
+        _ghost.Mesh = mesh;
+        _ghost.MaterialOverride = _ghostMeshMat;
+        _ghost.Position = at;
+        _ghostMeshMat.SetShaderParameter("tint", valid
+            ? new Color(0.35f, 1f, 0.7f, 0.65f)
+            : new Color(1f, 0.35f, 0.3f, 0.65f));
         _ghost.Visible = true;
     }
 

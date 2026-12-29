@@ -25,6 +25,8 @@ public static class BuilderOps
             if (n is JsonObject d && d["type"]?.GetValue<string>() is { } t
                 && BuilderCatalog.Decor.TryGetValue(t, out var def))
                 total += def.Price;
+        foreach (var roof in world.RoofDefs()) // same rate as the roof 45 tile
+            total += (long)Math.Ceiling(roof.Area * 1.5);
         return total;
     }
 

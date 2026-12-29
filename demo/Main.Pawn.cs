@@ -82,7 +82,8 @@ public partial class Main
             _builderHintBeforePlay = _hintLabel.Text;
             GetViewport().GuiReleaseFocus();
             _playMode = true;
-            _player.Position = new Vector3(0, 0.5f, 0.6f);
+            _player.Position = new Vector3(0,
+                Math.Max(0.5f, (float)_world.Terrain.HeightAt(0, 0.6) + 0.05f), 0.6f);
             _player.Velocity = Vector3.Zero;
             _player.Visible = true;
             _playerCollision.Disabled = false;

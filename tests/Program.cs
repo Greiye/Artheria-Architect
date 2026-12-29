@@ -577,5 +577,7 @@ foreach (var file in new[] { "parkour-yard.building.json", "tavern.building.json
         "pickup props: pickupable metadata is retained in building export");
 }
 
+FeatureTests.Run(Check);
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

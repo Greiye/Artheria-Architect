@@ -1,7 +1,7 @@
 // Builder UI: top bar + bottom dock mirroring the online sandbox layout
 // (Build/Edit/Furnish tabs, Structure/Blocks/Parkour groups, material
-// swatches, height, thickness). Terrain/Power/Generate tabs are present
-// but disabled — slice 3. Panels are dark + semi-transparent.
+// swatches, height, thickness). Power/Generate tabs are present but
+// disabled. Panels are dark + semi-transparent.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -157,11 +157,11 @@ public partial class Main
         var tabRow = new HBoxContainer();
         tabRow.AddThemeConstantOverride("separation", 6);
         left.AddChild(tabRow);
-        foreach (string tab in new[] { "Build", "Edit", "Furnish", "Terrain", "Power", "Generate" })
+        foreach (string tab in new[] { "Build", "Edit", "Furnish", "Blueprints", "Terrain", "Power", "Generate" })
         {
             string t = tab;
             var b = MakeBtn(t, () => { _tab = t; RebuildTools(); RefreshButtonStates(); });
-            if (t is "Terrain" or "Power" or "Generate")
+            if (t is "Power" or "Generate")
             {
                 b.Disabled = true;
                 b.TooltipText = "Slice 3";
@@ -173,7 +173,7 @@ public partial class Main
         _groupRow = new HBoxContainer();
         _groupRow.AddThemeConstantOverride("separation", 6);
         left.AddChild(_groupRow);
-        foreach (string group in new[] { "Structure", "Blocks", "Parkour" })
+        foreach (string group in new[] { "Structure", "Roofs", "Blocks", "Parkour" })
         {
             string g = group;
             var b = MakeBtn(g, () => { _group = g; RebuildTools(); RefreshButtonStates(); });
@@ -212,7 +212,7 @@ public partial class Main
             _matBtns.Add((b, m));
             swatches.AddChild(b);
         }
-        var heightRow = new HBoxContainer();
+        var heightRow = _heightRow = new HBoxContainer();
         heightRow.AddThemeConstantOverride("separation", 5);
         heightRow.AddChild(MakeLabel("Height"));
         for (int h = 1; h <= 4; h++)
@@ -226,7 +226,7 @@ public partial class Main
             heightRow.AddChild(b);
         }
         right.AddChild(heightRow);
-        var thickRow = new HBoxContainer();
+        var thickRow = _thickRow = new HBoxContainer();
         thickRow.AddThemeConstantOverride("separation", 5);
         thickRow.AddChild(MakeLabel("Thickness"));
         foreach (var (label, thin) in new[] { ("Thin 0.15 m", true), ("Block 0.5 m", false) })
@@ -240,6 +240,12 @@ public partial class Main
             thickRow.AddChild(b);
         }
         right.AddChild(thickRow);
+        _pitchRow = ChoiceRow(right, "Pitch", new[] { ("30°", 30.0), ("45°", 45.0), ("60°", 60.0) },
+            () => _roofPitch, v => _roofPitch = (int)v);
+        _sizeRow = ChoiceRow(right, "Brush", new[] { ("1.5 m", 1.5), ("3 m", 3.0), ("5 m", 5.0), ("8 m", 8.0) },
+            () => _brushSize, v => _brushSize = v);
+        _strengthRow = ChoiceRow(right, "Strength", new[] { ("Gentle", 0.25), ("Medium", 0.5), ("Strong", 1.0) },
+            () => _brushStrength, v => _brushStrength = v);
         _hintLabel = MakeLabel("Drag between grid points to draw a wall. R rotates.", 12);
         _hintLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         right.AddChild(_hintLabel);
@@ -250,8 +256,49 @@ public partial class Main
         RefreshButtonStates();
     }
 
+    private HBoxContainer _heightRow = null!, _thickRow = null!, _pitchRow = null!, _sizeRow = null!, _strengthRow = null!;
+    private readonly List<(Button btn, double value, Func<double> current)> _choiceBtns = new();
+
+    private HBoxContainer ChoiceRow(Container parent, string label, (string text, double value)[] choices,
+        Func<double> current, Action<double> set)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 5);
+        row.AddChild(MakeLabel(label));
+        foreach (var (text, value) in choices)
+        {
+            var b = MakeBtn(text, () => { set(value); _ghostSig = ""; RefreshButtonStates(); });
+            _choiceBtns.Add((b, value, current));
+            row.AddChild(b);
+        }
+        parent.AddChild(row);
+        return row;
+    }
+
     private IEnumerable<(ToolKind kind, string id, string label, string hint)> ToolDefs()
     {
+        if (_tab == "Build" && _group == "Roofs")
+        {
+            yield return (ToolKind.Roof, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Carve removes a roof.");
+            yield return (ToolKind.Roof, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Carve removes a roof.");
+        }
+        else if (_tab == "Blueprints")
+        {
+            yield return (ToolKind.CopyBlueprint, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room.");
+            foreach (string name in _blueprints.Keys)
+                yield return (ToolKind.Blueprint, name, name, "Click to place it. R turns it 90°.");
+        }
+        else if (_tab == "Terrain")
+        {
+            yield return (ToolKind.Terrain, "raise", "Raise", "Hold and drag to raise the ground. Shift lowers.");
+            yield return (ToolKind.Terrain, "lower", "Lower", "Hold and drag to lower the ground. Shift raises. Buildings that lose their footing fall.");
+            yield return (ToolKind.Terrain, "flatten", "Flatten", "Drag from the height you want to level the ground to it.");
+            yield return (ToolKind.Terrain, "smooth", "Smooth", "Hold and drag to soften slopes.");
+            yield return (ToolKind.Foundation, "foundation", "Foundation", "Drag a rectangle: blocks fill up from the ground to a level top you can build on.");
+            yield return (ToolKind.Cellar, "cellar", "Cellar", "Drag a rectangle: digs a room and lines it with the material. Height sets the depth.");
+            for (int i = 0; i < Terrain.Layers.Length; i++)
+                yield return (ToolKind.Terrain, $"paint{i}", Terrain.Layers[i].Name, $"Drag to paint {Terrain.Layers[i].Name.ToLowerInvariant()}.");
+        }
         if (_tab == "Build" && _group == "Structure")
         {
             yield return (ToolKind.Room, "room", "Room", "Drag a rectangle: perimeter walls + floor.");
@@ -314,12 +361,16 @@ public partial class Main
         foreach (var child in _toolGrid.GetChildren()) child.QueueFree();
         _toolBtns.Clear();
         _groupRow.Visible = _tab == "Build";
+        if (_tab == "Blueprints") AddBlueprintButtons();
         foreach (var (kind, id, label, hint) in ToolDefs())
         {
             var k = kind; string i = id, h = hint;
             var b = MakeBtn(label, () =>
             {
                 _tool = k; _toolId = i; _ghostSig = "";
+                CancelFeature();
+                // Plaster is the default material and makes a poor roof.
+                if (k == ToolKind.Roof && _mat == "plaster") _mat = "thatch";
                 _nudge = new Vec3(0, 0, 0);
                 if (i == "climbPole") { _pitchSteps = 0; _rollSteps = 0; } // snap vertical
                 _hintLabel.Text = h;
@@ -333,6 +384,17 @@ public partial class Main
 
     private void RefreshButtonStates()
     {
+        bool roof = _tool == ToolKind.Roof, brush = _tool == ToolKind.Terrain;
+        bool plan = _tool is ToolKind.CopyBlueprint or ToolKind.Blueprint or ToolKind.Foundation;
+        _heightRow.Visible = !roof && !brush && !plan;
+        _thickRow.Visible = _heightRow.Visible && _tool != ToolKind.Cellar;
+        _pitchRow.Visible = roof;
+        _sizeRow.Visible = _strengthRow.Visible = brush;
+        foreach (var (btn, value, current) in _choiceBtns)
+        {
+            bool on = value == current();
+            btn.AddThemeStyleboxOverride("normal", Box(on ? new Color(0.10f, 0.35f, 0.34f, 0.95f) : BtnCol, on ? 1 : 0));
+        }
         void Mark(List<(Button btn, string id)> list, string current)
         {
             foreach (var (btn, id) in list)
@@ -362,6 +424,7 @@ public partial class Main
     private void RefreshStats()
     {
         if (_costLabel is null) return;
+        SyncFeatures();
         _costLabel.Text = $"{_data.Name}   Cost {BuilderOps.Cost(_world):N0}";
         _perfLabel.Text =
             $"chunks {_renderer.ChunkCount} · tris {_renderer.Triangles:N0} · " +
@@ -404,6 +467,7 @@ public partial class Main
             catch (Exception ex) { _hintLabel.Text = $"Load failed: {ex.Message}"; }
         };
         layer.AddChild(_loadDialog);
+        BuildImportDialog(layer);
 
         _exportDialog = new FileDialog
         {
@@ -423,7 +487,7 @@ public partial class Main
                 _data.Vines ??= 1;
                 System.IO.File.WriteAllText(path,
                     BuildingExport.ExportJson(_data, _exportTarget));
-                _hintLabel.Text = $"Exported for {_exportTarget}: {path}";
+                _hintLabel.Text = $"Exported for {_exportTarget}: {path}.{ExportNote()}";
                 _exportPanel.Visible = false;
             }
             catch (Exception ex) { _hintLabel.Text = $"Export failed: {ex.Message}"; }
