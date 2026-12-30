@@ -17,8 +17,8 @@ var _rods: Array[Node3D] = []  # what a head hangs or pushes on
 var _shown := PackedFloat64Array()
 
 
-## solid: walls push the player.
-func rebuild(mech: MechTraps, solid := false) -> void:
+## solid: walls push the player. site: where the parts' paint is read from.
+func rebuild(mech: MechTraps, solid := false, site: MachineSite = null) -> void:
 	_mech = mech
 	for child in get_children():
 		child.queue_free()
@@ -63,6 +63,10 @@ func rebuild(mech: MechTraps, solid := false) -> void:
 				head.add_child(ball)
 		if head != null:
 			add_child(head)
+			if site != null:
+				var paint := Surfaces.paint_of(site.part(t.id))
+				Surfaces.paint_over(head, paint)
+				Surfaces.paint_over(rod, paint)
 		_heads.append(head)
 		_rods.append(rod)
 	refresh()

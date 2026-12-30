@@ -182,7 +182,7 @@ static func _jet(reach: float) -> CPUParticles3D:
 func finish() -> void:
 	var many := _boxes.multimesh
 	var mech := works.mech
-	_heads.rebuild(mech, true)
+	_heads.rebuild(mech, true, works.site)
 	var powered := []
 	for d: Variant in works.site.decor:
 		if Traps.ELECTRICAL.has(PartShape.type_of(d)):

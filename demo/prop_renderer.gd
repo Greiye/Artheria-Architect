@@ -17,9 +17,9 @@ class Part:
 		material = p_material
 
 
-static var _models: Dictionary[String, Array] = {}  # decor type: its parts
+static var _models: Dictionary[String, Array] = {}  # decor type and paint: its parts
 
-var _drawn: Dictionary[String, Array] = {}  # decor type: a MultiMeshInstance3D per part
+var _drawn: Dictionary[String, Array] = {}  # decor type and paint: a MultiMeshInstance3D per part
 var _plain := MeshInstance3D.new()  # decor of other versions, as boxes
 var _boxes: Array = []  # [size, transform] per solid
 var _body: StaticBody3D
@@ -38,9 +38,8 @@ func sync(world: BuildWorld) -> void:
 		if def == null or def.model == "":
 			continue
 		var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-		if not places.has(d.type):
-			places[d.type] = []
-		places[d.type].append(at)
+		var look: String = d.type + (d.paint if d.get("paint") is String else "")
+		places.get_or_add(look, []).append(at)
 		for box: AABB in DecorShape.solid_boxes(def):
 			_boxes.append([box.size, at.translated_local(box.get_center())])
 	for type in _drawn:
@@ -123,10 +122,25 @@ static func set_textures(on: bool) -> void:
 
 
 # ---------- models ----------
+## type: a decor type, with "#rrggbb" after it when it is painted.
 static func parts_of(type: String) -> Array:
 	if not _models.has(type):
-		_models[type] = _load(BuilderCatalog.decor[type])
+		var bare := type.get_slice("#", 0)
+		_models[type] = _load(BuilderCatalog.decor[type]) if bare == type \
+				else _repaint(parts_of(bare), Color.from_string(type.trim_prefix(bare), Color.WHITE))
 	return _models[type]
+
+
+static func _repaint(parts: Array, color: Color) -> Array:
+	var tiled := parts.filter(func(p: Part) -> bool:
+		return p.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != null)
+	var metal := Surfaces.only_metal(tiled.map(func(p: Part) -> Mesh: return p.mesh))
+	return parts.map(func(p: Part) -> Part:
+		if p in tiled:
+			return Part.new(Surfaces.repaint(p.mesh, color, metal, 1 / 1.8), p.at, p.material)
+		var material := p.material.duplicate()
+		material.set_shader_parameter("repaint", color)
+		return Part.new(p.mesh, p.at, material))
 
 
 static func _load(def: BuilderCatalog.DecorDef) -> Array:

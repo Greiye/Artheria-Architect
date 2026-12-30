@@ -61,9 +61,19 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	_slots.clear()
 	_slots.resize(sim.rpm.size())
 	for r in _slots.size(): _slots[r] = []
-	var wanted := {}  # piece -> [[transform, rotor, factor]]
+	var paints := {}
+	for d: Variant in decor:
+		var paint := Surfaces.paint_of(d)
+		if paint.a > 0: paints[PartShape.id_of(d)] = paint
+	var wanted := {}  # piece, or [piece, paint] -> [[transform, rotor, factor]]
 	for part in sim.ids.size():
-		_pieces(sim.shapes[part], sim.first[part], wanted)
+		if not paints.has(sim.ids[part]):
+			_pieces(sim.shapes[part], sim.first[part], wanted)
+			continue
+		var own := {}
+		_pieces(sim.shapes[part], sim.first[part], own)
+		for piece: String in own:
+			wanted.get_or_add([piece, paints[sim.ids[part]]], []).append_array(own[piece])
 	var by_id := {}
 	for d: Variant in decor:
 		if d is Dictionary and d.get("type") == "mech_pulley": by_id[int(d.id)] = d
@@ -72,9 +82,11 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 		if l.port == "belt" and by_id.has(l.from) and by_id.has(l.to):
 			belts.append([RotationParts.shape_of(by_id[l.from]), RotationParts.shape_of(by_id[l.to]),
 				sim.first[sim._index[l.from]]])
-	for piece: String in wanted:
+	for piece: Variant in wanted:
 		var list: Array = wanted[piece]
-		var mm := _batch(piece, mesh_of(piece), _material, list.size())
+		var mesh := mesh_of(piece if piece is String else piece[0])
+		if piece is Array: mesh = Surfaces.repaint(mesh, piece[1], Surfaces.only_metal([mesh]))
+		var mm := _batch(piece, mesh, _material, list.size())
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			_slots[list[i][1]].append([mm, i, list[i][2]])
@@ -87,7 +99,7 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	refresh(true)
 
 
-func _batch(piece: String, mesh: Mesh, material: Material, count: int) -> MultiMesh:
+func _batch(piece: Variant, mesh: Mesh, material: Material, count: int) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true # without it the Compatibility renderer turns vertex colours black

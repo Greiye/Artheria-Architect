@@ -9,6 +9,7 @@ uniform vec3 glow = vec3(0.0);
 global uniform float cut_y; // walls-down plane, as in building.gdshader
 varying float wy;
 uniform bool palette = false;
+uniform vec4 repaint = vec4(0.0); // for models without tiles in their vertex colours
 varying flat int tile;
 varying vec3 at;
 varying vec3 side;
@@ -31,7 +32,9 @@ void fragment() {
 		c *= texture(atlas, UV).rgb;
 		vec3 n = abs(side);
 		vec2 uv = n.y > n.x && n.y > n.z ? at.xz : n.x > n.z ? at.zy : at.xy;
-		c = surface(c, uv, c.r > c.b * 1.6 ? 1 : c.r > c.b * 1.12 ? 4 : 2); // wood, cloth, metal
+		int layer = c.r > c.b * 1.6 ? 1 : c.r > c.b * 1.12 ? 4 : 2; // wood, cloth, metal
+		if (repaint.a > 0.5 && layer != 2) c = repaint.rgb * clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)) / 0.5, 0.6, 1.0);
+		c = surface(c, uv, layer);
 	} else {
 		c = surface(c, UV, tile);
 	}

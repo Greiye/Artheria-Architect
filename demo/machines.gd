@@ -84,13 +84,12 @@ func apply_cut() -> void:
 func like_floor(parent: Node3D, _id: int, box: AABB, around: AABB) -> void:
 	var color := Color(0.42, 0.52, 0.30)  # bare ground
 	var tile := BuilderCatalog.tile_for_material("plaster")
+	var look := [color, Vector2(tile, BuilderCatalog.TILE_LUM[tile])]
 	var cell := MachineTable.floor_cell(m.world, around)
 	if cell != null:
-		var css: String = cell.paint if cell.paint is String else Catalog.materials[cell.mat].color
-		tile = BuilderCatalog.tile_for_color(css) if cell.paint is String else BuilderCatalog.tile_for_material(cell.mat)
-		color = BuilderCatalog.color(css, Color.WHITE)
+		look = BuilderCatalog.look(cell.mat, cell.paint)
 	var data := MeshData.new()
-	data.box(box, color, Vector2(tile, BuilderCatalog.TILE_LUM[tile]))
+	data.box(box, look[0], look[1])
 	var node := MeshInstance3D.new()
 	node.mesh = data.to_mesh()
 	node.material_override = ChunkRenderer.material

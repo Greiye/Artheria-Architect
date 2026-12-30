@@ -13,17 +13,19 @@ class Palette:
 
 	func _init() -> void:
 		for mat in Catalog.MATERIAL_ORDER:  # unpainted: by material index
-			_add(Catalog.materials[mat].color, BuilderCatalog.tile_for_material(mat))
+			_add(mat, null)
 
-	func _add(css: String, tile: int) -> int:
-		colors.append(BuilderCatalog.color(css, Color.WHITE))
-		uvs.append(Vector2(tile, BuilderCatalog.TILE_LUM[tile]))
+	func _add(mat: String, css: Variant) -> int:
+		var look := BuilderCatalog.look(mat, css)
+		colors.append(look[0])
+		uvs.append(look[1])
 		return colors.size() - 1
 
-	func paint(css: String) -> int:
-		if not _index.has(css):
-			_index[css] = _add(css, BuilderCatalog.tile_for_color(css))
-		return _index[css]
+	func paint(css: String, mat: int) -> int:
+		var key := css + str(mat)
+		if not _index.has(key):
+			_index[key] = _add(Catalog.MATERIAL_ORDER[mat], css)
+		return _index[key]
 
 
 ## leaves: draw door leaves; without them only the frames.
@@ -47,17 +49,18 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 			var p := world.pieces[k - NodeKey.PIECE]
 			if p.pos.y - Catalog.pieces[p.def_id].size.y / 2 >= hide_above:
 				continue
+			var tint := pal.paint(p.paint, mats[k]) if p.paint is String else mats[k]
 			if Catalog.pieces[p.def_id].kind == "stairs":
-				stairs.append(p)
+				stairs.append([p, tint])
 			else:
-				_add_piece(m, p, pal.colors[mats[k]], pal.uvs[mats[k]], world.joined.get(k - NodeKey.PIECE, 0), leaves)
+				_add_piece(m, p, pal.colors[tint], pal.uvs[tint], world.joined.get(k - NodeKey.PIECE, 0), leaves)
 			continue
 		if k < 0:
 			var b := (-k - 1) >> 1
 			if b & 511 >= top:
 				continue
 			var paint: Variant = world.walls[k].paint0
-			var tint := pal.paint(paint) if paint is String else mats[k]
+			var tint := pal.paint(paint, mats[k]) if paint is String else mats[k]
 			if k & 1:  # along x: u = x, v = y, on line z
 				runs.append((tint << 13 | b >> 9 & 2047) << 24 | (b & 511) << 12 | b >> 20)
 			else:
@@ -67,7 +70,7 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 		if y >= top:
 			continue
 		var paint: Variant = cells[k].paint
-		var tint := (pal.paint(paint) if paint is String else mats[k]) << 36
+		var tint := (pal.paint(paint, mats[k]) if paint is String else mats[k]) << 36
 		# Per axis: the plane, then the other two axes as v and u.
 		var x := k >> 20
 		var z := k >> 9 & 2047
@@ -137,8 +140,8 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 	if not stairs.is_empty():
 		m.solid_end = m.indices.size()
 		m.ramps = MeshData.new()
-		for p: BuildWorld.PieceNode in stairs:
-			_add_stairs(m, p, pal.colors[Catalog.MATERIAL_ORDER.find(p.mat)], pal.uvs[Catalog.MATERIAL_ORDER.find(p.mat)])
+		for s: Array in stairs:
+			_add_stairs(m, s[0], pal.colors[s[1]], pal.uvs[s[1]])
 	return m
 
 
