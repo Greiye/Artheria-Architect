@@ -277,7 +277,7 @@ func _build_dock(root: Control) -> void:
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	halves.add_child(left)
-	var tabs := _row(left)
+	var tabs := _row(left, 3)
 	_always(tabs, "Select", Kind.SELECT, "select",
 			"Click something, or drag a rectangle. Delete removes it, drag or arrow keys move it, Shift adds, double-click takes the whole wall or floor.")
 	_always(tabs, "Delete", Kind.CARVE, "carve", "Click to delete. What nothing holds up any more falls. Ctrl+Z brings it back.")
@@ -287,6 +287,8 @@ func _build_dock(root: Control) -> void:
 		if t in NOT_YET:
 			b.disabled = true
 			b.tooltip_text = "Slice 3"
+	for b in tabs.get_children():
+		b.add_theme_font_size_override("font_size", 14)
 	_groups = _row(left)
 	for of: String in GROUPS:
 		for g: String in GROUPS[of]:
@@ -544,7 +546,7 @@ func refresh_buttons() -> void:
 	var brush := kind == Kind.TERRAIN
 	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
 	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
-			Kind.WEATHER, Kind.SELECT, Kind.CARVE]
+			Kind.WEATHER, Kind.SELECT, Kind.CARVE, Kind.WIRE]
 	_selected.visible = kind == Kind.SELECT
 	refresh_selection()
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
