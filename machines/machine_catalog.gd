@@ -25,7 +25,7 @@ const TURNS_DOWN := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)  # front do
 const STICKS_OUT := TURNS_DOWN  # foot on the wall behind it
 const HANGS := Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK)  # foot up, front as it was
 ## Made to stand on their foot; the other parts are made to hang with their back on a wall.
-const STANDING: Array[String] = ["elec_battery", "elec_insulator", "trap_turret", "trap_spikes", "trap_shock"]
+const STANDING: Array[String] = ["elec_battery", "elec_insulator", "elec_wire", "trap_turret", "trap_spikes", "trap_shock"]
 
 
 ## Local +z is the front. Wall-mounted parts sit with their back on the wall.
@@ -122,12 +122,14 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"elec_relay": _m("Relay", Kind.ELECTRIC, 0.35, 0.35, 0.15, 30,
 				"Lets power through while its signal is on. Invert it to cut power on a signal."),
 		"elec_insulator": _m("Insulator", Kind.ELECTRIC, 0.14, 0.2, 0.14, 5, "Leads cables round corners."),
+		"elec_wire": _m("Wire", Kind.ELECTRIC, 0.5, 0.03, 0.5, 2,
+				"Drag along a floor, wall or ceiling. Joins every part it touches: power between electrical parts, signals from levers and sensors to doors, traps and lights."),
 		"trap_shock": _m("Shock plate", Kind.ELECTRIC, 1, 0.03, 1, 90,
 				"Hurts whoever touches it while it has power. With a link, only while that is on too."),
 		"trap_turret": _m("Turret", Kind.ELECTRIC, 0.5, 0.6, 0.5, 150,
 				"Shoots what it sees in front of it, up to 9 m, while it has power. A link can switch it."),
 	}
-	for type: String in ["elec_battery", "elec_insulator"]:
+	for type: String in ["elec_battery", "elec_insulator", "elec_wire"]:
 		all[type].has_input = false
 	for type: String in RotationParts.PARTS:
 		all[type] = _rotating(type)
@@ -181,7 +183,7 @@ static func _turn(type: String, face: String) -> Basis:
 	match face:
 		"floor" when not stands and type != "logic_tripwire":  # its wire runs level
 			return TURNS_FLAT
-		"wall" when type in ["elec_insulator", "trap_spikes", "trap_shock"]:
+		"wall" when type in ["elec_insulator", "elec_wire", "trap_spikes", "trap_shock"]:
 			return STICKS_OUT
 		"ceiling" when type != "elec_battery":
 			return HANGS if stands else TURNS_DOWN

@@ -3,6 +3,8 @@
 class_name Picker
 
 const REACH := 600.0
+enum See { ALL, NO_WIRE, BUILT }  ## which decor stops the ray; BUILT: none
+
 const NOTHING := 0  ## Hit.key when it is no node; that cell is 512 m away
 
 
@@ -19,6 +21,7 @@ class Hit:
 var _world: BuildWorld
 var _decor: Array[AABB] = []
 var _decor_ids: Array[int] = []
+var _wires: Dictionary[int, bool] = {}
 var _anchors: Array[Vector3] = []
 var _cutaway := Cutaway.new()
 
@@ -37,11 +40,14 @@ func sync(world: BuildWorld) -> void:
 	use(world)
 	_decor.clear()
 	_decor_ids.clear()
+	_wires.clear()
 	_anchors.clear()
 	for d: Variant in world.decor:
 		var box := DecorShape.bounds(d)
 		if not DecorShape.has_bounds(box):
 			continue
+		if Wires.is_wire(d):
+			_wires[DecorShape.id_of(d)] = true
 		# Between the corners of a large cog and around a shaft there is room for other parts.
 		var boxes: Array[AABB] = [box]
 		if RotationParts.is_part(d.type):
@@ -58,7 +64,7 @@ func box_of_decor(id: int) -> AABB:
 
 ## The nearest thing along a ray, or null. Nothing above the cut is hit but the
 ## ground, which is never cut. Without liquids the ray goes through them.
-func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := false) -> Hit:
+func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := false, see := See.NO_WIRE) -> Hit:
 	var hit: Hit = null
 	var best := _world.terrain.raycast(o, d, REACH)
 	if best < INF and not _cutaway.hides_ground(o + d * best):
@@ -94,6 +100,8 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 			hit = Hit.new()
 			hit.key = NodeKey.piece(id)
 	for i in _decor.size():
+		if see == See.BUILT or see == See.NO_WIRE and _wires.has(_decor_ids[i]):
+			continue
 		var t := _enter(_decor[i], from, d) + skip
 		if t < best and not _cutaway.hides(_anchors[i]):
 			best = t

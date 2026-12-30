@@ -105,6 +105,8 @@ static func _look_of(d: Dictionary) -> Array:
 	root.add_child(works)
 	works.set_up(site)
 	var colors := {}
+	for color: Color in works.wire_view._idle.values():  # wires take it as instance colours
+		colors[color.to_html()] = true
 	for lamp: Node in works._lamps.values():
 		lamp.free()
 	for node: Node in root.find_children("*", "", true, false):

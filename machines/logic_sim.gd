@@ -53,8 +53,9 @@ var moving: Array:
 	get: return _moving.keys().map(func(i: int) -> int: return _parts[i].id)
 
 
-## previous is the sim before an edit; its running state carries over.
-func _init(world: MachineSite, night := false, previous: LogicSim = null) -> void:
+## previous is the sim before an edit; its running state carries over. links: instead of
+## the site's own, see Wires.
+func _init(world: MachineSite, night := false, previous: LogicSim = null, links: Variant = null) -> void:
 	_night = night
 	if previous != null:
 		_step = previous._step
@@ -82,7 +83,7 @@ func _init(world: MachineSite, night := false, previous: LogicSim = null) -> voi
 				p.time = Traps.rearm_of(d)
 		_index[p.id] = _parts.size()
 		_parts.append(p)
-	for l: MachineSite.LogicLink in world.links:
+	for l: MachineSite.LogicLink in world.links if links == null else links:
 		if l.port == "rope" and _index.has(l.to):
 			_parts[_index[l.to]].driven = 0.0
 		if not _index.has(l.from) or not _index.has(l.to) or not l.port in ["", "reset"]:

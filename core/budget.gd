@@ -97,6 +97,8 @@ static func of_piece(def_id: String) -> int:
 ## Furniture or a machine part.
 static func of_decor(type: String) -> int:
 	var part: MachineCatalog.MachineDef = MachineCatalog.parts.get(type)
+	if type == Wires.TYPE:
+		return 1  # all wires are drawn together
 	if part != null:
 		return MESH * MESHES_OF.get(type, 1 if part.kind == MachineCatalog.Kind.ROTATING else MESHES)
 	var def: BuilderCatalog.DecorDef = BuilderCatalog.decor.get(type)

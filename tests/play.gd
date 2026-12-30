@@ -19,10 +19,10 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _stretches, _furnishes,
-			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _machines, _surfaces,
-			_liquids, _rotating, _traps, _works, _vault, _castle, _ready_made, _pawn, _rooms, _cutaway,
-			_hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget, _saves]:
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
+			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
+			_surfaces, _liquids, _rotating, _traps, _works, _vault, _wires, _castle, _ready_made, _pawn, _rooms,
+			_cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -123,9 +123,8 @@ func _opens() -> void:
 func _fits_the_window() -> void:
 	var ui := m.ui
 	var wide := []
+	root.size = Vector2i(1152, 648)  # how the project opens
 	for tab: String in BuilderUi.TABS:
-		if tab in BuilderUi.NOT_YET:
-			continue
 		ui.tab = tab
 		for group: String in BuilderUi.GROUPS.get(tab, [""]):
 			ui.group[tab] = group
@@ -133,9 +132,11 @@ func _fits_the_window() -> void:
 			await _frames(2)
 			if ui.dock.size.x > root.size.x:
 				wide.append([tab, group])
-	t.check(wide.is_empty(), "panels: every tab fits a 1280 px window %s" % [wide])
+	t.check(wide.is_empty(), "panels: every tab fits a 1152 px window %s" % [wide])
 	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
 	t.check(root.get_visible_rect().encloses(ui.budget.get_global_rect()), "panels: the budget meter is on screen")
+	root.size = Vector2i(1280, 720)
+	await _frames(2)
 	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
 	ui.tab = "Build"
 	ui.rebuild_tools()
@@ -260,6 +261,59 @@ func _edits() -> void:
 	t.check(not m.world.walls.has(wall) and m.world.walls.size() == before - 1, "carve: takes one wall away")
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.has(wall), "carve: undone")
+
+
+func _selects() -> void:
+	_empty()
+	m.tools.pick(Kind.ROOM, "room")
+	m.tools.height = 1
+	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
+	m.tools.pick(Kind.DECOR, "table")
+	await _click(Vector3(0, 0, 0))
+	m.tools.pick(Kind.WALL, "wall")
+	await _press_control(m.ui.dock.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Select")[0])
+	t.check(m.tools.kind == Kind.SELECT and m.ui._selected.visible, "select: a button on every tab")
+	var table: int = m.world.decor[0].id
+	var walls := m.world.walls.size()
+	var cells := m.world.cells.size()
+	await _click(Vector3(0, 0.7, 0))
+	t.check(m.select.ids.has(table) and m.select.count() == 1 and m.ui.hint.text.contains("table selected"), "select: a click takes the table")
+	await _drag(Vector3(0, 0.7, 0), Vector3(1, 0.7, 0.5))
+	t.check(DecorShape.pos_of(m.world.decor[0]).is_equal_approx(Vector3(1, 0, 0.5)) and m.select.ids.has(table), "select: dragging moves it")
+	await _key(KEY_LEFT)
+	t.check(DecorShape.pos_of(m.world.decor[0]).is_equal_approx(Vector3(0.5, 0, 0.5)), "select: so do the arrow keys")
+	await _key(KEY_DELETE)
+	t.check(m.world.decor.is_empty() and m.select.count() == 0, "select: Delete removes it")
+	await _key(KEY_Z, true)
+	t.check(m.world.decor.size() == 1, "select: Ctrl+Z brings it back")
+	await _drag(Vector3(-3, 0, -3), Vector3(3, 0, 3))
+	t.check(m.select.count() == walls + cells + 1, "select: a rectangle takes the hut")
+	await _press_control(m.ui._selected.get_child(0))
+	t.check(m.world.mats.is_empty() and m.world.decor.is_empty(), "select: the Delete button clears it")
+	await _key(KEY_Z, true)
+	t.check(m.world.walls.size() == walls, "select: in one undo step")
+	var side := Vector3(0.2, 0.7, -1.925)
+	await _click(side)
+	var e := InputEventMouseButton.new()
+	e.position = _at(side)
+	e.global_position = e.position
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	e.double_click = true
+	Input.parse_input_event(e)
+	await _frames()
+	await _button(_at(side), false)
+	t.check(m.select.keys.size() == 16, "select: a double-click takes the whole wall")
+	await _press_control(m.ui._selected.get_child(2))
+	t.check(m.select.keys.size() == walls + cells and m.select.ids.size() == 1, "select: Whole building")
+	await _key(KEY_ESCAPE)
+	t.check(m.select.count() == 0, "select: Esc lets go")
+	m.tools.pick(Kind.PAINT, "paint")
+	await _move(_at(side))
+	await _key(KEY_DELETE)
+	t.check(m.world.walls.size() == walls - 1, "delete key: works with any tool, on what is under the cursor")
+	await _key(KEY_ESCAPE)
+	t.check(m.tools.kind == Kind.SELECT, "Esc goes back to Select")
 
 
 func _stretches() -> void:
@@ -478,6 +532,23 @@ func _roofs_and_blueprints() -> void:
 	t.check(not m.world.roof_defs()[1].along_x, "blueprint: R turned it")
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.size() == walls, "blueprint: one undo step")
+
+
+func _generates() -> void:
+	_empty()
+	m.ui.tab = "Generate"
+	m.ui.rebuild_tools()
+	m.tools.pick(Kind.HOUSE, "tenement")
+	m.houses.number = 7
+	var made := m.houses.blueprint()
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.size() == made.world.decor.size() and m.world.walls.size() == made.world.walls.size() and m.world.roof_defs().size() == 1,
+			"generate: one click places a furnished house (%d things in it)" % m.world.decor.size())
+	t.check(m.houses.number == 8 and m.houses.blueprint() != made, "generate: the next one is another house")
+	await _key(KEY_Z, true)
+	t.check(m.world.all_nodes().is_empty() and m.world.decor.is_empty(), "generate: one undo step")
+	m.houses.keep()
+	t.check(m.tools.kind == Kind.BLUEPRINT and m.sites.blueprints.items.has("Burgh tenement"), "generate: kept as a blueprint")
 
 
 func _machines() -> void:
@@ -795,6 +866,45 @@ func _vault() -> void:
 	await _key(KEY_Z, true)
 	await _frames(5)
 	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
+
+
+func _wires() -> void:
+	m.segment = 0
+	_empty({"pitch": 0.8, "yaw": 0.0, "dist": 14.0})
+	await _press_control(m.ui.dock.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Power")[0])
+	t.check(m.ui.tab == "Power" and m.ui._tool_grid.get_child_count() > 3, "power tab: opens and has tools")
+	m.tools.mat = "wood"
+	m.tools.pick(Kind.WALL, "wall")
+	await _drag(Vector3(-4, 0, -2), Vector3(4, 0, -2))
+	m.tools.pick(Kind.PART, "logic_lever")
+	await _click(Vector3(-3.25, 1.25, -1.925))
+	m.tools.pick(Kind.PART, "mech_door")
+	await _click(Vector3(2, 0, 0))
+	m.tools.pick(Kind.WIRE, "wire")
+	await _drag(Vector3(-3.25, 1.25, -1.925), Vector3(-3.25, 0.2, -1.925))
+	t.check(m.world.decor.size() == 5, "wire: down the wall from the lever")
+	await _drag(Vector3(-3.25, 0, -1.7), Vector3(1.75, 0, -0.2))
+	t.check(m.world.decor.size() == 5 + 11 + 3, "wire: along the floor and round a corner (%d)" % m.world.decor.size())
+	t.check(m.ui.hint.text.contains("Swing door"), "wire: says what it touches")
+	m.tools.pick(Kind.USE, "use")
+	await _click(DecorShape.bounds(m.world.decor[0]).get_center())
+	await _frames(60)
+	t.check(m.machines.sim.openness(2) == 1 and m.world.links.is_empty(), "wire: the lever opens the door without a link")
+	await _move(_at(Vector3(-1.25, 0, -1.75)))
+	t.check(m.ui.hint.text.contains("Signal: on"), "wire: pointing at it tells what is on it")
+	var before := m.world.decor.size()
+	m.tools.pick(Kind.PART, "logic_button")
+	await _click(Vector3(0.25, 0, -1.75))
+	t.check(m.world.decor.size() == before + 1 and absf(m.world.decor[-1].pos.y) < 1e-3, "wire: a part can stand on it")
+	await _key(KEY_Z, true)
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(Vector3(-1.25, 0, -1.75))
+	t.check(m.world.decor.size() == before - 1 and m.machines.wires.runs.size() == 2, "wire: Delete cuts it in two")
+	await _frames(60)
+	t.check(m.machines.sim.openness(2) == 0, "wire: and the door shuts")
+	await _key(KEY_Z, true)
+	await _key(KEY_Z, true)
+	t.check(m.world.decor.size() == 5, "wire: a drag is one undo step")
 
 
 func _castle() -> void:

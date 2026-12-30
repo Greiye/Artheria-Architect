@@ -418,6 +418,17 @@ func place_decor(entry: Dictionary) -> int:
 	return id
 
 
+## Several at once, as one edit.
+func place_all_decor(entries: Array) -> void:
+	var id := _next_decor_id()
+	_begin()
+	for entry: Dictionary in entries:
+		entry["id"] = id
+		id += 1
+		decor.append(entry)
+	_commit()
+
+
 ## A trapdoor and the hole it covers, as one edit. Ask Trapdoors.problem first.
 func place_trapdoor(entry: Dictionary) -> int:
 	var id := _next_decor_id()
@@ -479,6 +490,8 @@ func _anchored(part: Variant) -> bool:
 
 
 static func _hold_box(part: Variant) -> AABB:
+	if Wires.is_wire(part) and DecorShape.has_bounds(DecorShape.bounds(part)):
+		return Wires.hold_box(part)
 	return RotationParts.hold_box(part) if RotationParts.is_part(DecorShape.type_of(part)) else DecorShape.bounds(part)
 
 
@@ -552,22 +565,27 @@ static func _link_problem(from: int, to: int, a: Variant, b: Variant) -> String:
 		return "A part can't feed itself"
 	if a == null or b == null:
 		return "Part not found"
-	match _tie(a):
+	match _tie(a, b):
 		"belt": return RotationParts.belt_problem(a, b)
 		"cable": return ElectricSim.cable_problem(a, b)
 		"rope": return Movers.rope_problem(a, b)
 	var sender := MachineCatalog.def_of(a)
-	if sender == null or not sender.has_output:
+	if not Wires.is_wire(a) and (sender == null or not sender.has_output):
 		return "Start from a part that sends a signal"
+	if Wires.is_wire(b):
+		return ""
 	var taker := MachineCatalog.def_of(b)
 	if not (taker.has_input if taker != null else MachineCatalog.is_light(DecorShape.type_of(b))):
 		return "That part takes no signal"
 	return ""
 
 
-## The port of a link that starts here and carries no signal: "belt", "cable", "rope" or "".
-static func _tie(d: Variant) -> String:
+## The port of a link that starts here and carries no signal: "belt", "cable", "rope" or
+## "". Wire carries both: what it goes to decides.
+static func _tie(d: Variant, to: Variant = null) -> String:
 	var type := DecorShape.type_of(d)
+	if to != null and Wires.is_wire(d) and not ElectricSim.is_part(DecorShape.type_of(to)):
+		return ""
 	return "belt" if type == "mech_pulley" else "rope" if type == "mech_winch" else "cable" if ElectricSim.is_part(type) else ""
 
 
@@ -575,7 +593,7 @@ static func _tie(d: Variant) -> String:
 ## anywhere else on, none. Returns the new port ("" is plain or set, "belt" between
 ## pulleys, "cable" between electrical parts, "rope" from a winch), or null when the link is gone. Ask link_problem first.
 func cycle_link(from: int, to: int) -> Variant:
-	var tie := _tie(decor_by_id(from))
+	var tie := _tie(decor_by_id(from), decor_by_id(to))
 	var at := links.find_custom(func(l: LogicLink) -> bool:
 		return l.from == from and l.to == to or tie != "" and l.from == to and l.to == from)
 	var taker := MachineCatalog.def_of(decor_by_id(to))
@@ -606,7 +624,7 @@ func add_links(more: Array, ids: Variant = null) -> void:
 		var pair := Vector2i(from, to)
 		if not there.has(pair) and _link_problem(from, to, by_id.get(from), by_id.get(to)) == "":
 			there[pair] = true
-			links.append(LogicLink.new(from, to, l.port if _tie(by_id[from]) == "" else _tie(by_id[from])))
+			links.append(LogicLink.new(from, to, l.port if _tie(by_id[from], by_id[to]) == "" else _tie(by_id[from], by_id[to])))
 
 
 # ---------- reactions ----------
@@ -1290,6 +1308,151 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 		ground_moved(terrain.area_of(_rec.ground))
 	_settle()
 	return _commit()
+
+
+# ---------- a selection: many things in one edit ----------
+## Take away nodes, decor (by id) and smooth roofs (entries of `roofs`) as one undo step.
+## Returns what collapsed besides.
+func remove_things(keys: Array, ids: Array, roof_entries: Array = []) -> Array[int]:
+	_begin()
+	for k: int in keys:
+		if has(k):
+			_set_node(k, null)
+	for id: int in ids:
+		var i := decor_index(id)
+		if i >= 0:
+			_drop_decor(i)
+	if not roof_entries.is_empty():
+		roofs = roofs.filter(func(r: Variant) -> bool: return not _holds_same(roof_entries, r))
+	_settle()
+	return _commit()
+
+
+## Shift nodes, decor and roofs by whole cells as one undo step. Decor keeps its id, so
+## machine parts stay linked. When something is in the way or would fall, nothing
+## moves. Returns "" or the reason.
+func move_things(keys: Array, ids: Array, roof_entries: Array, by: Vector3i) -> String:
+	var shift := NodeKey.cell(by.x, by.y, by.z) - NodeKey.cell(0, 0, 0)
+	var move := Vector3(by) * Catalog.CELL
+	var nodes: Dictionary[int, RefCounted] = {}
+	for k: int in keys:
+		if has(k):
+			nodes[k] = node_of(k)
+	for k in nodes:
+		var to := moved_key(k, shift)
+		if to != k and has(to) and not nodes.has(to):
+			return "Something is in the way."
+	var moving := {}
+	for id: int in ids:
+		moving[id] = true
+	var was_held := {}
+	for d: Variant in decor:
+		if moving.has(DecorShape.id_of(d)):
+			was_held[DecorShape.id_of(d)] = _stands(d)
+
+	_begin()
+	_rec.quiet = true
+	_rec.reacted = true
+	update_support()
+	var weak := _weak.duplicate()  # what would fall anyway
+	_let_go_of_openings(nodes)
+	for k in nodes:
+		if not NodeKey.is_piece(k):
+			_set_node(k, null)
+	for k in nodes:
+		_set_node(moved_key(k, shift), nodes[k].moved(move) if NodeKey.is_piece(k) else nodes[k])
+	for i in decor.size():
+		if moving.has(DecorShape.id_of(decor[i])):
+			decor[i] = Blueprint.move_decor([decor[i]], 0, by)[0]
+	if not roof_entries.is_empty():
+		roofs = roofs.map(func(r: Variant) -> Variant:
+			var def := RoofDef.from_json(r) if _holds_same(roof_entries, r) else null
+			return def.turned(0, move).to_json() if def != null else r)
+	_settle()
+	var problem := ""
+	if _rec.collapsed.any(func(k: int) -> bool: return not weak.has(k)):
+		problem = "Part of the building would fall."
+	for d: Variant in decor:
+		if problem == "" and was_held.get(DecorShape.id_of(d), false):
+			if not _stands(d):
+				problem = "It has nothing to hold on to there."
+			elif _clashes(d, moving):
+				problem = "Something is in the way."
+	if problem != "":
+		_rollback()
+		return problem
+	_commit()
+	return ""
+
+
+## Where a node ends up when it moves by whole cells. Pieces keep their key.
+static func moved_key(k: int, shift: int) -> int:
+	return k if NodeKey.is_piece(k) else k - 2 * shift if k < 0 else k + shift
+
+
+## The openings of moved walls and doors turn into ordinary ones. A window that leaves
+## its wall behind takes its hole along.
+func _let_go_of_openings(nodes: Dictionary[int, RefCounted]) -> void:
+	var walls_too := nodes.keys().any(func(k: int) -> bool: return not NodeKey.is_piece(k))
+	for made: Reactions.Reaction in reactions.duplicate():
+		if made.doors.any(func(id: int) -> bool: return nodes.has(NodeKey.piece(id))):
+			reactions.erase(made)
+			if made.is_frame() and not walls_too:
+				_refill(made)
+
+
+static func _holds_same(entries: Array, one: Variant) -> bool:
+	return entries.any(func(e: Variant) -> bool: return is_same(e, one))
+
+
+## Does this decor touch the ground, something built or other decor?
+func _stands(d: Variant) -> bool:
+	if MachineCatalog.def_of(d) != null:
+		return mounted(d)
+	if _anchored(d):
+		return true
+	var box := DecorShape.bounds(d)
+	return DecorShape.has_bounds(box) and decor.any(func(o: Variant) -> bool:
+		return not is_same(o, d) and DecorShape.has_bounds(DecorShape.bounds(o)) \
+				and DecorShape.bounds(o).grow(PAD).intersects(box))
+
+
+## Is a machine part inside another one that isn't moving along?
+func _clashes(part: Variant, moving: Dictionary) -> bool:
+	if MachineCatalog.def_of(part) == null or Wires.is_wire(part):
+		return false
+	var box := DecorShape.bounds(part).grow(-0.005)
+	return decor.any(func(o: Variant) -> bool:
+		if moving.has(DecorShape.id_of(o)) or MachineCatalog.def_of(o) == null or Wires.is_wire(o):
+			return false
+		if RotationParts.is_part(o.type) or RotationParts.is_part(part.type):
+			return RotationParts.clash(o, part)
+		return DecorShape.bounds(o).grow(-0.005).intersects(box))
+
+
+## The flat stretch a wall or block belongs to: joined walls in one line, or joined
+## blocks in the layer that faces along `normal`.
+func face_at(start: int, normal: Vector3) -> Dictionary[int, bool]:
+	var seen: Dictionary[int, bool] = {start: true}
+	if not has(start) or NodeKey.is_piece(start):
+		return seen
+	var steps: Array[int] = []
+	if start < 0:
+		steps = [2 * NodeKey.DY, 2 * (NodeKey.DX if NodeKey.wall_of(start).w == 0 else NodeKey.DZ)]
+	else:
+		var out := normal.abs().max_axis_index()
+		for axis in 3:
+			if axis != out:
+				steps.append([NodeKey.DX, NodeKey.DY, NodeKey.DZ][axis])
+	var todo := [start]
+	while not todo.is_empty():
+		var k: int = todo.pop_back()
+		for step in steps:
+			for n: int in [k + step, k - step]:
+				if not seen.has(n) and has(n):
+					seen[n] = true
+					todo.append(n)
+	return seen
 
 
 # ---------- saving: build-world v3, the web version's fields ----------

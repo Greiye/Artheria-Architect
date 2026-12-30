@@ -17,9 +17,9 @@ through the shared building-file contract.
   ghost corners snap to placed-piece corners within 0.25 m.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
-- Bottom dock mirrors the online sandbox: Build (Structure/Roofs/Ruins/Blocks/Liquids/Parkour),
-  Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
-  present but disabled. Wall/room drag between grid points; Floor lays
+- Bottom dock: **Select** and **Delete** are always there, left of the tabs Build
+  (Structure/Roofs/Ruins/Blocks/Liquids/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
+  Terrain, Power and Generate. Wall/room drag between grid points; Floor lays
   one slab per drag (flush on the ground, on top of walls, or extending the floor
   it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
@@ -48,6 +48,28 @@ through the shared building-file contract.
 - `tests/`, and `tools/` (model generators, Node).
 - Placed nodes and decor entries are never changed in place, only replaced: undo
   shares them. A lever's or latch's `on` is the one exception.
+
+## Select and delete
+
+- **Select:** click something, or drag a rectangle. Shift adds, double-click takes the
+  whole wall or floor, **Whole building** everything it belongs to. Drag what is selected,
+  or use the arrows and PgUp/PgDn, to move it by 0.5 m. A move that would hit something
+  or drop part of the building is refused. **Copy** takes a blueprint of it in hand.
+- **Delete key** (or Backspace): removes the selection, or with any other tool what is
+  under the cursor. The **Delete** button is the same as a tool. What nothing holds up
+  any more falls. Every delete or move is one undo step. Esc goes back to Select.
+- `demo/select_tool.gd`; the edits are `remove_things` and `move_things` in `core/build_world.gd`.
+
+## Generate: whole buildings
+
+**Generate** makes a furnished building from a seed: three styles, 6 x 5 to 10 x 8 m, one
+or two floors. Click to place it, R turns it. Placing one, or **Another one**, brings up the
+next; **Keep as blueprint** saves the one in hand. It is ordinary blocks, walls, pieces and
+furniture, so it can be changed like anything else.
+
+- `core/house_gen.gd` is the web version's generator, rewritten. Every room can be
+  reached and the front of every piece of furniture walked up to. Styles and what goes in
+  which room are tables at the top. Unlike the web version it sets no enemy or loot markers.
 
 ## Furniture models
 
@@ -234,7 +256,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   the surface adds half a metre. Blocks, walls, wall pieces and ground hold it. If
   it would run out, nothing is placed. **Liquid block** places single blocks or a
   dragged rectangle. **Change liquid** turns a whole pool into another one.
-  **Drain** empties it, Carve takes one block. Every click is one undo step.
+  **Drain** empties it, Delete takes one block. Every click is one undo step.
 - Liquid is still: it never flows, carries nothing and needs no support. A block
   placed in it pushes it out. Blueprints take it along.
 - The pawn wades through 1 m of water, and keeps out of deeper water, lava and
@@ -316,25 +338,31 @@ a windmill and a treadwheel that grind grain.
 
 ## Electricity: dynamo, cables, shock floors and turrets
 
-**Machines > Electric** and **Machines > Traps**. Open **Examples > Vault** (key 7): a windmill's
+The **Power** tab: Wiring, Supply, Switches and Devices. Open **Examples > Vault** (key 7): a windmill's
 dynamo and a battery run shock floors and two turrets, and a lever cuts the power.
 
 | Part | What it does |
 |---|---|
 | Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
+| Wire | Half-metre tiles along floors, walls and ceilings. Carries power, or a signal, to what it touches |
 | Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
 | Relay | Passes power. A signal switches it; **Adjust** picks on or off |
 | Insulator | Holds a cable up |
 | Shock plate | Uses 4. While live, 25 shock damage a second |
 | Turret | Uses 4. While live, turns to the player it can see within 9 m and shoots, 10 a hit |
 
+- **Wire:** drag along a surface; it turns one corner and stops at an obstacle. Shift takes
+  it up. Tiles that touch are one run, also from a floor up a wall. A lever, button, plate
+  or sensor touching a run drives every door, trap, clutch and lamp that touches it. Gates
+  and timers join a run only by **Link**, so their inputs and outputs stay clear.
 - **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
 - A network short of power with empty batteries goes dark until it has enough again.
 - Point at a part with **Use** to read what its network makes, uses and stores.
-- Saves: decor `elec_*`, `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
+- Saves: decor `elec_*` (a wire tile has `face`: floor, wall or ceiling), `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
   `[from, to, "cable"]`. The games do not run electricity yet.
 - `machines/electric_sim.gd` solves networks only when parts, links or switches change,
-  `machines/turret.gd` aims, `machines/electric_view.gd` draws.
+  `machines/turret.gd` aims, `machines/electric_view.gd` draws. `machines/wires.gd` turns runs
+  of wire into plain links for both sims, `machines/wire_view.gd` draws them.
 
 ## Moving structures: winch, drawbridge and lift
 
@@ -530,7 +558,7 @@ it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`
   building above would fall.
 - **Build > Roofs.** Gable and hip roofs at 30/45/60 degrees. Click a building
   or drag over part of it; R turns the ridge, material picks the covering,
-  Paint recolours, Carve removes. A new roof replaces the roof or roof tiles
+  Paint recolours, Delete removes. A new roof replaces the roof or roof tiles
   under it in one undo step.
 - **Exports.** Neither game reads smooth roofs yet, so an export also holds
   each roof as a shell of thatch blocks in its colour. Those cell rows end in
