@@ -85,7 +85,7 @@ static func color_for(mat: String) -> String:
 
 
 static func _uv_for(css: String) -> Vector2:
-	var name: String = {"#b39a5e": "thatch", "#9c5a44": "roof_tile", "#5d6a72": "stone_dark",
+	var name: String = {"#b39a5e": "thatch", "#9c5a44": "roof_tile", "#5d6a72": "slate",
 			"#7a5a3e": "wood_dark"}.get(css.to_lower(), "")
 	var tile := BuilderCatalog.tile_index(name) if name != "" else -1
 	if tile < 0:

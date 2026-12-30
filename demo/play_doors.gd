@@ -54,7 +54,7 @@ func _hang(p: SupportGraph.PieceNode) -> Door:
 			data.box(b, look[0], look[1])
 		var node := MeshInstance3D.new()
 		node.mesh = data.to_mesh()
-		node.material_override = ChunkRenderer.material
+		node.material_override = ChunkRenderer.glass if p.mat == "glass" else ChunkRenderer.material
 		var leaf := MachineWorks._leaf(box[0].size, box[0].get_center())
 		leaf.add_child(node)
 		add_child(leaf)

@@ -4,10 +4,13 @@ class_name Catalog
 const CELL := 0.5  ## metres per cell
 const DEFAULT_THIN := 0.15  ## edge-wall thickness, metres
 const T := 0.2  ## piece board thickness
+const SHARED_MATERIALS := 8  ## the first of MATERIAL_ORDER, which the web version and the games have too
+const GLASS_COLOR := "#bfe3e8"
 
 ## Saves write "mats" in this order.
 const MATERIAL_ORDER: Array[String] = [
-	"wood", "core", "stone", "brick", "plaster", "thatch", "marble", "iron"]
+	"wood", "core", "stone", "brick", "plaster", "thatch", "marble", "iron",
+	"slate", "tile", "copper", "glass"]
 
 
 class MaterialDef:
@@ -70,6 +73,12 @@ static func _materials() -> Dictionary[String, MaterialDef]:
 		"thatch": _mat("Thatch", 60, 6, 0.05, 0.07, 60, 2, "#c9a75a", "straw"),
 		"marble": _mat("Marble", 1200, 120, 0.03, 0.3, 400, 12, "#e8eaec", "marble"),
 		"iron": _mat("Iron", 1500, 20, 0.0175, 0.0175, 500, 15, "#5d636b", "metal"),
+		# Roofing stone and fired clay: between stone and brick. Copper reaches 8 m out from a stone wall, glass
+		# stands 8 m tall and carries next to nothing sideways.
+		"slate": _mat("Slate", 800, 80, 0.03125, 0.2, 260, 7, "#4f5b66", "slate"),
+		"tile": _mat("Clay tile", 500, 50, 0.03, 0.2, 180, 5, "#b9603f", "tile"),
+		"copper": _mat("Copper", 1300, 40, 0.02, 0.04, 450, 18, "#a9683a", "copper"),
+		"glass": _mat("Glass", 200, 40, 0.05, 0.25, 20, 10, GLASS_COLOR, "glass"),
 	}
 
 

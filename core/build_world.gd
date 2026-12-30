@@ -1746,9 +1746,15 @@ func serialize(include_extra := true) -> Dictionary:
 			row.append(meta)
 		piece_rows.append(row)
 
+	# The eight materials every reader knows, and of the later ones as many as are in use:
+	# a building without them is the same file as before.
+	var named := Catalog.SHARED_MATERIALS
+	for i in range(named, mat_count.size()):
+		if mat_count[i] > 0:
+			named = i + 1
 	var save := {
 		"format": "build-world", "version": 3, "cell": Catalog.CELL, "thin": thin,
-		"mats": Array(Catalog.MATERIAL_ORDER), "cells": cell_rows, "walls": wall_rows, "pieces": piece_rows,
+		"mats": Array(Catalog.MATERIAL_ORDER.slice(0, named)), "cells": cell_rows, "walls": wall_rows, "pieces": piece_rows,
 		"decor": decor.duplicate(true), "markers": markers.duplicate(true),
 	}
 	if not roofs.is_empty():

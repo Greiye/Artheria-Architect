@@ -9,6 +9,7 @@ class_name MeshBuilder
 class Palette:
 	var colors: Array[Color] = []
 	var uvs: Array[Vector2] = []
+	var glass: Array[bool] = []  ## see-through: these go to MeshData.glass
 	var _index := {}
 
 	func _init() -> void:
@@ -19,6 +20,7 @@ class Palette:
 		var look := BuilderCatalog.look(mat, css)
 		colors.append(look[0])
 		uvs.append(look[1])
+		glass.append(mat == "glass")
 		return colors.size() - 1
 
 	func paint(css: String, mat: int) -> int:
@@ -35,6 +37,11 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 	var pal := Palette.new()
 	var cells := world.cells
 	var mats := world.mats
+	# Glass hides nothing behind it, and is itself hidden only by what touches it.
+	var pane: int = BuildWorld.mat_index["glass"]
+	var panes := world.mat_count[pane] > 0
+	if panes:
+		m.glass = MeshData.new()
 	var top := 511 if hide_above == INF else ceili(hide_above / C - 1e-6) + 128  # first hidden level
 	var px := PackedInt64Array()
 	var nx := PackedInt64Array()
@@ -53,7 +60,7 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 			if Catalog.pieces[p.def_id].kind == "stairs":
 				stairs.append([p, tint])
 			else:
-				_add_piece(m, p, pal.colors[tint], pal.uvs[tint], world.joined.get(k - NodeKey.PIECE, 0), leaves)
+				_add_piece(m.glass if pal.glass[tint] else m, p, pal.colors[tint], pal.uvs[tint], world.joined.get(k - NodeKey.PIECE, 0), leaves)
 			continue
 		if k < 0:
 			var b := (-k - 1) >> 1
@@ -74,17 +81,18 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 		# Per axis: the plane, then the other two axes as v and u.
 		var x := k >> 20
 		var z := k >> 9 & 2047
-		if not cells.has(k + NodeKey.DX):
+		var behind := panes and mats[k] != pane  # shows through a glass neighbour
+		if not cells.has(k + NodeKey.DX) or (behind and mats[k + NodeKey.DX] == pane):
 			px.append(tint | (x + 1) << 24 | z << 12 | y)
-		if not cells.has(k - NodeKey.DX):
+		if not cells.has(k - NodeKey.DX) or (behind and mats[k - NodeKey.DX] == pane):
 			nx.append(tint | x << 24 | z << 12 | y)
-		if y + 1 >= top or not cells.has(k + 1):
+		if y + 1 >= top or not cells.has(k + 1) or (behind and mats[k + 1] == pane):
 			py.append(tint | (y + 1) << 24 | x << 12 | z)
-		if not cells.has(k - 1):
+		if not cells.has(k - 1) or (behind and mats[k - 1] == pane):
 			ny.append(tint | y << 24 | x << 12 | z)
-		if not cells.has(k + NodeKey.DZ):
+		if not cells.has(k + NodeKey.DZ) or (behind and mats[k + NodeKey.DZ] == pane):
 			pz.append(tint | (z + 1) << 24 | y << 12 | x)
-		if not cells.has(k - NodeKey.DZ):
+		if not cells.has(k - NodeKey.DZ) or (behind and mats[k - NodeKey.DZ] == pane):
 			nz.append(tint | z << 24 | y << 12 | x)
 
 	var h := world.thin / 2
@@ -100,7 +108,7 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 			box = AABB(Vector3(line - h, low, u), Vector3(2 * h, r[i + 2] * C, r[i + 1] * C))
 		else:
 			box = AABB(Vector3(u, low, line - h), Vector3(r[i + 1] * C, r[i + 2] * C, 2 * h))
-		m.box(box, pal.colors[tint], pal.uvs[tint])
+		(m.glass if pal.glass[tint] else m).box(box, pal.colors[tint], pal.uvs[tint])
 
 	# Corners run counter-clockwise seen from outside, like MeshData.face wants them.
 	for f in 6:
@@ -131,10 +139,11 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 			var normal := Vector3.ZERO
 			normal[f >> 1] = sign_
 			var tint := s >> 36
+			var into := m.glass if pal.glass[tint] else m
 			if sign_ > 0:  # u x v points along the axis
-				m.face([o, o + du, o + du + dv, o + dv], normal, pal.colors[tint], pal.uvs[tint])
+				into.face([o, o + du, o + du + dv, o + dv], normal, pal.colors[tint], pal.uvs[tint])
 			else:
-				m.face([o, o + dv, o + du + dv, o + du], normal, pal.colors[tint], pal.uvs[tint])
+				into.face([o, o + dv, o + du + dv, o + du], normal, pal.colors[tint], pal.uvs[tint])
 	if trims:
 		Trims.add(m, world, chunk, hide_above)
 	if not stairs.is_empty():

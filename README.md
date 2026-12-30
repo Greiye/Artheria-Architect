@@ -94,8 +94,9 @@ furniture, so it can be changed like anything else.
 Furnish has thirteen groups: House and Stations (24 models made here by
 `tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models from the web
 version, same ids and sizes, so web saves load with their props), Armory, Smithy, Temple and
-Market (32 models made in Marmor: `tools/marmor/*.marmor`, put together by
-`tools/gen-marmor-props.mjs`), and Plants, Props, Loot and Yard (see "Plants,
+Market (34 models made in Marmor: `tools/marmor/*.marmor`, put together by
+`tools/gen-marmor-props.mjs`; new ones are plain boxes only, at most 20 of them or 240
+triangles, and the script refuses more), and Plants, Props, Loot and Yard (see "Plants,
 props and stations"). Floor pieces
 snap to the half-metre grid, wall pieces hang flat on the wall you click and face
 the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
@@ -125,6 +126,31 @@ color under them, so a material or paint can have any color:
   without a scan are drawn by `tools/gen-surfaces.mjs`. `node tools/texture-props.mjs` gives furniture
   models their tiles; run it after making or changing one.
 - **Textures** in the top bar turns all of it off.
+
+### Materials
+
+Twelve, in `core/catalog.gd`: wood, core wood, stone, brick, plaster, thatch, marble and iron, which the web
+version and the games have too, and four of our own:
+
+| Material | For | Strength |
+|---|---|---|
+| Slate | roofs, dark walls and floors | between brick and stone |
+| Clay tile | roofs | a little under brick: too heavy for plaster walls |
+| Copper | ridges, frames, domes; Decay turns it green | reaches 8 m out from a stone wall |
+| Glass | windows, glasshouses, skylights | stands 8 m tall, reaches 1 m sideways, 20 hit points |
+
+- Slate, clay tile and copper are a row in the catalog and a layer of `painted.webp` each (copper wears
+  iron's plates): no draw calls of their own. Stone and brick roofs now wear the slate and tile layers.
+- Glass is see-through: leaded panes a quarter metre across, tinted by Paint. Its faces are a second surface
+  of the chunk's mesh (`MeshData.glass`, `demo/shaders/glass.gdshader`), so a chunk with glass in it is
+  two draw calls and one without is one, as before. No refraction, no screen reads, no shadow. What is
+  behind glass is drawn; glass against glass or against a wall is not. Glass stairs, smooth roofs and
+  furniture stay opaque.
+- A node that shows `MeshData.to_mesh()` takes its materials from `ChunkRenderer.dress`.
+- Saves name the first eight materials and of the later ones as many as are in use, so a building without
+  them is the same file as before. The games draw a material they don't know as grey stone.
+- Measured on the software renderer: the tavern is 223 draw calls and the same frame time with and without
+  this; in the Glasshouse example the glass is 4 draw calls (one per chunk) and 4% of the frame.
 
 ### Paint
 

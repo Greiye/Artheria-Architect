@@ -116,7 +116,7 @@ func _dress() -> void:
 	if on == dressed:
 		return
 	dressed = on
-	var materials: Array[ShaderMaterial] = [ChunkRenderer.material, _m.ground.material]
+	var materials: Array[ShaderMaterial] = [ChunkRenderer.material, ChunkRenderer.glass, _m.ground.material]
 	materials.append_array(PropRenderer.materials())
 	materials.append_array(LiquidRenderer.materials())
 	for m in materials:

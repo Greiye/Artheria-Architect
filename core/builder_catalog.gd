@@ -304,6 +304,8 @@ static func _decor() -> Dictionary[String, DecorDef]:
 		"marketBottles": d("Wine bottles", "surface", 1, 1, 0.33, 9, "#1f4d2a", {model = "market/market-bottles", group = "Market", pickupable = true}),
 		"marketStall": d("Market stall", "floor", 7, 4, 2.9, 120, "#8c1f1a", {model = "market/market-stall", group = "Market"}),
 		"marketSign": d("Armaments sign", "wall", 1, 3, 0.5, 40, "#80592f", {model = "market/market-sign", group = "Market"}),
+		"hourglass": d("Hourglass", "surface", 1, 1, 0.3, 30, "#8fb0bd", {pickupable = true, model = "market/market-hourglass", group = "Props"}),
+		"copperStill": d("Copper still", "floor", 2, 2, 1.16, 140, "#a9683a", {model = "market/market-copper-still", group = "Tavern"}),
 		"marketFireBasket": d("Fire basket", "floor", 1, 1, 0.74, 35, "#4a4e55", {model = "market/market-fire-basket", group = "Market"}),
 	}
 
@@ -345,16 +347,19 @@ const TILES: Array[String] = [
 	"moss_ground", "grass", "plaster", "roof_tile", "brick", "metal_grate", "rust_metal", "iron_plate",
 	"gold", "rune_stone", "emissive_cyan", "emissive_amber", "emissive_red", "cloth_red", "canvas", "sand",
 	"snow", "water_teal", "lava", "bone", "leather", "thatch", "stone_dark", "marble",
+	"slate", "copper", "glass",  # ours, after the web version's
 ]
 const TILE_LUM: Array[float] = [
 	0.401, 0.352, 0.259, 0.321, 0.337, 0.229, 0.249, 0.288,
 	0.338, 0.428, 0.614, 0.352, 0.332, 0.319, 0.318, 0.414,
 	0.530, 0.323, 0.270, 0.264, 0.174, 0.244, 0.580, 0.673,
 	0.863, 0.369, 0.301, 0.744, 0.295, 0.483, 0.239, 0.779,
+	0.3, 0.45, 0.8,
 ]
 const LOOK_TILE := {
 	"planks": "wood_planks", "blocks": "stone_block", "brick": "brick", "plain": "plaster",
 	"straw": "thatch", "marble": "marble", "metal": "iron_plate",
+	"slate": "slate", "tile": "roof_tile", "copper": "copper", "glass": "glass",
 }
 
 

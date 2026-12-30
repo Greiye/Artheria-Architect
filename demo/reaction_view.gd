@@ -88,7 +88,7 @@ func _move(made: Reactions.Reaction, opening: bool, still: Dictionary) -> void:
 		for chunk in halves[side].chunks:
 			var part := MeshInstance3D.new()
 			part.mesh = MeshBuilder.build_chunk(halves[side], chunk).to_mesh()
-			part.material_override = ChunkRenderer.material
+			ChunkRenderer.dress(part)
 			part.position = -pivot
 			mover.add_child(part)
 		var thin := Vector3(0.02, 1, 1) if site.axis == 0 else Vector3(1, 1, 0.02)

@@ -12,6 +12,7 @@ const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stat
 const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall|temple-altar/;  // whose strong colours are cloth
 const GLASS = /stainedGlass|gems|potions|crystalBall|bottles|ritualCircle|alchemyTable/;  // strong colours there are glass or paint
 const STRAW = /bread|cheese|hay|herbs|beehive|basket|scarecrow|archeryTarget|trainingDummy|treasureMap|sack/;  // yellow there is not brass
+const COPPER = /copper/;  // red-brown there is metal, not wood
 const GREEN = /fern|^pot$|vine|moss|cave|^plants\//, ROCK = /stone|cave/;  // brown there is rock
 
 // Linear colour of a part to what it is made of.
@@ -22,6 +23,7 @@ function madeOf(name, rgb) {
   if (name.startsWith('plants/'))  // petals, berries and caps keep their plain colour
     return g >= r && g > b * 1.05 ? LEAF : r >= g && g >= b && sat < 0.62 ? WOOD : FLAT;
   if (GLASS.test(name) && sat > 0.4 && !(r >= g && g >= b && sat < 0.7)) return FLAT;
+  if (COPPER.test(name) && r > b * 1.9 && g > r * 0.5 && g < r * 0.72) return METAL;
   if (STRAW.test(name) && r > b * 1.5 && g > r * 0.7 && hi > 0.62) return CLOTH;
   if (sat < 0.17 && !GREEN.test(name)) return hi > 0.8 ? CLOTH : b > r ? METAL : STONE;
   if (g >= r && g > b * 1.05 && GREEN.test(name)) return LEAF;

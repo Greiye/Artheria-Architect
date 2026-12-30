@@ -32,6 +32,7 @@ vec3 weather(vec3 col, vec3 wp, vec3 wn, float tile) {
 		vec3 bare = vec3(0.0);
 		if (tile == 10.0) { under = 3; bare = vec3(0.66, 0.35, 0.25); }
 		else if (tile == 13.0 || tile == 15.0) { under = 7; bare = vec3(0.45, 0.26, 0.15); }
+		else if (tile == 33.0) { under = 7; bare = vec3(0.33, 0.62, 0.52); } // copper goes green
 		else if (tile == 4.0) { under = 1; bare = vec3(0.30, 0.20, 0.12); }
 		else if (tile == 0.0 || tile == 31.0) { under = 2; bare = vec3(0.38, 0.37, 0.34); }
 		float worn = decay * 0.75 - n.r - 0.05 + (n.b - 0.5) * 0.12;

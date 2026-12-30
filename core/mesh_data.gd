@@ -12,14 +12,16 @@ var indices := PackedInt32Array()
 ## nothing is solid, and `ramps` is. Stairs are drawn as steps but walked as a slope.
 var solid_end := -1
 var ramps: MeshData = null
+## The see-through faces, which need a material of their own: glass. Solid like the rest.
+var glass: MeshData = null
 
 
 func triangles() -> int:
-	return indices.size() / 3
+	return indices.size() / 3 + (glass.triangles() if glass != null else 0)
 
 
 func is_empty() -> bool:
-	return indices.is_empty()
+	return indices.is_empty() and (glass == null or glass.is_empty())
 
 
 ## One flat face. The corners run counter-clockwise seen from outside, so
@@ -86,6 +88,8 @@ func solid_faces() -> PackedVector3Array:
 		faces[i] = vertices[indices[i]]
 	if ramps != null:
 		faces.append_array(ramps.solid_faces())
+	if glass != null:
+		faces.append_array(glass.solid_faces())
 	return faces
 
 
@@ -101,8 +105,12 @@ func surface() -> Array:
 	return arrays
 
 
-## As a mesh, or as one more surface of a mesh.
+## As a mesh, or as one more surface of a mesh. Glass is a surface of its own by that name.
 func to_mesh(into: ArrayMesh = null) -> ArrayMesh:
 	var mesh := ArrayMesh.new() if into == null else into
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface())
+	if not indices.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface())
+	if glass != null and not glass.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, glass.surface())
+		mesh.surface_set_name(mesh.get_surface_count() - 1, "glass")
 	return mesh
