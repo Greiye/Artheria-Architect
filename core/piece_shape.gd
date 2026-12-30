@@ -57,7 +57,22 @@ static func _make(d: Catalog.PieceDef) -> Array:
 				for leaf in open_leaves(d.size):
 					frame.append(Part.new(leaf))
 			return frame
+		"compound":
+			return d.solids.map(_solid)
 	return [Part.new(box)]
+
+
+## A box turned about x, cut out of the upright box round it.
+static func _solid(row: Array) -> Part:
+	var at := Transform3D(Basis(Vector3.RIGHT, RuinPieces.turn_of(row)), row[0])
+	var half: Vector3 = row[1] / 2
+	var slopes := []
+	if RuinPieces.turn_of(row) != 0:
+		for axis: int in [1, 2]:
+			for way: float in [1, -1]:
+				var n := at.basis[axis] * way
+				slopes.append([n, n.dot(at.origin) + half[axis]])
+	return Part.new(at * AABB(-half, 2 * half), slopes)
 
 
 ## Door leaves swung right open towards +z, flush with the jambs, so they take nothing
