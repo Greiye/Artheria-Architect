@@ -37,12 +37,12 @@ func templates() -> Array:
 	return _templates.keys()
 
 
-## A saved blueprint or a template, or null.
+## A saved blueprint, a template or an example machine, or null.
 func find(name: String) -> Blueprint:
 	if items.has(name):
 		return items[name]
 	if not _templates.has(name):
-		return null
+		return ExampleMachines.find(name)
 	if _templates[name] == null:
 		_templates[name] = Blueprint.parse(FileAccess.get_file_as_string(TEMPLATES.path_join(name + ENDING)))
 	return _templates[name]
@@ -58,7 +58,7 @@ func free_name(wanted: String) -> String:
 	name = name.left(40).strip_edges().rstrip(". ")
 	if name == "":
 		name = "Blueprint"
-	var taken := (items.keys() + _templates.keys()).map(func(n: String) -> String: return n.to_lower())
+	var taken := (items.keys() + _templates.keys() + ExampleMachines.ABOUT.keys()).map(func(n: String) -> String: return n.to_lower())
 	if not name.to_lower() in taken:
 		return name
 	var n := 2
