@@ -19,8 +19,8 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _furnishes, _shapes_ground, _weathers,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _surfaces, _liquids, _rotating, _traps, _works, _vault,
 			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
 		await part.call()
 	m.free()
@@ -209,6 +209,26 @@ func _lays_floors() -> void:
 	m.tools.mat = "wood"
 	await _drag(Vector3(-2, 3, -2), Vector3(2, 3, 2))
 	t.check(m.world.cells.size() == before + 64 and m.world.cells.has(NodeKey.cell(0, 6, 0)), "floor: wood lies on the wall tops")
+
+
+func _floor_blocks() -> void:
+	_empty()
+	m.tools.pick(Kind.FLOOR, "floorBlock2")
+	await _click(Vector3(0.7, 0, 0.7))
+	t.check(m.world.cells.size() == 16 and m.world.cells.has(NodeKey.cell(0, -1, 0)), "floor block: one click, flush with the ground")
+	await _click(Vector3(2.7, 0, 0.7))
+	t.check(m.world.cells.size() == 32 and m.world.cells.has(NodeKey.cell(4, -1, 0)), "floor block: the next joins up")
+	await _click(Vector3(2.7, 0, 0.7))
+	t.check(m.world.cells.size() == 32 and m.ui.hint.text.contains("already"), "floor block: not twice in one place")
+
+	_empty()
+	m.tools.pick(Kind.STAMP, "b2")
+	await _click(Vector3(0, 0, 0))
+	var before := m.world.cells.size()
+	m.tools.pick(Kind.FLOOR, "floorBlock1")
+	m.tools.mat = "wood"
+	await _click(Vector3(0.3, 1.75, 1))
+	t.check(m.world.cells.size() == before + 4 and m.world.cells.has(NodeKey.cell(0, 3, 2)), "floor block: carries on from a side")
 
 
 func _edits() -> void:
@@ -452,6 +472,37 @@ func _machines() -> void:
 	m.tools.pick(Kind.ADJUST, "adjust")
 	await _click(b)
 	t.check(m.world.decor[1].get("inv") == true, "adjust: a gate is inverted")
+
+
+## The same part or light on a floor, a wall and a ceiling.
+func _surfaces() -> void:
+	_empty({"pitch": 0.35, "dist": 9.0, "target": Vector3(0, 1.2, 0)})
+	var keys := BuilderOps.wall_run_keys(-6, -5, 6, -5, 0, 7, false)  # a back wall with a roof over the room
+	m.world.place(keys + TestRun.block(-6, 6, -4, 6, 7, 2), "iron")
+	m.changed()
+	for tool: Array in [[Kind.PART, "logic_lever"], [Kind.PART, "trap_spikes"], [Kind.PART, "elec_insulator"], [Kind.DECOR, "torch"],
+			[Kind.DECOR, "lantern"], [Kind.DECOR, "banner"]]:
+		var n := m.world.decor.size()
+		m.tools.pick(tool[0], tool[1])
+		await _click(Vector3(0, 0, 0))
+		await _click(Vector3(0, 1.5, -2))
+		await _key(KEY_F)
+		await _click(Vector3(1.5, 0, 0.5))
+		var made: Array = m.world.decor.slice(n)
+		var faces := made.map(func(d: Dictionary) -> String: return d.get("face", BuilderCatalog.decor[d.type].rule if d.type in BuilderCatalog.decor else ""))
+		t.check(faces == ["floor", "wall", "ceiling"], "%s: floor, wall and ceiling by where it is clicked %s" % [tool[1], faces])
+		t.check(made.size() == 3 and absf(DecorShape.bounds(made[2]).end.y - 3) < 0.01, "%s: hangs from the ceiling" % tool[1])
+		await _frames(2)
+		for i in made.size():
+			await _key(KEY_Z, true)
+	m.tools.pick(Kind.PART, "mech_door")
+	await _click(Vector3(0, 1.5, -2))
+	t.check(m.ui.hint.text.contains("only works on a floor"), "door: says that it needs a floor")
+	_empty()
+	m.tools.pick(Kind.PART, "logic_lever")
+	await _key(KEY_F)
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.is_empty() and m.ui.hint.text.contains("no ceiling"), "lever: no ceiling, no lever")
 
 
 func _liquids() -> void:

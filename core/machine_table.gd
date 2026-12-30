@@ -26,9 +26,9 @@ static func bake(world: BuildWorld) -> Dictionary:
 		match part.type:
 			"trap_darts", "trap_flame", "logic_tripwire":
 				var zone := Traps.zone(world, d)
-				part["reach"] = JsonText.r4(maxf(zone.size.x, zone.size.z))
+				part["reach"] = JsonText.r4(Traps.length_of(d, zone))
 			"trap_spikes", "logic_hidden_plate":
-				part["floor"] = _floor_color(world, AABB(box.position - Vector3(0, 0.06, 0), Vector3(box.size.x, 0.06, box.size.z)))
+				part["floor"] = _floor_color(world, MachineCatalog.behind(d))
 			"trap_trapdoor":
 				part["floor"] = _floor_color(world, box)
 	if parts.is_empty():
@@ -48,20 +48,31 @@ static func bake(world: BuildWorld) -> Dictionary:
 	return {"version": BakedSite.VERSION, "parts": parts, "links": links}
 
 
-## The floor block under or beside a flat part, or null on bare ground.
-static func floor_cell(world: BuildWorld, around: AABB) -> SupportGraph.CellNode:
+## Material and paint (or null) of what a flat part lies on or in: the block under,
+## behind, above or beside it, else a thin wall or a piece. Empty on bare ground.
+static func surface_at(world: BuildWorld, around: AABB) -> Array:
 	var y := floori(around.end.y * 2 - 0.1)
 	var c := around.get_center()
 	for at: Vector2 in [Vector2(c.x, c.z), Vector2(around.position.x - 0.25, c.z), Vector2(around.end.x + 0.25, c.z),
 			Vector2(c.x, around.position.z - 0.25), Vector2(c.x, around.end.z + 0.25)]:
 		var cell: SupportGraph.CellNode = world.cells.get(NodeKey.cell(floori(at.x * 2), y, floori(at.y * 2)))
 		if cell != null:
-			return cell
-	return null
+			return [cell.mat, cell.paint]
+	var axis := 1 if around.size.x < around.size.z else 0  # of a wall this layer is part of
+	var line := roundi((c.x if axis == 1 else c.z) * 2)
+	var k := NodeKey.wall(line, y, floori(c.z * 2), 1) if axis == 1 else NodeKey.wall(floori(c.x * 2), y, line, 0)
+	if world.walls.has(k) and world.box_of(k).intersects(around):
+		var wall: SupportGraph.WallNode = world.walls[k]
+		var front := (c.x if axis == 1 else c.z) > line / 2.0
+		return [wall.mat, wall.paint1 if front else wall.paint0]
+	for p: BuildWorld.PieceNode in world.pieces.values():
+		if p.box.intersects(around):
+			return [p.mat, null]
+	return []
 
 
 static func _floor_color(world: BuildWorld, around: AABB) -> String:
-	var cell := floor_cell(world, around)
-	if cell == null:
+	var on := surface_at(world, around)
+	if on.is_empty():
 		return "#6b8550"
-	return cell.paint if cell.paint is String else Catalog.materials[cell.mat].color
+	return on[1] if on[1] is String else Catalog.materials[on[0]].color

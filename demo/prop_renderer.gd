@@ -17,9 +17,9 @@ class Part:
 		material = p_material
 
 
-static var _models: Dictionary[String, Array] = {}  # decor type: its parts
+static var _models: Dictionary[String, Array] = {}  # by look: its parts
 
-var _drawn: Dictionary[String, Array] = {}  # decor type: a MultiMeshInstance3D per part
+var _drawn: Dictionary[String, Array] = {}  # by look: a MultiMeshInstance3D per part
 var _plain := MeshInstance3D.new()  # decor of other versions, as boxes
 var _boxes: Array = []  # [size, transform] per solid
 var _body: StaticBody3D
@@ -38,11 +38,12 @@ func sync(world: BuildWorld) -> void:
 		if def == null or def.model == "":
 			continue
 		var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-		if not places.has(d.type):
-			places[d.type] = []
+		var look := look_of(d.type, DecorShape.face_of(d))
+		if not places.has(look):
+			places[look] = []
 		var from := Cutaway.anchor(d)
-		places[d.type].append([at, Color(from.x, from.y, from.z, 1)])
-		for box: AABB in DecorShape.solid_boxes(def):
+		places[look].append([at, Color(from.x, from.y, from.z, 1)])
+		for box: AABB in DecorShape.solid_boxes(d):
 			_boxes.append([box.size, at.translated_local(box.get_center())])
 	for type in _drawn:
 		if not places.has(type):
@@ -87,10 +88,10 @@ func make_solid() -> void:
 
 
 ## Replace a node's children with a decor's model.
-static func fill(holder: Node3D, type: String, material: Material = null) -> void:
+static func fill(holder: Node3D, look: String, material: Material = null) -> void:
 	for child in holder.get_children():
 		child.queue_free()
-	for part: Part in parts_of(type):
+	for part: Part in parts_of(look):
 		var node := MeshInstance3D.new()
 		node.mesh = part.mesh
 		node.transform = part.at
@@ -113,7 +114,7 @@ static func append_models(world: BuildWorld, into: ArrayMesh) -> void:
 		if def == null or def.model == "":
 			continue
 		var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-		for part: Part in parts_of(d.type):
+		for part: Part in parts_of(look_of(d.type, DecorShape.face_of(d))):
 			for s in part.mesh.get_surface_count():
 				tool.append_from(part.mesh, s, at * part.at)
 				any = true
@@ -131,10 +132,21 @@ static func materials() -> Array[ShaderMaterial]:
 	return out
 
 
-static func parts_of(type: String) -> Array:
-	if not _models.has(type):
-		_models[type] = _load(BuilderCatalog.decor[type])
-	return _models[type]
+## What to draw: the type, and its surface when it has a post or bracket for it.
+static func look_of(type: String, face: String) -> String:
+	return type if DecorShape.holder(type, face).is_empty() else type + "/" + face
+
+
+static func parts_of(look: String) -> Array:
+	if not _models.has(look):
+		var type := look.get_slice("/", 0)
+		var parts := _load(BuilderCatalog.decor[type]) if type == look else parts_of(type).duplicate()
+		var holder := DecorShape.holder(type, look.get_slice("/", 1)) if type != look else {}
+		for box: AABB in holder.get("boxes", []):
+			parts.append(Part.new(_box_mesh(box), Transform3D(Basis.IDENTITY, box.get_center()),
+					_material(null, null, Color.html(holder.color).srgb_to_linear())))
+		_models[look] = parts
+	return _models[look]
 
 
 static func _load(def: BuilderCatalog.DecorDef) -> Array:

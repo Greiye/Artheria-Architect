@@ -75,7 +75,7 @@ func _init(world: BuildWorld, reach: Array = [], closed: Array = []) -> void:
 		var def := DecorShape.def_of(d)
 		if def != null:
 			var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-			for solid: AABB in DecorShape.solid_boxes(def):  # shaped solids are stairs or caves: climbable
+			for solid: AABB in DecorShape.solid_boxes(d):  # shaped solids are stairs or caves: climbable
 				_solids.append([solid, at, FURNITURE if def.solids.is_empty() else INSIDE])
 		elif DecorShape.type_of(d) in ["mech_millstone", "mech_saw", "mech_ram", "mech_boulder"]:
 			_solids.append([box, Transform3D.IDENTITY, FURNITURE])

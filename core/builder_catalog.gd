@@ -38,6 +38,32 @@ class StampDef:
 	var filter: Callable
 
 
+## How wall and ceiling pieces stand or hang on the other surfaces, by the saved field
+## "face". at: from the point on the surface to the piece itself, whose own "pos" stays
+## that of the model, so a game that knows nothing of this still shows it in its place.
+## boxes: the post or bracket, in the model's space, and its colour.
+const HOLDERS := {
+	"torch": {
+		"floor": {at = Vector3(0, 1.2, 0), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.03, -1.2, -0.06), Vector3(0.06, 1.36, 0.06)), AABB(Vector3(-0.18, -1.2, -0.21), Vector3(0.36, 0.05, 0.36))]},
+		"ceiling": {at = Vector3(0, -0.95, 0), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.02, -0.2, -0.04), Vector3(0.04, 1.15, 0.04)), AABB(Vector3(-0.1, 0.92, -0.12), Vector3(0.2, 0.03, 0.2))]},
+	},
+	"lantern": {
+		"floor": {at = Vector3(0, 1.7, 0.3), color = "#5d4028", boxes = [
+			AABB(Vector3(-0.04, -1.7, -0.34), Vector3(0.08, 1.8, 0.08)), AABB(Vector3(-0.03, 0, -0.3), Vector3(0.06, 0.06, 0.34)),
+			AABB(Vector3(-0.18, -1.7, -0.48), Vector3(0.36, 0.06, 0.36))]},
+		"wall": {at = Vector3(0, 0.15, 0.3), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.02, 0, -0.3), Vector3(0.04, 0.04, 0.32)), AABB(Vector3(-0.05, -0.12, -0.3), Vector3(0.1, 0.24, 0.03))]},
+	},
+	"banner": {
+		"floor": {at = Vector3(0, 1.6, 0), color = "#5d4028", boxes = [
+			AABB(Vector3(-0.03, -1.6, -0.06), Vector3(0.06, 1.9, 0.06)), AABB(Vector3(-0.2, -1.6, -0.23), Vector3(0.4, 0.06, 0.4))]},
+		"ceiling": {at = Vector3(0, -0.4, 0), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.21, 0.1, 0.02), Vector3(0.02, 0.3, 0.02)), AABB(Vector3(0.19, 0.1, 0.02), Vector3(0.02, 0.3, 0.02))]},
+	},
+}
+
 static var decor: Dictionary[String, DecorDef] = _decor()
 static var stamps: Dictionary[String, StampDef] = _stamps()
 
