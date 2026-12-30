@@ -67,7 +67,7 @@ static func surface_at(world: BuildWorld, around: AABB) -> Array:
 		return [wall.mat, wall.paint1 if front else wall.paint0]
 	for p: BuildWorld.PieceNode in world.pieces.values():
 		if p.box.intersects(around):
-			return [p.mat, null]
+			return [p.mat, p.paint]
 	return []
 
 

@@ -38,11 +38,9 @@ func sync(world: BuildWorld) -> void:
 		if def == null or def.model == "":
 			continue
 		var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-		var look := look_of(d.type, DecorShape.face_of(d))
-		if not places.has(look):
-			places[look] = []
+		var look: String = look_of(d.type, DecorShape.face_of(d)) + (d.paint if d.get("paint") is String else "")
 		var from := Cutaway.anchor(d)
-		places[look].append([at, Color(from.x, from.y, from.z, 1)])
+		places.get_or_add(look, []).append([at, Color(from.x, from.y, from.z, 1)])
 		for box: AABB in DecorShape.solid_boxes(d):
 			_boxes.append([box.size, at.translated_local(box.get_center())])
 	for type in _drawn:
@@ -122,6 +120,12 @@ static func append_models(world: BuildWorld, into: ArrayMesh) -> void:
 		tool.commit(into)
 
 
+static func set_textures(on: bool) -> void:
+	for type in _models:
+		for part: Part in _models[type]:
+			part.material.set_shader_parameter("textured", float(on))
+
+
 # ---------- models ----------
 ## Of every model loaded so far.
 static func materials() -> Array[ShaderMaterial]:
@@ -137,8 +141,13 @@ static func look_of(type: String, face: String) -> String:
 	return type if DecorShape.holder(type, face).is_empty() else type + "/" + face
 
 
+## look: what look_of gives, with "#rrggbb" after it when it is painted.
 static func parts_of(look: String) -> Array:
 	if not _models.has(look):
+		var bare := look.get_slice("#", 0)
+		if bare != look:
+			_models[look] = _repaint(parts_of(bare), Color.from_string(look.trim_prefix(bare), Color.WHITE))
+			return _models[look]
 		var type := look.get_slice("/", 0)
 		var parts := _load(BuilderCatalog.decor[type]) if type == look else parts_of(type).duplicate()
 		var holder := DecorShape.holder(type, look.get_slice("/", 1)) if type != look else {}
@@ -147,6 +156,18 @@ static func parts_of(look: String) -> Array:
 					_material(null, null, Color.html(holder.color).srgb_to_linear())))
 		_models[look] = parts
 	return _models[look]
+
+
+static func _repaint(parts: Array, color: Color) -> Array:
+	var tiled := parts.filter(func(p: Part) -> bool:
+		return p.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != null)
+	var keep := Surfaces.unpainted(tiled.map(func(p: Part) -> Mesh: return p.mesh))
+	return parts.map(func(p: Part) -> Part:
+		if p in tiled:
+			return Part.new(Surfaces.repaint(p.mesh, color, keep, 1 / 1.8), p.at, p.material)
+		var material := p.material.duplicate()
+		material.set_shader_parameter("repaint", color)
+		return Part.new(p.mesh, p.at, material))
 
 
 static func _load(def: BuilderCatalog.DecorDef) -> Array:
@@ -187,8 +208,11 @@ static func _material(source: BaseMaterial3D, atlas: Texture2D, tint: Color) -> 
 	m.shader = CutView.variant(preload("shaders/prop_two_sided.gdshader") if two_sided else preload("shaders/prop.gdshader"),
 			CutView.dressed)
 	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	m.set_shader_parameter("surfaces", Surfaces.SHEET)
+	m.set_shader_parameter("textured", float(Surfaces.textured))
 	if atlas != null:
 		m.set_shader_parameter("atlas", atlas)
+		m.set_shader_parameter("palette", true)
 	if source != null and source.emission_enabled:
 		var e := source.emission.srgb_to_linear()
 		m.set_shader_parameter("glow", Vector3(e.r, e.g, e.b))

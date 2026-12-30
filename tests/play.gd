@@ -19,9 +19,10 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _surfaces, _liquids, _rotating, _traps, _works, _vault,
-			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _furnishes, _shapes_ground,
+			_weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _machines, _surfaces, _liquids, _rotating,
+			_traps, _works, _vault, _castle, _ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays,
+			_opens_doors, _climbs, _budget, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -134,6 +135,7 @@ func _fits_the_window() -> void:
 				wide.append([tab, group])
 	t.check(wide.is_empty(), "panels: every tab fits a 1280 px window %s" % [wide])
 	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
+	t.check(root.get_visible_rect().encloses(ui.budget.get_global_rect()), "panels: the budget meter is on screen")
 	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
 	ui.tab = "Build"
 	ui.rebuild_tools()
@@ -147,6 +149,7 @@ func _builds() -> void:
 	t.check(m.blocks.triangles == 12 + 2 * 8, "wall: drawn as one box with a footing on both sides")
 	m.set_details(false)
 	t.check(m.blocks.triangles == 12, "wall: Textures off takes the footing away")
+	t.check(not Surfaces.textured and Surfaces.material.get_shader_parameter("textured") == 0.0, "surfaces: Textures off reaches machine parts")
 	m.set_details(true)
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.is_empty() and m.blocks.chunk_count() == 0, "Ctrl+Z takes the wall away")
@@ -239,9 +242,15 @@ func _edits() -> void:
 	var wall := NodeKey.wall(0, 0, -4, 0)
 	var side := m.world.box_of(wall).get_center() + Vector3(0, 0, 0.075)
 	m.tools.pick(Kind.PAINT, "paint")
+	m.ui.refresh_buttons()
+	t.check(m.ui._rows.Color.visible and not m.ui._materials.visible, "paint: offers colours, not materials")
 	m.tools.mat = "brick"
+	m.ui._paints[m.ui.PAINTS.Blue].pressed.emit()
 	await _click(side)
-	t.check(m.world.walls[wall].paint0 == Catalog.materials["brick"].color, "paint: the wall under the cursor")
+	t.check(m.world.walls[wall].paint0 == m.ui.PAINTS.Blue and m.world.walls[wall].mat != "brick", "paint: the wall under the cursor, not its material")
+	m.tools.color = ""
+	await _click(side)
+	t.check(m.world.walls[wall].paint0 == null, "paint: comes off again")
 	m.tools.pick(Kind.REPLACE, "replace")
 	await _click(side)
 	t.check(m.world.walls[wall].mat == "brick", "replace: new material")
@@ -262,6 +271,13 @@ func _furnishes() -> void:
 	await _click(Vector3(0, 0, 0))
 	t.check(m.world.decor.size() == 1 and DecorShape.pos_of(m.world.decor[0]).is_equal_approx(Vector3.ZERO),
 			"decor: a table on the floor")
+	m.tools.pick(Kind.PAINT, "paint")
+	m.tools.color = m.ui.PAINTS.Red
+	await _click(Vector3(0.1, 0.78, 0))
+	t.check(m.world.decor[0].get("paint") == m.ui.PAINTS.Red and m.world.walls.values().all(
+			func(n: BuildWorld.WallNode) -> bool: return n.paint0 == null), "paint: a table")
+	await _key(KEY_Z, true)
+	t.check(not m.world.decor[0].has("paint"), "paint: undone")
 	m.tools.pick(Kind.DECOR, "mug")
 	await _click(Vector3(0.2, 0.78, 0.1))
 	t.check(m.world.decor.size() == 2 and absf(m.world.decor[1].pos.y - DecorShape.bounds(m.world.decor[0]).end.y) < 1e-3,
@@ -805,6 +821,37 @@ func _arrival() -> void:
 			return
 
 
+## Ready-made machines: placed, worked and taken apart by hand.
+func _ready_made() -> void:
+	_empty()
+	m.ui.tab = "Machines"
+	m.ui.group.Machines = "Ready-made"
+	m.ui.rebuild_tools()
+	t.check(m.ui._tools().filter(func(tool: Array) -> bool: return tool[0] == Kind.BLUEPRINT).size() == ExampleMachines.ABOUT.size(),
+			"ready-made: a button each")
+	m.tools.pick(Kind.BLUEPRINT, "Hand mill")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.size() == 8 and m.ui.hint.text.contains("Use the crank"), "ready-made: one click places it and says what to do")
+	var of := func(type: String) -> int:
+		return DecorShape.id_of(m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0])
+	m.tools.pick(Kind.USE, "use")
+	await _click(m.picker.box_of_decor(of.call("mech_crank")).get_center())
+	await _frames(10)
+	t.check(absf(m.machines.turning.speed_of(of.call("mech_millstone"))) == 6, "ready-made: the crank turns the stone")
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(m.picker.box_of_decor(of.call("mech_crank")).get_center())
+	t.check(m.world.decor.size() == 7, "ready-made: Carve takes one part out")
+
+	_empty()
+	m.tools.pick(Kind.BLUEPRINT, "Treadwheel saw")
+	await _click(Vector3(0, 0, 0))
+	m.player.toggle()
+	m.player.position = DecorShape.bounds(m.world.decor_by_id(of.call("mech_treadwheel"))).get_center() - Vector3(0, 1.1, 0)
+	await _frames(30)
+	t.check(absf(m.machines.turning.speed_of(of.call("mech_saw"))) == 16, "ready-made: walking in the wheel turns the saw")
+	await _key(KEY_ESCAPE)
+
+
 func _pawn() -> void:
 	m.segment = 0
 	m.open_scene("seed")
@@ -1186,6 +1233,31 @@ func _climbs() -> void:
 	var ladders: Array = m.world.pieces.values()
 	t.check(ladders.size() == 2 and ladders.all(func(p: BuildWorld.PieceNode) -> bool:
 		return absf(p.pos.z - 0.125) < 1e-3 and absf(p.pos.y - 1) < 1e-3), "ladder: leans on the wall clicked, or beside the floor clicked")
+
+
+func _budget() -> void:
+	_empty()
+	t.check(m.budget.total == 0 and m.ui.budget.text.text == "Build budget 0 / 1,000", "budget: an empty plot is free")
+	m.tools.pick(Kind.DECOR, "chair")
+	await _click(Vector3(1, 0, 1))
+	t.check(m.budget.total == Budget.of_decor("chair"), "budget: placing a chair counts at once (%d)" % m.budget.total)
+	m.undo()
+	t.check(m.budget.total == 0, "budget: undo takes it off")
+	m.ui._show_export()
+	t.check(not m.ui._export_heavy.visible, "budget: no warning at export under the cap")
+	m.world.place(TestRun.block(0, 0, 0, 4, 1, 4), "wood")
+	for i in 100:
+		m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(i % 10, 0.5, i / 10), 0))
+	m.changed()
+	m.ui._show_export()
+	t.check(m.budget.total > Budget.CAP, "budget: many machines go over (%d)" % m.budget.total)
+	t.check(m.ui._export_heavy.visible and m.ui.budget.text.text.contains("slowly"), "budget: over it warns, also at export")
+	await _frames(2)
+	t.check(root.get_visible_rect().encloses(m.ui.budget.get_global_rect()), "budget: the longer warning stays on screen")
+	const PATH := "user://test-heavy.json"
+	t.check(m.export_building(PATH, "Delver"), "budget: over it still exports")
+	DirAccess.remove_absolute(PATH)
+	m.ui._export.hide()
 
 
 func _saves() -> void:

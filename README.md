@@ -59,12 +59,41 @@ the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
 - `core/prop_models.gd` lists every model's size and is generated: after adding or
-  changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
+  changing a GLB run `node tools/texture-props.mjs && node tools/gen-prop-table.mjs`. A test compares the two.
 - `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
 - Licences: `assets/props/CREDITS.md`.
+
+## Textures
+
+Blocks, pieces and roofs use the Delta atlas. Machine parts, furniture and ground use
+`machines/surfaces.png`: 20 grey 64 px tiles in 32 KB (wood, metal, stone, cloth, symbols
+for the gates and so on) that vary the colour under them.
+
+- A mesh names its tile in its vertex colour's alpha, so all still machine blocks share
+  one material, and equal blocks share a mesh. `MachineWorks._block` picks the tile from the
+  colour (`Surfaces._made_of`) unless told otherwise: a new part gets its texture by itself.
+- `node tools/gen-surfaces.mjs` draws the sheet. `node tools/texture-props.mjs` gives furniture
+  models their tiles; run it after making or changing one.
+- **Textures** in the top bar turns all of it off.
+
+### Paint
+
+**Edit > Paint** gives a block, wall, piece, roof, furniture or machine part a colour of its own;
+its material, texture, strength and cost stay. *No paint* takes it off, and Replace changes the
+material under it.
+
+- It is a `paint: "#rrggbb"` field on the part (blocks and walls: as before), so undo,
+  saves, blueprints and exports carry it. `BuildTools.paint_at` is the one way in.
+- In the building mesh a negative brightness in `uv.y` marks painted faces: the shader then
+  takes only light and dark from the tile (`BuilderCatalog.look`). Paint in exactly a material's colour
+  still looks like that material, as saves from before expect.
+- `Surfaces.repaint` recolours a copy of a machine or furniture mesh, shared by all parts of the same
+  type and colour. Metal fittings, leaves, fire and symbols keep theirs, unless the part is mostly metal.
+  Unpainted parts cost nothing extra.
+- A slab that copies its floor (hidden plate, trapdoor) takes the floor's paint instead.
 
 ## Furniture stations + segment pawn
 
@@ -170,6 +199,10 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 | Memory, time | Latch (set/reset, reset wins), toggle, delay, pulse |
 | Outputs | Swing door (1 m gap), portcullis (2 m gap), torch, lantern |
 
+- **Ready-made** holds ten small working machines, from a night lamp to a windmill lift.
+  Click to place one in your building, work it, then carve, adjust or relink its parts.
+  They are built from the real parts in `demo/example_machines.gd`; a new one is a
+  function there, a line in `ABOUT` and a check in `tests/example_tests.gd`.
 - **Link:** drag from a sender to the part it drives. Repeat to remove the
   link; on a latch, repeat steps through set, reset, none. Several links into
   one door, light, timer or latch count as OR. An unlinked torch stays lit.
@@ -191,7 +224,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
   `time`), links are the optional world field `links`: `[from, to]` or
-  `[from, to, "reset"]`, by decor id. The games do not run machines yet.
+  `[from, to, "reset"]`, by decor id. 
 
 ## Liquids: water, lava, acid
 
@@ -276,7 +309,7 @@ a windmill and a treadwheel that grind grain.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
-  `[from, to, "belt"]`. The games do not run machines yet.
+  `[from, to, "belt"]`. 
 - `machines/rotation_parts.gd` has the part table and placement, `machines/rotation_sim.gd`
   solves a network only when something in it changes, and `machines/rotation_view.gd`
   spins everything on the GPU.
@@ -394,7 +427,7 @@ Support is updated only around an edit: on the tavern, placing and undoing an
 880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
 on a worker thread. Colliders are made when Play starts, not on every edit.
 
-**Next:** machines in exported files and the games, pawn builder; slice 4 walk mode.
+**Next:** pawn builder; slice 4 walk mode.
 
 ## Export contract
 
@@ -432,6 +465,8 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - Link ports: none = signal, `reset`, `belt`, `cable`, `rope`.
 - In Godot, `MachineWorks.load_table(table)` builds and `step` runs it; `harmed` says who
   a trap hurt and how much. What that does to them is up to the game.
+- `MachineWorks` says what can be heard: `heard` for single noises, `droned` for those
+  that run on. It plays nothing itself.
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
 
@@ -484,6 +519,26 @@ it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`
   lowest point, so one with a cellar ends up raised by the cellar's depth.
 - New meshes (`core/roof_def.gd`, `core/terrain_mesh.gd`) wind clockwise seen from
   outside, Godot's front face.
+
+## Build budget
+
+The bar at the top right shows how heavy the building is for the games: points against
+a cap of 1,000. It turns amber at 80% and red over the cap. It only warns; you can still
+build and export. Point at the bar to see what the points went to, or at a tool for what
+one of those costs.
+
+| Part | Points |
+|---|---|
+| Blocks and walls | 1 per box after joining: a plain wall of any size is 1 |
+| Each different colour or material | 10 |
+| Wall, beam, roof tile and other pieces | 1; stairs, ladders, doors and windows 3 |
+| Furniture | 3, plus 1 per 100 triangles of its model |
+| Machine parts | 3 per moving or lit mesh: shaft 3, lever 12, drawbridge 39 |
+| Smooth roof | 1 per box of the block shell in the export |
+
+- Liquids, weathering and terrain are free, because no game draws them from the file.
+- The tavern has about 700 points. The cap and weights are constants in `core/budget.gd`.
+- Only changed chunks are counted again after an edit.
 
 ## Reacting doorways
 

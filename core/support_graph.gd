@@ -47,8 +47,10 @@ class PieceNode:
 	## Piece space to world: roll, then pitch, then yaw.
 	var at: Transform3D
 	var box: AABB
+	var paint: Variant  # hex or null
 
-	func _init(p_def_id: String, p_mat: String, p_pos: Vector3, p_yaw := 0.0, p_pitch := 0, p_roll := 0) -> void:
+	func _init(p_def_id: String, p_mat: String, p_pos: Vector3, p_yaw := 0.0, p_pitch := 0, p_roll := 0, p_paint: Variant = null) -> void:
+		paint = p_paint
 		def_id = p_def_id
 		mat = p_mat
 		pos = p_pos
@@ -61,7 +63,7 @@ class PieceNode:
 		box = at * AABB(-d.size / 2, d.size)
 
 	func moved(by: Vector3) -> PieceNode:
-		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps)
+		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, paint)
 
 	func corners() -> Array:
 		var h := Catalog.pieces[def_id].size / 2
