@@ -1,4 +1,4 @@
-// The Armory, Smithy, Temple and Market furniture, modelled in Marmor (https://github.com/AndreaDev3D/Marmor, GPL-3.0; a tool
+// The Armory, Smithy and Market furniture, and the treasure chest, modelled in Marmor (https://github.com/AndreaDev3D/Marmor, GPL-3.0; a tool
 // run here, none of it is in the game). tools/marmor/*.marmor are the models, each a set of named parts; this puts
 // them together into furniture: vertex colours from their materials, one mesh, origin at the floor centre or the
 // wall face, +Z front. New models are plain boxes only, at most 20 of them (MOST).
@@ -37,14 +37,8 @@ const PROPS = {
   'armory/armory-helmet': [['helmet', [0, -1.6, 0]]],
   'smithy/smithy-forge': [['forge', [0, 0, 0]]],
   'smithy/smithy-anvil': [['anvil', [0, 0, 0]]],
-  'smithy/smithy-grinder': [['grinder', [0, 0, 0]]],
-  'smithy/smithy-bellows': [['bellows', [0, 0, 0]]],
-  'temple/temple-altar': [['altar', [0, 0, 0]]],
-  'temple/temple-statue': [['statue', [0, 0, 0]]],
-  'temple/temple-brazier': [['brazier', [0, 0, 0]]],
   'temple/temple-chest': [['treasure-chest', [0, 0, 0]]],
   'market/market-tankard': [['tankard', [0, 0, 0]]],
-  'market/market-bottles': [['bottles', [0, 0, 0]]],
   'market/market-fire-basket': [['fire-basket', [0, 0, 0]]],
   'market/market-sign': [['armaments-sign', [0, 0, 0]]],
   'market/market-stall': [['market-stall', [0, 0, 0]]],
