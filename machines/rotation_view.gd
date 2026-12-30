@@ -154,6 +154,11 @@ static func still_mesh(part: Dictionary) -> ArrayMesh:
 	return tool.commit()
 
 
+## Like RotationParts.axis_basis for a level axle, but with y up, for frames that stand.
+static func level_basis(axis: int) -> Basis:
+	return Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT) if axis == 0 else Basis.IDENTITY
+
+
 ## Which pieces a part is drawn with: [transform, rotor, speed factor] each.
 static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> void:
 	var K := RotationParts.Kind
@@ -176,6 +181,9 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.TREADWHEEL: put.call("treadwheel", here, rotor, facing)
 		K.WINDMILL: put.call("windmill", here, rotor, facing)
 		K.MILLSTONE: put.call("millstone", here, rotor, 1.0)
+		K.SAWMILL: put.call("sawmill", Transform3D(level_basis(s.axis), s.centre), rotor, 1.0)
+		K.PRESS: put.call("press", here, rotor, 1.0)
+		K.MIXER: put.call("mixer", here, rotor, 1.0)
 		K.SAW: put.call("saw", here, rotor, 1.0)
 		K.BLADE: put.call("blade", here, rotor, 1.0)
 		K.CRUSHER: put.call("crusher", here, rotor, 1.0)
@@ -339,6 +347,36 @@ static func _build(piece: String) -> ArrayMesh:
 			for i in 3: m.box(Vector3(0.05, 1.12, 0.02), Vector3(0, 0, 0.245), STONE.darkened(0.35), true, TAU * i / 6)
 			m.box(Vector3(0.12, 0.12, 0.3), Vector3(0, 0, 0.35), WOOD)
 			m.box(Vector3(0.3, 0.3, 0.12), Vector3(0.62, 0, -0.24), WOOD, false)
+		# WorkView adds the timber, the press's head and what is in the vat.
+		"sawmill": # local y is up
+			for z in [-0.26, 0.26]: m.box(Vector3(1.46, 0.08, 0.44), Vector3(0, 0.26, z), WOOD, false)
+			for x in [-0.64, 0.64]:
+				for z in [-0.4, 0.4]: m.box(Vector3(0.12, 0.97, 0.12), Vector3(x, -0.265, z), DARK, false)
+			for z in [-0.4, 0.4]: m.box(Vector3(1.4, 0.12, 0.08), Vector3(0, -0.12, z), DARK, false)
+			m.box(Vector3(0.12, 0.12, 1.0), Vector3.ZERO, WOOD)
+			m.rod(0.37, 0.03, 0, IRON.lightened(0.35), true, 24)
+			m.rod(0.12, 0.12, 0, IRON, true, 12)
+			for i in 16: m.box(Vector3(0.08, 0.08, 0.026), Vector3(0.375, 0, 0), IRON.lightened(0.45), true, TAU * i / 16)
+		"press": # local z is up
+			m.box(Vector3(1.46, 1.46, 0.2), Vector3(0, 0, -0.9), DARK, false)
+			m.box(Vector3(0.9, 0.9, 0.45), Vector3(0, 0, -0.575), STONE, false)
+			for x in [-0.64, 0.64]:
+				for y in [-0.64, 0.64]: m.box(Vector3(0.14, 0.14, 1.4), Vector3(x, y, -0.1), WOOD, false)
+			m.box(Vector3(1.46, 1.46, 0.3), Vector3(0, 0, 0.7), DARK, false)
+			m.rod(0.3, 0.06, 0.88, IRON, true, 16)
+			m.box(Vector3(0.12, 0.12, 0.12), Vector3(0, 0, 0.94), WOOD)
+			m.box(Vector3(0.12, 0.12, 0.08), Vector3(0.22, 0, 0.94), BRASS)
+		"mixer": # local z is up
+			m.rod(0.62, 0.1, -0.7, DARK, false, 16)
+			m.rod(0.58, 0.4, -0.45, CLOTH, false, 16)
+			for i in 16:
+				m.box(Vector3(0.07, 0.262, 0.75), Vector3(0.63, 0, -0.375), WOOD if i % 2 else DARK, false, TAU * i / 16)
+				for z in [-0.58, -0.14]: m.box(Vector3(0.09, 0.27, 0.06), Vector3(0.635, 0, z), IRON, false, TAU * i / 16)
+			for y in [-0.68, 0.68]: m.box(Vector3(0.14, 0.12, 1.36), Vector3(0, y, -0.07), DARK, false)
+			m.box(Vector3(0.2, 1.48, 0.14), Vector3(0, 0, 0.6), DARK, false)
+			m.box(Vector3(0.12, 0.12, 1.1), Vector3(0, 0, 0.2), WOOD)
+			for i in 2: m.box(Vector3(1.0, 0.06, 0.09), Vector3(0, 0, -0.02 - i * 0.14), IRON, true, i * PI / 2)
+			for i in 4: m.box(Vector3(0.1, 0.05, 0.36), Vector3(0.45, 0, -0.18), WOOD, true, TAU * i / 4)
 		"saw":
 			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
 			m.rod(0.43, 0.035, 0, IRON.lightened(0.35), true, 24)

@@ -10,6 +10,8 @@ extends Node3D
 signal harmed(id: int, body: int, harm: String, amount: float, first: bool)
 ## A trapdoor starts to open under a body.
 signal dropped(id: int, body: int)
+## A saw bench, press or mixer finished a job: its done-th.
+signal worked(id: int, done: int)
 
 const Part := MachineCatalog.Kind
 const ACCENT := Color(0.16, 0.75, 0.72)
@@ -28,6 +30,8 @@ var site := MachineSite.new()
 var sim := LogicSim.new(site)
 var turning := RotationSim.new([])
 var mech := MechTraps.new(turning)
+var workshop := Workshop.new(turning)
+var working := WorkView.new()
 var power := ElectricSim.new([])
 var movers := Movers.new(turning)
 var view := RotationView.new()
@@ -97,6 +101,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	sim = LogicSim.new(site, night, sim)
 	turning = RotationSim.new(site.decor, site.links, turning if same else null)
 	mech = MechTraps.new(turning, site, mech if same else null)
+	workshop = Workshop.new(turning)
 	power = ElectricSim.new(site.decor, site.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
 	view.rebuild(turning, site.decor, site.links)
@@ -108,6 +113,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 		known.clear()
 	traps.clear()
 	wiring.clear()
+	working.clear()
 	for d: Variant in site.decor:
 		var def := MachineCatalog.def_of(d)
 		var box := PartShape.saved_bounds(d)
@@ -123,6 +129,9 @@ func set_up(new_site: MachineSite, night := false) -> void:
 		_root.add_child(node)
 		_nodes[id] = node
 		_build(node, id, def, d, box)
+	for job in workshop.jobs:
+		if _nodes.has(job.id):
+			working.build(_nodes[job.id], job)
 	traps.finish()
 	wiring.finish()
 	lifting.rebuild(movers, site.decor, true)
@@ -285,6 +294,9 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 		turning.update(delta, sim)
 		view.refresh()
 		mech.update(delta)
+		for job in workshop.update():
+			worked.emit(job.id, job.done)
+		working.refresh()
 		_lift(delta)
 	if not power.ids.is_empty():
 		power.update(delta, turning, sim)

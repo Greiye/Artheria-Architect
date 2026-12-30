@@ -37,6 +37,7 @@ const EXAMPLES := {
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
+	"workshop": "Workshop: a mixer, a press and a saw bench on one windmill",
 }
 
 var m: Main
@@ -261,10 +262,10 @@ func _examples() -> MenuButton:
 	b.text = "Examples"
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (EXAMPLES.size() - 1)
+	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (Main.SCENE_KEYS.size() - 1)
 	var names := EXAMPLES.keys()
 	for i in names.size():
-		b.get_popup().add_item("%d  %s" % [i, EXAMPLES[names[i]]])
+		b.get_popup().add_item("%s  %s" % [i if i < Main.SCENE_KEYS.size() else " ", EXAMPLES[names[i]]])
 	b.get_popup().index_pressed.connect(func(i: int) -> void: m.open_scene(names[i]))
 	return b
 

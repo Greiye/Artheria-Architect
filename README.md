@@ -257,7 +257,7 @@ a windmill and a treadwheel that grind grain.
 | Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub) |
 | Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
 | Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
-| Use power | Millstone |
+| Use power | Millstone, saw bench, press, mixer |
 
 - **Place:** parts sit on a 0.5 m grid and hold on to each other, so click the end
   of a shaft to extend it in mid-air. R turns a part.
@@ -266,6 +266,11 @@ a windmill and a treadwheel that grind grain.
   a part costs rises with its speed; a network that asks for more than its sources
   give stops and shows amber. Sources that fight, impossible loops and anything over
   256 rpm jam and show red. Point at a part with **Use** to read its numbers.
+- **Workshop:** a saw bench cuts a timber in two every 2 turns, a press flattens hot metal with 3
+  blows of one turn each, a mixer finishes a batch in 4 turns. Open **Examples > Workshop**: one
+  windmill runs all three, and a lever stops each. They only show their work so far, they take
+  and give no items. `machines/workshop.gd` works out the jobs from the turns made, and
+  `MachineWorks.worked(id, done)` tells when one is finished.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link

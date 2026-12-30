@@ -1,7 +1,7 @@
 ## Machines in exported files: a game that reads one must see what the editor shows.
 extends RefCounted
 
-const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle"]
+const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop"]
 const BODY := 7
 
 
@@ -26,6 +26,8 @@ static func _run(site: MachineSite, steps: int, path: Callable) -> Array:
 		out.append([works.sim.signal_of(id), snappedf(works.sim.openness(id), 0.001), works.power.live(id)])
 	for t in works.mech.traps:
 		out.append([t.id, snappedf(t.pos, 0.01), t.strikes])
+	for job in works.workshop.jobs:
+		out.append([job.id, job.done, snappedf(job.part, 0.01)])
 	for m in works.movers.movers:
 		out.append([m.id, snappedf(m.pos, 0.01)])
 	for id: int in harm:

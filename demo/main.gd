@@ -258,6 +258,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-7, 0, 5))
 	elif name == "castle":
 		pawn.put(Vector3(-7, 0, 8))
+	elif name == "workshop":
+		pawn.put(Vector3(-2, 0, 4))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
 		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
@@ -290,6 +292,13 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "workshop":
+		player.start = Vector3(1.5, 0.05, 3)
+		ui.tab = "Machines"
+		ui.group.Machines = "Rotation"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Click a lever to stop its machine. Point at a part to read its speed and power.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
 		ui.tab = "Machines"
