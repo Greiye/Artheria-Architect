@@ -1,6 +1,6 @@
 ## Machine parts: levers, gates, timers and the doors they drive. Placed parts are
 ## ordinary decor entries, so ids, undo and export already work; the "logic_",
-## "mech_", "elec_" and "trap_" prefixes keep them clear of the web version's electrical decor ids.
+## "mech_", "elec_", "flow_" and "trap_" prefixes keep them clear of the web version's electrical decor ids.
 class_name MachineCatalog
 
 enum Kind {
@@ -13,6 +13,7 @@ enum Kind {
 	TRAPDOOR,  # a floor that moves
 	TRAP,  # strikes on a signal: see Traps
 	ELECTRIC,  # joined by cables: see ElectricSim
+	FLOW,  # pipes, valves and casks: see FlowSim
 }
 
 const TIME_STEPS: Array[float] = [0.25, 0.5, 1, 2, 5, 10]
@@ -117,10 +118,18 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"trap_turret": _m("Turret", Kind.ELECTRIC, 0.5, 0.6, 0.5, 150,
 				"Shoots what it sees in front of it, up to 9 m, while it has power. A link can switch it."),
 	}
+	all["flow_pipe"] = _m("Pipe", Kind.FLOW, 0.5, 0.5, 0.5, 4,
+			"Joins on to pipes, casks and pumps beside it. Carries liquids and goods; an open end takes from a pool or pours out.")
+	all["flow_valve"] = _m("Valve", Kind.FLOW, 0.5, 0.5, 0.5, 15,
+			"Open until a link shuts it: then it is open only while its signal is on. Also caps a pipe.")
+	all["flow_cask"] = _m("Cask", Kind.FLOW, 1, 1, 1, 30,
+			"Holds 1,000 litres of a liquid or goods. Adjust picks what it starts with. Sends a signal while full.")
 	all["trap_spikes"].floor_only = true
 	all["trap_shock"].floor_only = true
-	for type: String in ["elec_battery", "elec_insulator"]:
+	for type: String in ["elec_battery", "elec_insulator", "flow_pipe", "flow_cask"]:
 		all[type].has_input = false
+	for type: String in ["flow_pipe", "flow_valve"]:
+		all[type].has_output = false
 	for type: String in RotationParts.PARTS:
 		all[type] = _rotating(type)
 	return all

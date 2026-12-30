@@ -294,6 +294,31 @@ levers call a lift up the tower.
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 
+## Pipes and pumps
+
+**Machines > Pipes**. Open **Examples > Cistern** and press Play: a windmill pumps a well into a
+cistern, a lever floods a pit from it, and a hand crank moves grain between two casks.
+
+| Part | What it does |
+|---|---|
+| Pipe | Joins every pipe, valve, cask or pump beside it, also through one solid block. An open end takes from the pool it is in, or pours out |
+| Valve | Open, until a link makes it wait for a signal. Caps a pipe |
+| Bucket pump | Turned by a shaft, lifts from what is under it to what is on top. 20 litres a second per rpm. **Adjust** turns it upside down |
+| Cask | Holds 1,000 litres of water, lava, acid, grain or ore. **Adjust** picks what it starts with. Sends a signal while full |
+
+- Everything runs downhill by itself, but never over a bend above its own surface: that
+  takes a pump. A pipe holds one kind at a time, and kinds never mix.
+- Pools with a pipe in them rise and drain. This happens in Play only: leaving it puts every
+  pool and cask back as built. What runs over a rim or onto open ground is lost. The pawn
+  still walks by the levels as built.
+- Goods only go into casks, not onto the ground.
+- `machines/flow_sim.gd` looks at the ends of each line ten times a second, not at its
+  pipes, and sleeps when nothing moves. `core/basins.gd` measures the pools once, when Play
+  starts. `demo/live_pools.gd` draws them: a new mesh only every half metre of level, a
+  shader moves the surface between.
+- Saves: decor `flow_*` (cask `holds`, valve `inv`) and `mech_pump` (`inv`). The games do not run
+  pipes yet: they need the basins in the export.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**

@@ -184,6 +184,9 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.DYNAMO: put.call("dynamo", here, rotor, facing)
 		K.WINCH: put.call("winch", here, rotor, facing)
 		K.BRIDGE, K.LIFT: put.call("jack", here, rotor, facing)
+		K.PUMP:
+			put.call("pump", here, rotor, 1.0)
+			put.call("pump_spout", Transform3D(Basis.IDENTITY, s.centre), rotor, 0.0)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -374,6 +377,15 @@ static func _build(piece: String) -> ArrayMesh:
 			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
 			m.box(Vector3(0.3, 0.3, 0.36), Vector3.ZERO, IRON, false)
 			for z in [-0.18, 0.18]: m.rod(0.18, 0.05, z, BRASS, true, 8)
+		"pump":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			for z in [-0.13, 0.13]: m.box(Vector3(0.42, 0.42, 0.04), Vector3(0, 0, z), DARK, false)
+			m.rod(0.15, 0.14, 0, IRON, true, 12)
+			for i in 8: m.box(Vector3(0.07, 0.09, 0.16), Vector3(0.2, 0, 0), WOOD, true, TAU * i / 8)
+			for z in [-0.17, 0.17]: m.rod(0.12, 0.04, z, BRASS, true, 8)
+		"pump_spout": # stands upright, whichever way the axle runs
+			for y in [-0.23, 0.23]:
+				m.box(Vector3(0.3, 0.06, 0.3), Vector3(0, y, 0), IRON, false)
 		"boulder":
 			m.box(Vector3(1.4, 0.1, 1.4), Vector3(0, -0.7, 0), DARK, false)
 			m.box(Vector3(1.3, 1.3, 0.1), Vector3(0, -0.05, -0.66), WOOD, false)

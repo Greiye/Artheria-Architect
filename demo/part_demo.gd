@@ -230,6 +230,10 @@ static func scene_of(type: String) -> Dictionary:
 			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
 				"lines": ["Turning its shaft raises the platform, and you with it.", "Adjust sets how high. It stops under a ceiling.",
 					"Turned the other way it comes down."], "act": there_and_back}
+		RotationParts.Kind.PUMP:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["Join a pipe or cask under it and one on top.", "While it turns it lifts what is below: water, lava, acid, grain or ore.",
+					"Either way round. Turn it faster and it lifts more."], "act": wind}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
 				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}

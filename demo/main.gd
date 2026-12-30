@@ -4,9 +4,9 @@
 ## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
 ## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|cistern|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
+## --zoom=N --walls-down --rooms --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
@@ -25,6 +25,7 @@ var props := PropRenderer.new()
 var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var liquids := LiquidRenderer.new()
+var pools := LivePools.new(self)
 var ghost := Ghost.new()
 var flames := Flames.new()
 var day := DayRig.new()
@@ -48,7 +49,7 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, player,
+	for node: Node in [day, blocks, props, roofs, ground, liquids, pools, ghost, camera, flames, rooms, machines, pawn, player,
 			sites, weather, liquid_tools, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
@@ -87,6 +88,8 @@ func _ready() -> void:
 		camera.look()
 	if args.has("--minimal-ui"):
 		ui.go_minimal()
+	if args.has("--play"):
+		player.play()
 	if args.has("--capture"):
 		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
 

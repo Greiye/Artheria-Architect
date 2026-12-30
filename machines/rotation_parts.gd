@@ -11,7 +11,7 @@ extends RefCounted
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
-		WINCH, BRIDGE, LIFT }
+		WINCH, BRIDGE, LIFT, PUMP }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -64,6 +64,8 @@ const PARTS := {
 		"load": 2.0, "hint": "A 2.5 x 4 m deck. Click the side of a bank, just under its top. Turning its shaft raises or lowers it."},
 	"mech_lift": {"kind": Kind.LIFT, "name": "Lift", "w": 0.5, "d": 0.5, "price": 150,
 		"load": 2.0, "hint": "A 2.5 x 2 m platform that carries you up or down as its shaft turns. Adjust sets how high."},
+	"mech_pump": {"kind": Kind.PUMP, "name": "Bucket pump", "w": 0.5, "d": 0.5, "price": 60,
+		"load": 1.0, "hint": "Lifts liquids and goods from the pipe or cask under it to the one on top. Either way round, faster the faster it turns."},
 }
 
 
@@ -198,7 +200,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind):
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT] and dir.y != 0: return {}
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre

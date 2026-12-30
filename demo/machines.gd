@@ -73,6 +73,7 @@ func sync() -> void:
 func apply_cut() -> void:
 	for id in _nodes:
 		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id)
+	piping.set_cut(minf(m.cut(), 1e6))
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
 	wiring.set_cut(m.cut())
@@ -172,6 +173,11 @@ func _def(id: int) -> MachineCatalog.MachineDef:
 	return MachineCatalog.def_of(m.world.decor_by_id(id)) if id > 0 else null
 
 
+## A pump, or a cask or valve: Adjust has something to set.
+func _flows(id: int) -> bool:
+	return turning.kind_of(id) == RotationParts.Kind.PUMP or _def(id) != null and _def(id).kind == Part.FLOW and DecorShape.type_of(m.world.decor_by_id(id)) != "flow_pipe"
+
+
 func _sends(id: int) -> bool:
 	var def := _def(id)
 	return def != null and def.has_output
@@ -198,16 +204,33 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 else null
 	var part := RotationParts.place(m.tools.id, hit.point, hit.normal, m.tools.quarter_turns(),
 			on if RotationParts.is_part(DecorShape.type_of(on)) else {})
-	if part.is_empty():
-		return [part, false]
+	return [part, not part.is_empty() and _fits(part)]
+
+
+## A pipe, valve or cask, on the same grid.
+func _flow_target(hit: Picker.Hit) -> Array:
+	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 else null
+	var point := hit.point
+	if RotationParts.is_part(DecorShape.type_of(on)):  # beside the cell of a thin shaft, not in it
+		var space := RotationParts.hold_box(on)
+		var axis := hit.normal.abs().max_axis_index()
+		point[axis] = space.end[axis] if hit.normal[axis] > 0 else space.position[axis]
+	var part := FlowParts.place(m.tools.id, point, hit.normal)
+	return [part, _fits(part)]
+
+
+func _fits(part: Dictionary) -> bool:
 	var fits := m.world.mounted(part)
 	if m.tools.id == "mech_windmill":  # the sails need room above the ground
 		var box := DecorShape.bounds(part)
 		fits = fits and box.position.y > m.world.terrain.highest_under(box)
+	var box := DecorShape.bounds(part).grow(-0.01)
 	for d: Variant in m.world.decor:
-		if fits and MachineCatalog.def_of(d) != null and RotationParts.clash(part, d):
+		if fits and MachineCatalog.def_of(d) != null and (RotationParts.clash(part, d)
+				if RotationParts.is_part(part.type) or RotationParts.is_part(d.type)
+				else DecorShape.bounds(d).grow(-0.01).intersects(box)):
 			fits = false
-	return [part, fits]
+	return fits
 
 
 ## A trapdoor replaces 1 x 1 m of floor.
@@ -228,6 +251,8 @@ func _target(hit: Picker.Hit) -> Array:
 	var def := MachineCatalog.parts[m.tools.id]
 	if def.kind == Part.ROTATING:
 		return _rotating_target(hit)
+	if def.kind == Part.FLOW:
+		return _flow_target(hit)
 	if def.kind == Part.TRAPDOOR:
 		return _trapdoor_target(hit)
 	var on_wall := absf(hit.normal.y) < 0.5
@@ -276,7 +301,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id)]).strip_edges()
+			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), flow.describe(id)]).strip_edges()
 			if state != "":
 				m.say(state)
 		elif tool == Kind.LINK and _link_from != 0:
@@ -285,7 +310,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 			ok = _sends(id) or _tie(id) != ""
 		else:
 			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or Movers.is_mover(turning.kind_of(id)) or _def(id) != null and (_def(id).moves
-					or _def(id).kind == Part.TRAP or _def(id).kind == Part.ELECTRIC and _def(id).has_input)
+					or _def(id).kind == Part.TRAP or _flows(id) or _def(id).kind == Part.ELECTRIC and _def(id).has_input)
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
 	else:
@@ -317,7 +342,7 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 			m.tools.nudge = Vector3.ZERO
 			m.changed()
 		else:
-			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else _why_not if m.tools.id == "trap_trapdoor" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
+			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) or FlowParts.is_part(m.tools.id) else _why_not if m.tools.id == "trap_trapdoor" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
 					else "This part needs a wall or floor behind it and free space.")
 	elif tool == Kind.USE:
 		use(id)
@@ -333,7 +358,7 @@ func _misfit(part: Dictionary) -> String:
 		return "A windmill goes high on a wall or on the end of a shaft, with 2.5 m free around its hub."
 	if part.is_empty():
 		return "This part can't go on that side."
-	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other rotating part to hold on to."
+	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other machine part to hold on to."
 
 
 func use(id: int) -> bool:
@@ -398,6 +423,19 @@ func _adjust(id: int, shift: bool) -> void:
 		var room := movers.find(id).reach
 		m.say("Lift: rises %d m%s. Shift+click turns it round." % [int(rise),
 				"" if room >= rise else ", but has room for only %s m" % String.num(room, 1)])
+		return
+	if def != null and _flows(id) and not shift and def.has_output:
+		var kind_next := FlowSim.next_kind(FlowSim.holds_of(m.world.decor_by_id(id)))
+		m.world.set_decor_field(id, "holds", kind_next if kind_next != "" else null)
+		m.changed()
+		m.say("Cask: %s. Shift+click inverts its signal." % ("starts empty" if kind_next == "" else "starts full of " + FlowSim.KINDS[kind_next].name))
+		return
+	if kind == RotationParts.Kind.PUMP or def != null and _flows(id) and def.has_input:
+		var turned := not LogicSim._flag(m.world.decor_by_id(id), "inv")
+		m.world.set_decor_field(id, "inv", true if turned else null)
+		m.changed()
+		m.say("Bucket pump: now lifts %s." % ("down" if turned else "up") if kind == RotationParts.Kind.PUMP
+				else "Valve: a signal %s it." % ("shuts" if turned else "opens"))
 		return
 	if RotationParts.is_source(kind) or Movers.is_mover(kind):
 		m.world.set_decor_field(id, "inv", null if LogicSim._flag(m.world.decor_by_id(id), "inv") else true)
