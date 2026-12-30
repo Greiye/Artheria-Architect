@@ -23,6 +23,7 @@ var _view: RoomView
 var _panel: RoomPanel
 var _world: BuildWorld
 var _sim: LogicSim
+var _movers: Movers
 var _settings: RoomSettings
 var _hidden := HiddenRooms.new()
 var _covers := HiddenRoomView.new()
@@ -46,8 +47,9 @@ func _init(view: RoomView, panel: RoomPanel) -> void:
 
 
 ## After an edit, undo or load, whenever the logic is rebuilt.
-func setup(world: BuildWorld, sim: LogicSim) -> void:
+func setup(world: BuildWorld, sim: LogicSim, movers: Movers = null) -> void:
 	_sim = sim
+	_movers = movers
 	if world != _world:
 		_world = world
 		_settings = RoomSettings.new(world)
@@ -62,7 +64,7 @@ func refresh() -> void:
 	if _view.rooms != null:  # else another building, still being looked at
 		found = _view.rooms.list
 	_settings.resolve(found)
-	_hidden.update(found, _settings, _world.decor)
+	_hidden.update(found, _settings, _world.decor, _world.structures)
 	_draw()
 	_show()
 
@@ -105,6 +107,13 @@ func check_doors() -> void:
 		for room in _hidden.door_at(id, _sim.openness(id)):
 			_covers.reveal(room)
 			covers_changed.emit()
+	for id: int in _hidden.carriers:
+		var mover := _movers.find(id) if _movers != null else null
+		if mover == null or mover.pos == 0:
+			continue
+		for room in _hidden.door_at(id, mover.pos / mover.reach):
+			_covers.reveal(room)
+			covers_changed.emit()
 
 
 func _draw() -> void:
@@ -124,7 +133,7 @@ func _show() -> void:
 	note.visible = on
 	if on:
 		var count := _hidden.doors_of(room).size()
-		note.text = "No door yet: put a swing door or portcullis in its walls." if count == 0 \
+		note.text = "No door yet: put a swing door, a portcullis or a wall that moves in its walls." if count == 0 \
 				else "%d door%s will reveal it in play mode." % [count, "" if count == 1 else "s"]
 
 

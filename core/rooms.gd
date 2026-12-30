@@ -95,12 +95,23 @@ func room_of(decor_id: int) -> Room:
 func _init(world: BuildWorld) -> void:
 	_cells = world.cells.duplicate()
 	_walls = world.walls.duplicate()
-	for p: BuildWorld.PieceNode in world.pieces.values():
+	var pieces := world.pieces.values()
+	var decor := world.decor
+	for s: Structure in world.structures:  # as if at rest: a secret wall closes its room
+		for k in s.nodes:
+			if NodeKey.is_piece(k):
+				pieces.append(s.nodes[k])
+			elif k < 0:
+				_walls[k] = s.nodes[k]
+			else:
+				_cells[k] = s.nodes[k]
+		decor = decor + s.decor
+	for p: BuildWorld.PieceNode in pieces:
 		var def := Catalog.pieces[p.def_id]
 		if not def.passable:
-			_pieces.append({at = p.at, parts = PieceShape.parts(p.def_id),
+			_pieces.append({at = p.at, parts = PieceShape.of(p),
 				roofing = def.kind == "roof" or def.kind == "stairs", box = p.box})
-	for d: Variant in world.decor:
+	for d: Variant in decor:
 		var machine := MachineCatalog.def_of(d)
 		if machine != null and machine.moves:
 			_doors.append({pos = DecorShape.pos_of(d), yaw = DecorShape.yaw_of(d), w = machine.size.x, h = machine.size.y})

@@ -9,12 +9,23 @@ static func cost(world: BuildWorld) -> int:
 	var total := 0
 	for i in world.mat_count.size():
 		total += world.mat_count[i] * Catalog.materials[Catalog.MATERIAL_ORDER[i]].price
-	for p: BuildWorld.PieceNode in world.pieces.values():
-		total += ceili(Catalog.pieces[p.def_id].cost * 2 * Catalog.materials[p.mat].price)
-	for d: Variant in world.decor:
+	var pieces := world.pieces.values()
+	var decor := world.decor
+	for s: Structure in world.structures:
+		for k in s.nodes:
+			if NodeKey.is_piece(k):
+				pieces.append(s.nodes[k])
+			else:
+				total += Catalog.materials[s.nodes[k].mat].price
+		decor = decor + s.decor
+	for p: BuildWorld.PieceNode in pieces:
+		total += ceili(Catalog.pieces[p.def_id].cost * Stretch.share(p) * 2 * Catalog.materials[p.mat].price)
+	for d: Variant in decor:
 		var part := MachineCatalog.def_of(d)
 		var def := DecorShape.def_of(d)
-		total += part.price if part != null else def.price if def != null else 0
+		total += roundi(part.price * RotationParts.share(d)) if part != null else def.price if def != null else 0
+		if DecorShape.type_of(d) == "mech_hub":
+			total += RotationParts.sail_count(d) * MachineCatalog.parts["mech_sail"].price
 	for roof in world.roof_defs():
 		total += ceili(roof.area() * 1.5)  # same rate as the roof 45 tile
 	return total
@@ -70,7 +81,7 @@ static func stamp_keys(stamp: BuilderCatalog.StampDef, at: Vector3i, turns: int)
 
 
 ## A decor entry as the web version writes it. place_decor adds the id.
-static func decor_json(type: String, pos: Vector3, yaw: float) -> Dictionary:
+static func decor_json(type: String, pos: Vector3, yaw: float, face := "") -> Dictionary:
 	var def := BuilderCatalog.decor[type]
 	var turned := absf(sin(yaw)) > 0.5
 	var w := (def.fp_d if turned else def.fp_w) * Catalog.CELL
@@ -85,6 +96,8 @@ static func decor_json(type: String, pos: Vector3, yaw: float) -> Dictionary:
 	}
 	if def.pickupable:
 		entry["pickupable"] = true
+	if face != "":
+		entry["face"] = face
 	return entry
 
 
@@ -101,7 +114,7 @@ static func ceiling_above(world: BuildWorld, at: Vector3, reach := 12.0) -> floa
 	for p: BuildWorld.PieceNode in world.pieces.values():
 		if at.x < p.box.position.x or at.x > p.box.end.x or at.z < p.box.position.z or at.z > p.box.end.z:
 			continue
-		for part: PieceShape.Part in PieceShape.parts(p.def_id):
+		for part: PieceShape.Part in PieceShape.of(p):
 			var span := PieceShape.column(p.at, part, at.x, at.z)
 			if span != PieceShape.MISS and span.x > at.y + 1 and span.x <= at.y + reach:
 				best = minf(best, span.x)

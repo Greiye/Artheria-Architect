@@ -3,6 +3,8 @@
 class_name Picker
 
 const REACH := 600.0
+enum See { ALL, NO_WIRE, BUILT }  ## which decor stops the ray; BUILT: none
+
 const NOTHING := 0  ## Hit.key when it is no node; that cell is 512 m away
 
 
@@ -14,11 +16,15 @@ class Hit:
 	var roof := -1
 	var liquid := NOTHING
 	var ground := false
+	var riding := false  ## on what a bearing or piston carries; decor_id is that part
 
 
+## Set by Machines: what they carry is clicked where it is now.
+var movers: Movers
 var _world: BuildWorld
 var _decor: Array[AABB] = []
 var _decor_ids: Array[int] = []
+var _wires: Dictionary[int, bool] = {}
 var _anchors: Array[Vector3] = []
 var _cutaway := Cutaway.new()
 
@@ -37,11 +43,14 @@ func sync(world: BuildWorld) -> void:
 	use(world)
 	_decor.clear()
 	_decor_ids.clear()
+	_wires.clear()
 	_anchors.clear()
 	for d: Variant in world.decor:
 		var box := DecorShape.bounds(d)
 		if not DecorShape.has_bounds(box):
 			continue
+		if Wires.is_wire(d):
+			_wires[DecorShape.id_of(d)] = true
 		# Between the corners of a large cog and around a shaft there is room for other parts.
 		var boxes: Array[AABB] = [box]
 		if RotationParts.is_part(d.type):
@@ -52,13 +61,23 @@ func sync(world: BuildWorld) -> void:
 			_anchors.append(Cutaway.anchor(d))
 
 
+## A crate was carried off: it is picked where it is now.
+func move_decor(id: int, box: AABB) -> void:
+	var i := _decor_ids.find(id)
+	if i >= 0:
+		_decor[i] = box
+
+
 func box_of_decor(id: int) -> AABB:
+	var i := _decor_ids.find(id)
+	if i >= 0 and DecorShape.type_of(_world.decor_by_id(id)) == "mech_crate":
+		return _decor[i]
 	return DecorShape.bounds(_world.decor_by_id(id))
 
 
 ## The nearest thing along a ray, or null. Nothing above the cut is hit but the
 ## ground, which is never cut. Without liquids the ray goes through them.
-func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := false) -> Hit:
+func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := false, see := See.NO_WIRE) -> Hit:
 	var hit: Hit = null
 	var best := _world.terrain.raycast(o, d, REACH)
 	if best < INF and not _cutaway.hides_ground(o + d * best):
@@ -83,19 +102,39 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 	var from := o + d * skip
 	var box := DecorShape.NONE
 	for id in _world.pieces:
-		var t := _enter(_world.pieces[id].box, from, d) + skip
+		var p := _world.pieces[id]
+		var t := _enter(p.box, from, d) + skip
+		if p.slanted and t < best:  # its box is mostly air
+			var back := p.at.affine_inverse()
+			t = _enter(AABB(-p.size / 2, p.size), back * from, back.basis * d) + skip
 		if t < best and not _cutaway.hides(o + d * t):
 			best = t
 			box = _world.pieces[id].box
 			hit = Hit.new()
 			hit.key = NodeKey.piece(id)
 	for i in _decor.size():
+		if see == See.BUILT or see == See.NO_WIRE and _wires.has(_decor_ids[i]):
+			continue
 		var t := _enter(_decor[i], from, d) + skip
 		if t < best and not _cutaway.hides(_anchors[i]):
 			best = t
 			box = _decor[i]
 			hit = Hit.new()
 			hit.decor_id = _decor_ids[i]
+
+	if movers != null:
+		for mover in movers.movers:
+			if mover.load == null:
+				continue
+			var back := Movers.pose(mover).affine_inverse()
+			var met := mover.load.ray(back * from, back.basis * d)
+			if not met.is_empty() and met[0] + skip < best and not _cutaway.hides(o + d * (met[0] + skip)):
+				best = met[0] + skip
+				box = DecorShape.NONE
+				hit = Hit.new()
+				hit.decor_id = mover.id
+				hit.riding = true
+				hit.normal = back.basis.inverse() * met[1]
 
 	# Cells one by one, with the four walls around each.
 	const C := Catalog.CELL

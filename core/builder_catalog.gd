@@ -38,6 +38,32 @@ class StampDef:
 	var filter: Callable
 
 
+## How wall and ceiling pieces stand or hang on the other surfaces, by the saved field
+## "face". at: from the point on the surface to the piece itself, whose own "pos" stays
+## that of the model, so a game that knows nothing of this still shows it in its place.
+## boxes: the post or bracket, in the model's space, and its colour.
+const HOLDERS := {
+	"torch": {
+		"floor": {at = Vector3(0, 1.2, 0), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.03, -1.2, -0.06), Vector3(0.06, 1.36, 0.06)), AABB(Vector3(-0.18, -1.2, -0.21), Vector3(0.36, 0.05, 0.36))]},
+		"ceiling": {at = Vector3(0, -0.95, 0), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.02, -0.2, -0.04), Vector3(0.04, 1.15, 0.04)), AABB(Vector3(-0.1, 0.92, -0.12), Vector3(0.2, 0.03, 0.2))]},
+	},
+	"lantern": {
+		"floor": {at = Vector3(0, 1.7, 0.3), color = "#5d4028", boxes = [
+			AABB(Vector3(-0.04, -1.7, -0.34), Vector3(0.08, 1.8, 0.08)), AABB(Vector3(-0.03, 0, -0.3), Vector3(0.06, 0.06, 0.34)),
+			AABB(Vector3(-0.18, -1.7, -0.48), Vector3(0.36, 0.06, 0.36))]},
+		"wall": {at = Vector3(0, 0.15, 0.3), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.02, 0, -0.3), Vector3(0.04, 0.04, 0.32)), AABB(Vector3(-0.05, -0.12, -0.3), Vector3(0.1, 0.24, 0.03))]},
+	},
+	"banner": {
+		"floor": {at = Vector3(0, 1.6, 0), color = "#5d4028", boxes = [
+			AABB(Vector3(-0.03, -1.6, -0.06), Vector3(0.06, 1.9, 0.06)), AABB(Vector3(-0.2, -1.6, -0.23), Vector3(0.4, 0.06, 0.4))]},
+		"ceiling": {at = Vector3(0, -0.4, 0), color = "#3a3d44", boxes = [
+			AABB(Vector3(-0.21, 0.1, 0.02), Vector3(0.02, 0.3, 0.02)), AABB(Vector3(0.19, 0.1, 0.02), Vector3(0.02, 0.3, 0.02))]},
+	},
+}
+
 static var decor: Dictionary[String, DecorDef] = _decor()
 static var stamps: Dictionary[String, StampDef] = _stamps()
 
@@ -250,6 +276,23 @@ static func tile_for_color(css: String) -> int:
 	elif lum > 0.72:
 		tile = "marble"
 	return tile_index(tile)
+
+
+## [colour, uv] of a block, wall or piece. Paint keeps the material's tile and says so with
+## a negative brightness, so the shader takes only light and dark from the tile. The paint
+## tool used to paint with material colours: those still look like that material.
+static func look(mat: String, paint: Variant) -> Array:
+	var css: String = Catalog.materials[mat].color
+	if paint is String and is_hex(paint):
+		var was: Variant = Catalog.materials.find_key(Catalog.materials.values().filter(
+				func(m: Catalog.MaterialDef) -> bool: return m.color == paint.to_lower()).pop_front())
+		if was == null:
+			var own := tile_for_material(mat)
+			return [color(paint), Vector2(own, -TILE_LUM[own])]
+		mat = was
+		css = paint
+	var tile := tile_for_material(mat)
+	return [color(css), Vector2(tile, TILE_LUM[tile])]
 
 
 static func is_hex(css: String) -> bool:

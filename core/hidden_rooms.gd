@@ -15,14 +15,17 @@ const STEPS: Array[float] = [0.3, 0.55, 0.8]
 var rooms: Array[Rooms.Room] = [] ## the hidden ones
 var doors := {} ## door id -> Array[Rooms.Room], hidden ones only
 
+var carriers := {} ## the same for a bearing or piston that carries part of its walls
+
 var _anchor := {} # room -> Vector3i
 var _revealed := {} # anchors
 
 
 ## After each detection or change of settings. Rooms already revealed stay so.
-func update(all: Array[Rooms.Room], settings: RoomSettings, decor: Array) -> void:
+func update(all: Array[Rooms.Room], settings: RoomSettings, decor: Array, structures: Array = []) -> void:
 	rooms.clear()
 	doors.clear()
+	carriers.clear()
 	_anchor.clear()
 	for room in all:
 		if settings.get_value(room, KEY, false) == true:
@@ -35,6 +38,35 @@ func update(all: Array[Rooms.Room], settings: RoomSettings, decor: Array) -> voi
 			var beside := rooms_beside(d, rooms)
 			if not beside.is_empty():
 				doors[DecorShape.id_of(d)] = beside
+	for s: Structure in structures:
+		var beside := rooms.filter(_walls_in.bind(s))
+		if not beside.is_empty():
+			carriers[s.mover] = beside
+
+
+## Do carried blocks or walls stand beside this room, at the height of a body?
+static func _walls_in(room: Rooms.Room, s: Structure) -> bool:
+	var inside := {}
+	for c in room.space:
+		inside[c] = true
+	for k in s.nodes:
+		if NodeKey.is_piece(k):
+			continue
+		var at: Vector3i
+		var beside: Array[Vector2i]
+		if k < 0:
+			var w := NodeKey.wall_of(k)
+			at = Vector3i(w.x, w.y, w.z)
+			beside = [Vector2i.ZERO, Vector2i(0, -1) if w.w == 0 else Vector2i(-1, 0)]
+		else:
+			at = NodeKey.cell_of(k)
+			beside = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+		if at.y * C < room.floor_y - 0.1 or at.y * C > room.floor_y + 1.6:
+			continue
+		for d in beside:
+			if inside.has(Vector2i(at.x, at.z) + d):
+				return true
+	return false
 
 
 ## The rooms a door leads to: none, one or two.
@@ -63,6 +95,9 @@ func doors_of(room: Rooms.Room) -> Array[int]:
 	for id: int in doors:
 		if doors[id].has(room):
 			out.append(id)
+	for id: int in carriers:
+		if carriers[id].has(room):
+			out.append(id)
 	return out
 
 
@@ -71,7 +106,7 @@ func door_at(id: int, openness: float) -> Array[Rooms.Room]:
 	var out: Array[Rooms.Room] = []
 	if openness < OPEN:
 		return out
-	for room: Rooms.Room in doors.get(id, []):
+	for room: Rooms.Room in doors.get(id, carriers.get(id, [])):
 		if not is_revealed(room):
 			_revealed[_anchor[room]] = true
 			out.append(room)

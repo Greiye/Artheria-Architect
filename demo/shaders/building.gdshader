@@ -16,12 +16,15 @@ global uniform float cut_y;
 
 varying vec3 wp;
 varying vec3 wn;
+varying vec3 sp; // where the texture is laid out: the world, or at rest for blocks that move
 varying vec3 vcol;
 varying vec2 vtile;
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	sp = COLOR.a < 0.5 ? VERTEX : wp;
+	if (COLOR.a < 0.5) wn = NORMAL;
 	vcol = COLOR.rgb;
 	vtile = UV;
 }
@@ -34,16 +37,18 @@ void fragment() {
 	vec3 col = vcol;
 	if (atlas_on > 0.5) {
 		vec3 an = abs(normalize(wn));
-		vec2 p = (an.y > an.x && an.y > an.z) ? wp.xz : (an.x > an.z ? wp.zy : wp.xy);
+		vec2 p = (an.y > an.x && an.y > an.z) ? sp.xz : (an.x > an.z ? sp.zy : sp.xy);
 		vec2 cell = fract(p * 0.5); // one 64px tile per 2 m = 32 texels/m
 		float tile = vtile.x;
 		vec2 uv = (vec2(mod(tile, 8.0), floor(tile / 8.0)) + cell) / 8.0;
 		vec3 sampled = texture(atlas, uv).rgb;
 		// Clamp the ratio at 1: above it a tile's strongest channel (thatch gold,
 		// plaster cream) goes past white and sunny faces lose their texture.
-		col *= clamp(sampled / max(vtile.y, 0.05), vec3(0.0), vec3(1.0));
+		// Painted (negative): only its light and dark, or blue on wood would be black.
+		if (vtile.y < 0.0) sampled = vec3(dot(sampled, vec3(0.2126, 0.7152, 0.0722)));
+		col *= clamp(sampled / max(abs(vtile.y), 0.05), vec3(0.0), vec3(1.0));
 	}
-	ALBEDO = weather(col, wp, normalize(wn), atlas, atlas_on > 0.5 ? vtile.x : -1.0);
+	ALBEDO = weather(col, sp, normalize(wn), atlas, atlas_on > 0.5 ? vtile.x : -1.0);
 	ROUGHNESS = 0.95;
 #ifdef CUTAWAY
 	// The back of a face shows only where a wall is cut open: fill the cut.

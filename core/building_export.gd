@@ -123,7 +123,7 @@ static func to_json(file: BuildingFile) -> Dictionary:
 		var settings := RoomSettings.new(world)
 		settings.resolve(rooms.list)
 		var hidden := HiddenRooms.new()
-		hidden.update(rooms.list, settings, world.decor)
+		hidden.update(rooms.list, settings, world.decor, world.structures)
 		o["rooms"] = rooms.to_json()
 		hidden.add_to_export(o.rooms, rooms.list, settings)
 	var machines := MachineTable.bake(world)
@@ -145,7 +145,7 @@ static func _bake_roofs(world: BuildWorld, rows: Array) -> void:
 			var k := NodeKey.cell(c.x, c.y, c.z)
 			if not world.cells.has(k) and not used.has(k):
 				used[k] = true
-				rows.append([c.x, c.y, c.z, thatch, roof.color, BuildWorld.BAKED_ROOF_SHAPE])
+				rows.append([c.x, c.y, c.z, thatch, roof.paint if roof.paint != "" else roof.color, BuildWorld.BAKED_ROOF_SHAPE])
 
 
 static func export_text(file: BuildingFile) -> String:

@@ -3,6 +3,10 @@ class_name FloorDrag
 ## Blocks and not floor tiles, so the mesher merges the slab into one surface, and saves
 ## and exports need no new field. Works out the level, the blocks, and whether they hold.
 
+## Floor blocks: one click lays a square, with sides of so many cells.
+const BLOCKS := {"floorBlockHalf": 1, "floorBlock1": 2, "floorBlock2": 4, "floorBlock4": 8}
+const BLOCK_NAMES := {"floorBlockHalf": "Floor block 0.5 m", "floorBlock1": "Floor block 1 m",
+	"floorBlock2": "Floor block 2 m", "floorBlock4": "Floor block 4 m"}
 const MAX_SIDE := 128 ## cells (64 m), so a drag toward the horizon stays finite
 
 
@@ -30,6 +34,13 @@ static func level_at(cells: Dictionary, hit_cell: Variant, on_ground: bool, poin
 		if _is_floor(cells, NodeKey.cell(c.x, c.y, c.z)):
 			return c.y
 	return maxi(ground, roundi(point.y / 0.5))
+
+
+## The square of a floor block over a point, on a grid of its own size, so that blocks
+## laid side by side join up.
+static func block(world: BuildWorld, point: Vector3, side: int, level: int, mat: Catalog.MaterialDef) -> Plan:
+	var at := Vector2i((Vector2(point.x, point.z) / (side * 0.5)).floor()) * side
+	return plan(world, at, at + Vector2i(side, side), level, mat)
 
 
 ## A floor is at least 2 x 2 cells; the top of a block wall is one cell wide.

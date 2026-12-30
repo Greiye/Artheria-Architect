@@ -58,8 +58,9 @@ var _links := {}  # node: {node at the other end of a ladder: [length, where to 
 
 
 ## closed: boxes nobody walks through, such as shut doors. reach: points the grid must
-## cover even if they lie outside.
-func _init(world: BuildWorld, reach: Array = [], closed: Array = []) -> void:
+## cover even if they lie outside. loads: what bearings and pistons carry, a MovingLoad and
+## its pose each.
+func _init(world: BuildWorld, reach: Array = [], closed: Array = [], loads: Array = []) -> void:
 	_cells = world.cells.keys()
 	_walls = world.walls.keys()
 	_pieces = world.pieces.values()
@@ -75,14 +76,24 @@ func _init(world: BuildWorld, reach: Array = [], closed: Array = []) -> void:
 		var def := DecorShape.def_of(d)
 		if def != null:
 			var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-			for solid: AABB in DecorShape.solid_boxes(def):  # shaped solids are stairs or caves: climbable
+			for solid: AABB in DecorShape.solid_boxes(d):  # shaped solids are stairs or caves: climbable
 				_solids.append([solid, at, FURNITURE if def.solids.is_empty() else INSIDE])
-		elif DecorShape.type_of(d) in ["mech_millstone", "mech_saw", "mech_ram", "mech_boulder"]:
+		elif DecorShape.type_of(d) in ["mech_millstone", "mech_sawmill", "mech_press", "mech_mixer", "mech_saw", "mech_ram", "mech_boulder",
+				"mech_worker", "mech_crane", "mech_crate", "flow_cask", "mech_water_wheel", "mech_large_water_wheel"]:
 			_solids.append([box, Transform3D.IDENTITY, FURNITURE])
 	for p: BuildWorld.PieceNode in _pieces:
 		_cover_box(p.box)
 	for p: Vector3 in reach:
 		_cover_box(AABB(p, Vector3.ZERO))
+	for s: Array in loads:
+		for box: MovingLoad.Box in s[0].boxes:
+			var at: Transform3D = s[1] * box.at
+			var size := AABB(-box.half, box.half * 2)
+			if absf(at.basis.y.y) < 0.999:  # tipped: what it takes up, square to the grid
+				size = Transform3D(at.basis, Vector3.ZERO) * size
+				at.basis = Basis.IDENTITY
+			_solids.append([size, at, INSIDE])
+			_cover_box(at * size)
 	for box: AABB in closed + world.liquids.no_walk_boxes():
 		_solids.append([box, Transform3D.IDENTITY, FURNITURE])
 
@@ -117,7 +128,7 @@ func build() -> void:
 	var ladders := Ladders.runs(_pieces)
 	for p: BuildWorld.PieceNode in _pieces:
 		if Ladders.upright(p):
-			_add_turned(AABB(-Catalog.pieces[p.def_id].size / 2, Catalog.pieces[p.def_id].size), p.at, FURNITURE)
+			_add_turned(AABB(-p.size / 2, p.size), p.at, FURNITURE)
 		elif not Catalog.pieces[p.def_id].passable:
 			_add_piece(p)
 	for s: Array in _solids:
@@ -244,10 +255,10 @@ static func _make_rings() -> PackedVector2Array:
 func _add_piece(p: BuildWorld.PieceNode) -> void:
 	var def := Catalog.pieces[p.def_id]
 	if def.shape == "box" and absf(p.at.basis.y.y) > 1 - 1e-6:
-		_add_turned(AABB(-def.size / 2, def.size), p.at, INSIDE)
+		_add_turned(AABB(-p.size / 2, p.size), p.at, INSIDE)
 		return
 	var columns := _columns(p.box)
-	for part: PieceShape.Part in PieceShape.parts(p.def_id):
+	for part: PieceShape.Part in PieceShape.of(p):
 		for column in columns:
 			var x := (column % _w + _x0) * SPACING
 			var z := (column / _w + _z0) * SPACING
