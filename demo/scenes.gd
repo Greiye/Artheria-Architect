@@ -19,6 +19,7 @@ const VIEWS := {
 	"cranes": {target = Vector3(0.5, 1.8, 0.5), dist = 17.0, yaw = 0.35, pitch = 0.42},
 	"fourstory": {target = Vector3(0, 5.5, 0), dist = 27.0, yaw = 0.55, pitch = 0.45},
 	"pools": {target = Vector3(0, 1, 0), dist = 21.0, yaw = 0.3, pitch = 0.75},
+	"temple": {target = Vector3(0, 6, 2), dist = 46.0, yaw = PI, pitch = 0.2},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 }
 
@@ -33,7 +34,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes],
-		"pools": ["Pools", _pools],
+		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -448,3 +449,112 @@ static func _cranes(w: BuildWorld) -> void:
 		w.place_decor(RotationParts.json("mech_shaft", WHEEL - Z * (z + 0.5), Z))
 	w.place_decor(RotationParts.json("mech_gearbox", WHEEL - Z * 1.75, X))
 	w.place_decor(RotationParts.json("mech_millstone", WHEEL - Z * 1.75 - Y * 0.75, Y))
+
+
+## The drowned temple of Artheria: Delver's first room, from its landing to its front.
+## Same x and z as in the game; the walkway is 1.3 m up, over a flooded floor at 0.
+static func _temple(w: BuildWorld) -> void:
+	const WALK := 1.3
+	const ROCK := 3
+	# Solid masses, as corners in half metres. Only their skin is built,
+	# on the cliff it is carved from.
+	var masses: Array[AABB] = []
+	for m: Array in [
+		[-32, 0, 13, 32, 5, 28],  # plinth
+		[-25, 5, 16, 25, 20, 28], [-18, 20, 18, 18, 29, 27], [-11, 29, 20, 11, 36, 26],  # three tiers
+		[-6, 36, 22, 6, 41, 27], [-3, 41, 23, 3, 44, 27],
+		[-32, 5, 17, -25, 15, 27], [25, 5, 17, 32, 15, 27],  # wings
+		[-35, 0, 18, -32, 11, 27], [32, 0, 18, 35, 11, 27],
+	]:
+		masses.append(AABB(Vector3(m[0], m[1], m[2]), Vector3(m[3] - m[0], m[4] - m[1], m[5] - m[2])))
+	var doorway := AABB(Vector3(-4, 5, 16), Vector3(8, 10, 5))
+	var cliff := w.terrain
+	for m in masses:
+		for x in range(int(m.position.x) + 2, int(m.end.x) - 1):
+			for z in range(int(m.position.z) + 2, int(m.end.z) + 4):
+				var in_door := absi(x) < 6 and z < int(doorway.end.z) + 2 and m.end.y > doorway.position.y
+				var top := (doorway.position.y if in_door else m.end.y) / 2 - 0.04
+				var id := cliff.index(x + 80, z + 80)
+				cliff.edit(id, maxf(cliff.h[id], top), ROCK, {})
+	var full := func(at: Vector3) -> bool:
+		return not doorway.has_point(at) and masses.any(func(m: AABB) -> bool: return m.has_point(at))
+	var stone := []
+	var dark := []
+	for m in masses:
+		for x in range(int(m.position.x), int(m.end.x)):
+			for y in range(int(m.position.y), int(m.end.y)):
+				for z in range(int(m.position.z), int(m.end.z)):
+					var at := Vector3(x, y, z) + Vector3.ONE / 2
+					if not full.call(at):
+						continue
+					var skin := false
+					for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.UP, Vector3.FORWARD]:
+						skin = skin or not full.call(at + side)
+					if skin:
+						stone.append(NodeKey.cell(x, y, z))
+						if doorway.has_point(at + Vector3.FORWARD) and z == int(doorway.end.z):
+							dark.append(NodeKey.cell(x, y, z))
+	# Stone spans no more than three cells, so hidden iron bars carry the walls over the door.
+	var bar := []
+	for x in range(-8, 8):
+		for yz: Vector2i in [Vector2i(7, 22), Vector2i(10, 22), Vector2i(13, 22), Vector2i(16, 17), Vector2i(16, 18),
+				Vector2i(21, 19), Vector2i(25, 19), Vector2i(28, 19), Vector2i(30, 21), Vector2i(34, 21)]:
+			bar.append(NodeKey.cell(x, yz.x, yz.y))
+	w.place(bar, "iron")
+	w.place(stone, "stone")
+	w.paint(dark, "#16181a")
+
+	var put := func(id: String, x: float, middle: float, z: float, yaw := 0.0, pitch := 0, roll := 0) -> void:
+		w.place_piece(id, "stone", Vector3(x, WALK + middle, z), yaw, pitch, roll)
+	# Landing, the broken pier beside the bridge, the walk from the disc, the left bank.
+	for x in 7:
+		for z in 5:
+			put.call("ruinPaving", x * 2 - 6, -0.85, z * 2 - 32)
+	for x in 3:
+		for z in 3:
+			put.call("ruinPavingS", x * 1.5 - 5.8, -0.85, z * 1.5 - 21)
+	for x in 4:
+		for z in 3:
+			put.call("ruinPavingS", x * 1.5 - 2.25, -0.85, z * 1.5 - 0.25)
+	for x in 4:
+		for z in 5:
+			put.call("ruinPaving", x * 2 - 19.5, -0.45, z * 2 - 8)
+
+	for x: float in [-1.5, 1.5]:
+		put.call("ruinSteps", x, 0.6, 5)
+	for x: float in [-4.1, 4.1]:
+		put.call("ruinColumn", x, -0.5, 4.2)
+
+	# Fallen causeway either side, and the gate still standing on the left bank.
+	for c: Array in [[-10.5, -13, 1.9], [-10.5, -8.5, 1.9], [10.5, -20, 1.5], [10.5, -15.5, 1.5], [-14, -20, 2.8]]:
+		put.call("ruinColumn", c[0], c[2] - 2.4, c[1])
+	for c: Array in [[13, -25, 2.4], [-14, -25, 1.2]]:
+		put.call("ruinColumnBroken", c[0], c[2] - 1.9, c[1])
+	for z: float in [-6.6, -1.4]:
+		put.call("ruinColumn", -13.8, 2.8, z)
+	var across := PI / 2
+	for l: Array in [[-10.5, 2.15, -12.5], [-10.5, 2.15, -8.8], [10.5, 1.75, -19.2],
+			[-13.8, 5.45, -5.85], [-13.8, 5.45, -2.15], [-13.8, 5.95, -4.9]]:
+		put.call("ruinLintel", l[0], l[1], l[2], across)
+	put.call("ruinLintel", 10.8, -0.2, -13.6, across + 0.15, 0, 2)
+
+	# Courses along the top of the plinth and of each tier.
+	for x in range(-15, 16, 2):
+		if absi(x) > 3:
+			put.call("ruinCornice", x, 0.8, 6.75)
+	for x in range(-12, 13, 2):
+		put.call("ruinCornice", x, 8.805, 8.05)
+	for x in range(-8, 9, 2):
+		put.call("ruinCornice", x, 13.305, 9.05)
+	for x in range(-5, 6, 2):
+		put.call("ruinCornice", x, 16.805, 10.05)
+
+	put.call("ruinDoor", 0, 4.8, 7.6)
+	for side: int in [-1, 1]:
+		for x: float in [4.1, 5.6, 8.4, 11.6]:
+			put.call("ruinPilaster", side * x, 4.6, 7.65)
+		for at: Array in [[7, 4.6, 7.75], [10, 4.2, 7.75], [3.25, 10.9, 8.75], [6.8, 11.1, 8.75]]:
+			put.call("ruinWindow", side * at[0], at[1], at[2])
+		for x: float in [1.7, 4.9, 8.4]:
+			put.call("ruinPilasterS", side * x, 10.85, 8.7)
+	put.call("ruinWindow", 0, 10.9, 8.75)
