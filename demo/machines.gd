@@ -17,6 +17,7 @@ var hits := 0
 var lost := 0.0  ## health lost in this round of Play
 
 var _link_points: Dictionary[int, Vector3] = {}  # every part and light: its middle
+var _anchors: Dictionary[int, Vector3] = {}  # of the same: Cutaway.anchor
 var _links := MultiMeshInstance3D.new()
 var _preview := MeshInstance3D.new()
 var _link_from := 0
@@ -59,10 +60,12 @@ static func _link_material() -> StandardMaterial3D:
 
 func sync() -> void:
 	_link_points.clear()
+	_anchors.clear()
 	for d: Variant in m.world.decor:
 		var box := DecorShape.bounds(d)
 		if DecorShape.has_bounds(box) and (MachineCatalog.def_of(d) != null or MachineCatalog.is_light(DecorShape.type_of(d))):
 			_link_points[DecorShape.id_of(d)] = box.get_center()
+			_anchors[DecorShape.id_of(d)] = Cutaway.anchor(d)
 	if not _link_points.has(_link_from):
 		_link_from = 0
 	_place_links()
@@ -72,7 +75,8 @@ func sync() -> void:
 
 func apply_cut() -> void:
 	for id in _nodes:
-		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id)
+		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id) \
+				and not m.cutaway.cut.hides(_anchors[id])
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
 	wiring.set_cut(m.cut())
@@ -113,7 +117,7 @@ func _signals_shown() -> void:
 		_links.multimesh.set_instance_color(i,
 				(Color(1, 0.55, 0.2) if reset else Color(0.25, 1, 0.9)) if sim.signal_of(l.from)
 				else (Color(0.45, 0.30, 0.18) if reset else Color(0.28, 0.36, 0.38)))
-	m.flames.light_up(m.segment, sim)
+	m.flames.light_up(m.segment, sim, m.cutaway.cut)
 
 
 # ---------- every frame ----------

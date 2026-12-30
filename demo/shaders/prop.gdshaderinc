@@ -11,18 +11,26 @@ varying float wy;
 uniform bool palette = false;
 uniform vec4 repaint = vec4(0.0); // for models without tiles in their vertex colours
 varying flat int tile;
-varying vec3 at;
+varying vec3 spot;
 varying vec3 side;
 
-#include "../../machines/surfaces.gdshaderinc"
+#include "res://machines/surfaces.gdshaderinc"
+
+#ifdef CUTAWAY
+#include "res://demo/shaders/cutaway.gdshaderinc"
+#endif
 
 void vertex() {
 	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 	tile = surface_tile(COLOR.a);
 	if (palette) {
-		at = VERTEX * length(MODEL_MATRIX[0].xyz);
+		spot = VERTEX * length(MODEL_MATRIX[0].xyz);
 		side = NORMAL;
 	}
+#ifdef CUTAWAY
+	// Goes whole or not at all. The ghost and what the player holds have no anchor (w = 0).
+	if (INSTANCE_CUSTOM.w > 0.5 && cut_away_or_unshadow(INSTANCE_CUSTOM.xyz, IN_SHADOW_PASS)) VERTEX = vec3(0.0);
+#endif
 }
 
 void fragment() {
@@ -31,7 +39,7 @@ void fragment() {
 	if (palette) {
 		c *= texture(atlas, UV).rgb;
 		vec3 n = abs(side);
-		vec2 uv = n.y > n.x && n.y > n.z ? at.xz : n.x > n.z ? at.zy : at.xy;
+		vec2 uv = n.y > n.x && n.y > n.z ? spot.xz : n.x > n.z ? spot.zy : spot.xy;
 		int layer = c.r > c.b * 1.6 ? 1 : c.r > c.b * 1.12 ? 4 : 2; // wood, cloth, metal
 		if (repaint.a > 0.5 && layer != 2) c = repaint.rgb * clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)) / 0.5, 0.6, 1.0);
 		c = surface(c, uv, layer);

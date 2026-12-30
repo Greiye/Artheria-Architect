@@ -85,7 +85,7 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	for piece: Variant in wanted:
 		var list: Array = wanted[piece]
 		var mesh := mesh_of(piece if piece is String else piece[0])
-		if piece is Array: mesh = Surfaces.repaint(mesh, piece[1], Surfaces.only_metal([mesh]))
+		if piece is Array: mesh = Surfaces.repaint(mesh, piece[1], Surfaces.unpainted([mesh]))
 		var mm := _batch(piece, mesh, _material, list.size())
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])

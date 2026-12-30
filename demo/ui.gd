@@ -56,6 +56,7 @@ var top_right: HBoxContainer
 var segment_panel: VBoxContainer
 var room_panel: RoomPanel
 var rooms_button: Button
+var cutaway_button: Button
 var dock: PanelContainer
 
 var _cost: Label
@@ -71,6 +72,7 @@ var _choices: Array = []  # [button, value, Callable that gives the current valu
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
 var _materials: Control
+var _look_title := label("Material")
 var _paints: Dictionary[String, Button] = {}  # by colour
 var _any_color := ColorPickerButton.new()
 var _rows: Dictionary[String, Control] = {}  # options that only some tools have
@@ -201,9 +203,15 @@ func _build_top(root: Control) -> void:
 	_play = button("Play", m.player.toggle,
 			"WASD move, Shift sprint, Space jump, E open doors, use levers, pick up or drop, Esc return to build")
 	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
+	cutaway_button = toggle("Cutaway", false, func(on: bool) -> void: m.cutaway.on = on,
+			"See into the room you look at: hides its roof and the walls in front (C). Shift+PgUp/PgDn: next storey")
+	var walls := toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls")
+	var either := ButtonGroup.new()  # one or the other, or neither
+	either.allow_unpress = true
+	for b: Button in [walls, cutaway_button]:
+		b.button_group = either
 	for b: Button in [
-		_undo, _redo,
-		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
+		_undo, _redo, walls, cutaway_button,
 		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
 		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
 		rooms_button,
@@ -318,7 +326,7 @@ func _build_dock(root: Control) -> void:
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 300
 	halves.add_child(right)
-	right.add_child(label("Material"))
+	right.add_child(_look_title)
 	var swatches := _row(right, 5)
 	_materials = swatches
 	for mat in Catalog.MATERIAL_ORDER:
@@ -339,7 +347,7 @@ func _build_dock(root: Control) -> void:
 		_paints[PAINTS[name]] = b
 		colors.add_child(b)
 	_any_color.custom_minimum_size = Vector2(69, 26)
-	_any_color.tooltip_text = "Any colour"
+	_any_color.tooltip_text = "Any color"
 	_any_color.edit_alpha = false
 	_any_color.color = Color.html(m.tools.color)
 	_any_color.color_changed.connect(func(c: Color) -> void: _choose_paint("#" + c.to_html(false)))
@@ -425,7 +433,7 @@ func _tools() -> Array:
 				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
 		["Edit", _]:
 			tools = [
-				[Kind.PAINT, "paint", "Paint", "Click any block, piece, roof, furniture or machine part to colour it. Its material stays."],
+				[Kind.PAINT, "paint", "Paint", "Click any block, piece, roof, furniture or machine part to color it. Its material stays."],
 				[Kind.REPLACE, "replace", "Replace", "Click to change the material, also a roof's covering. Paint stays."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
 				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
@@ -543,6 +551,7 @@ func refresh_buttons() -> void:
 			Kind.WEATHER, Kind.PAINT]
 	_rows.Color.visible = kind == Kind.PAINT
 	_materials.visible = kind != Kind.PAINT
+	_look_title.text = "Material" if _materials.visible else "Color"
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush

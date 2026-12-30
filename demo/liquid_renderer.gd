@@ -19,6 +19,10 @@ var _ground := -1  # terrain version drawn
 
 
 static func material(skin: int) -> ShaderMaterial:
+	return materials()[skin]
+
+
+static func materials() -> Array[ShaderMaterial]:
 	if _materials.is_empty():
 		var soft := _noise(FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.02)
 		var plates := _noise(FastNoiseLite.TYPE_CELLULAR, 0.03)
@@ -34,7 +38,7 @@ static func material(skin: int) -> ShaderMaterial:
 				m.set_shader_parameter("glow", s.light)
 				m.set_shader_parameter("bubbles", 1.0 if s.harm != "" else 0.0)
 			_materials.append(m)
-	return _materials[skin]
+	return _materials
 
 
 static func _noise(type: FastNoiseLite.NoiseType, frequency: float) -> NoiseTexture2D:

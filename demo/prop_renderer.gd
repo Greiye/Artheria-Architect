@@ -39,7 +39,8 @@ func sync(world: BuildWorld) -> void:
 			continue
 		var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
 		var look: String = d.type + (d.paint if d.get("paint") is String else "")
-		places.get_or_add(look, []).append(at)
+		var from := Cutaway.anchor(d)
+		places.get_or_add(look, []).append([at, Color(from.x, from.y, from.z, 1)])
 		for box: AABB in DecorShape.solid_boxes(def):
 			_boxes.append([box.size, at.translated_local(box.get_center())])
 	for type in _drawn:
@@ -55,7 +56,9 @@ func sync(world: BuildWorld) -> void:
 			node.visible = true
 			node.multimesh.instance_count = places[type].size()
 			for j in places[type].size():
-				node.multimesh.set_instance_transform(j, places[type][j] * parts[i].at)
+				node.multimesh.set_instance_transform(j, places[type][j][0] * parts[i].at)
+				node.multimesh.set_instance_color(j, Color.WHITE)
+				node.multimesh.set_instance_custom_data(j, places[type][j][1])
 	var plain := MeshBuilder.build_plain_decor(world)
 	_plain.mesh = null if plain.is_empty() else plain.to_mesh()
 	if _body != null:
@@ -67,6 +70,8 @@ func _many(part: Part) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = MultiMesh.new()
 	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.use_colors = true  # white: without, custom data turns them black in OpenGL
+	node.multimesh.use_custom_data = true  # what the cutaway goes by, see Cutaway.anchor
 	node.multimesh.mesh = part.mesh
 	node.material_override = part.material
 	add_child(node)
@@ -122,6 +127,15 @@ static func set_textures(on: bool) -> void:
 
 
 # ---------- models ----------
+## Of every model loaded so far.
+static func materials() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	for parts: Array in _models.values():
+		for part: Part in parts:
+			out.append(part.material)
+	return out
+
+
 ## type: a decor type, with "#rrggbb" after it when it is painted.
 static func parts_of(type: String) -> Array:
 	if not _models.has(type):
@@ -134,10 +148,10 @@ static func parts_of(type: String) -> Array:
 static func _repaint(parts: Array, color: Color) -> Array:
 	var tiled := parts.filter(func(p: Part) -> bool:
 		return p.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != null)
-	var metal := Surfaces.only_metal(tiled.map(func(p: Part) -> Mesh: return p.mesh))
+	var keep := Surfaces.unpainted(tiled.map(func(p: Part) -> Mesh: return p.mesh))
 	return parts.map(func(p: Part) -> Part:
 		if p in tiled:
-			return Part.new(Surfaces.repaint(p.mesh, color, metal, 1 / 1.8), p.at, p.material)
+			return Part.new(Surfaces.repaint(p.mesh, color, keep, 1 / 1.8), p.at, p.material)
 		var material := p.material.duplicate()
 		material.set_shader_parameter("repaint", color)
 		return Part.new(p.mesh, p.at, material))
@@ -178,7 +192,8 @@ static func _collect(node: Node, parent: Transform3D, parts: Array, atlas: Textu
 static func _material(source: BaseMaterial3D, atlas: Texture2D, tint: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	var two_sided := source != null and source.cull_mode == BaseMaterial3D.CULL_DISABLED
-	m.shader = preload("shaders/prop_two_sided.gdshader") if two_sided else preload("shaders/prop.gdshader")
+	m.shader = CutView.variant(preload("shaders/prop_two_sided.gdshader") if two_sided else preload("shaders/prop.gdshader"),
+			CutView.dressed)
 	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	m.set_shader_parameter("surfaces", Surfaces.SHEET)
 	m.set_shader_parameter("textured", float(Surfaces.textured))

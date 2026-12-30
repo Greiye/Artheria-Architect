@@ -7,7 +7,7 @@ const FAR_SIZE := 240.0
 const SINK := -0.02  ## a touch low, so floors level with the ground stay visible
 const RING_STEPS := 48
 
-var _material := ShaderMaterial.new()
+var material := ShaderMaterial.new()
 var _ring := MeshInstance3D.new()
 var _far: MeshInstance3D
 var _trees := MultiMeshInstance3D.new()
@@ -19,8 +19,8 @@ var _trees_for := -1
 
 func _init() -> void:
 	position.y = SINK
-	_material.shader = preload("shaders/terrain.gdshader")
-	_material.set_shader_parameter("surfaces", Surfaces.SHEET)
+	material.shader = preload("shaders/terrain.gdshader")
+	material.set_shader_parameter("surfaces", Surfaces.SHEET)
 	_ring.mesh = ImmediateMesh.new()
 	_ring.visible = false
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -36,7 +36,7 @@ func _init() -> void:
 
 
 func set_textures(on: bool) -> void:
-	_material.set_shader_parameter("textured", float(on))
+	material.set_shader_parameter("textured", float(on))
 
 
 ## Redraw what changed: every tile of a new terrain, else the tiles around the
@@ -86,7 +86,7 @@ func make_solid() -> void:
 
 func _mesh_node() -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.material_override = _material
+	node.material_override = material
 	add_child(node)
 	return node
 

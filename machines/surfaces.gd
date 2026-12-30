@@ -24,6 +24,7 @@ static var _made_of: Dictionary[Color, Tile] = {
 static var material := _material()
 static var textured := true
 static var _blocks: Dictionary[Array, ArrayMesh] = {}
+static var _areas: Dictionary[Mesh, Vector3] = {}
 static var _painted: Dictionary[Array, ArrayMesh] = {}
 
 
@@ -108,27 +109,44 @@ static func paint_of(decor: Variant) -> Color:
 	return Color.from_string(css, Color.TRANSPARENT) if css is String else Color.TRANSPARENT
 
 
-## Do these meshes have anything but metal to take paint? Then their metal stays bare.
-static func only_metal(meshes: Array) -> bool:
+## What paint leaves alone on a part made of these meshes: metal fittings and leaves, unless
+## the part is mostly metal, or nothing but leaves.
+static func unpainted(meshes: Array) -> Array:
+	var all := Vector3.ZERO
 	for mesh: Mesh in meshes:
-		for c: Color in mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
-			var tile := roundi(c.a * 255) / 2
-			if tile < Tile.AND and not tile in [Tile.FLAT, Tile.METAL, Tile.LEAF, Tile.TREAD]:
-				return false
-	return true
+		if not _areas.has(mesh):
+			_areas[mesh] = _area(mesh)
+		all += _areas[mesh]
+	if all.x == 0 and all.y == 0:
+		return []
+	return [Tile.LEAF] if all.x < 0.25 * (all.x + all.y) else [Tile.LEAF, Tile.METAL, Tile.TREAD]
 
 
-## The mesh in another colour, with its textures and its lighter and darker parts. Fire,
-## leaves and symbols stay as they are. lift: the power that the mesh's shader raises its
+# The surface that is leaves (z), metal (y) and anything else that takes paint (x).
+static func _area(mesh: Mesh) -> Vector3:
+	var arrays := mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(at.size()))
+	var out := Vector3.ZERO
+	for i in range(0, index.size(), 3):
+		var tile := roundi(arrays[Mesh.ARRAY_COLOR][index[i]].a * 255) / 2
+		if tile < Tile.AND and tile != Tile.FLAT:
+			var kind := 2 if tile == Tile.LEAF else 1 if tile in [Tile.METAL, Tile.TREAD] else 0
+			out[kind] += (at[index[i + 1]] - at[index[i]]).cross(at[index[i + 2]] - at[index[i]]).length()
+	return out
+
+
+## The mesh in another colour, with its textures and its lighter and darker parts. Fire
+## and symbols stay as they are. lift: the power that the mesh's shader raises its
 ## colours by, 1 / 1.8 for furniture.
-static func repaint(mesh: Mesh, color: Color, metal: bool, lift := 1.0) -> ArrayMesh:
-	var key := [mesh, color, metal]
+static func repaint(mesh: Mesh, color: Color, keep: Array, lift := 1.0) -> ArrayMesh:
+	var key := [mesh, color, keep]
 	if not _painted.has(key):
 		var arrays := mesh.surface_get_arrays(0)
 		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 		for i in colors.size():
 			var tile := roundi(colors[i].a * 255) / 2
-			if tile >= Tile.AND or tile in [Tile.FLAT, Tile.LEAF] or not metal and tile in [Tile.METAL, Tile.TREAD]:
+			if tile >= Tile.AND or tile == Tile.FLAT or tile in keep:
 				continue
 			var shade := clampf(pow(colors[i].get_luminance(), lift) / 0.36, 0.6, 1.0)
 			var to := color * shade
@@ -148,6 +166,6 @@ static func paint_over(root: Node3D, color: Color) -> void:
 	for node: Node in [root] + root.find_children("*", "MeshInstance3D", true, false):
 		if node is MeshInstance3D and node.material_override == material and not node.has_meta("floor"):
 			blocks.append(node)
-	var metal := only_metal(blocks.map(func(b: MeshInstance3D) -> Mesh: return b.mesh))
+	var keep := unpainted(blocks.map(func(b: MeshInstance3D) -> Mesh: return b.mesh))
 	for b: MeshInstance3D in blocks:
-		b.mesh = repaint(b.mesh, color, metal)
+		b.mesh = repaint(b.mesh, color, keep)
