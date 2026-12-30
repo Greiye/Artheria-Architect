@@ -79,6 +79,22 @@ for the gates and so on) that vary the colour under them.
   models their tiles; run it after making or changing one.
 - **Textures** in the top bar turns all of it off.
 
+### Paint
+
+**Edit > Paint** gives a block, wall, piece, roof, furniture or machine part a colour of its own;
+its material, texture, strength and cost stay. *No paint* takes it off, and Replace changes the
+material under it.
+
+- It is a `paint: "#rrggbb"` field on the part (blocks and walls: as before), so undo,
+  saves, blueprints and exports carry it. `BuildTools.paint_at` is the one way in.
+- In the building mesh a negative brightness in `uv.y` marks painted faces: the shader then
+  takes only light and dark from the tile (`BuilderCatalog.look`). Paint in exactly a material's colour
+  still looks like that material, as saves from before expect.
+- `Surfaces.repaint` recolours a copy of a machine or furniture mesh, shared by all parts of the same
+  type and colour. Metal fittings, leaves, fire and symbols keep theirs, unless the part is mostly metal.
+  Unpainted parts cost nothing extra.
+- A slab that copies its floor (hidden plate, trapdoor) takes the floor's paint instead.
+
 ## Furniture stations + segment pawn
 
 Bed (`sleep`, night), stove (`cook`, day 0/1/6/7), dining table (`eat`,

@@ -220,9 +220,15 @@ func _edits() -> void:
 	var wall := NodeKey.wall(0, 0, -4, 0)
 	var side := m.world.box_of(wall).get_center() + Vector3(0, 0, 0.075)
 	m.tools.pick(Kind.PAINT, "paint")
+	m.ui.refresh_buttons()
+	t.check(m.ui._rows.Color.visible and not m.ui._materials.visible, "paint: offers colours, not materials")
 	m.tools.mat = "brick"
+	m.ui._paints[m.ui.PAINTS.Blue].pressed.emit()
 	await _click(side)
-	t.check(m.world.walls[wall].paint0 == Catalog.materials["brick"].color, "paint: the wall under the cursor")
+	t.check(m.world.walls[wall].paint0 == m.ui.PAINTS.Blue and m.world.walls[wall].mat != "brick", "paint: the wall under the cursor, not its material")
+	m.tools.color = ""
+	await _click(side)
+	t.check(m.world.walls[wall].paint0 == null, "paint: comes off again")
 	m.tools.pick(Kind.REPLACE, "replace")
 	await _click(side)
 	t.check(m.world.walls[wall].mat == "brick", "replace: new material")
@@ -243,6 +249,13 @@ func _furnishes() -> void:
 	await _click(Vector3(0, 0, 0))
 	t.check(m.world.decor.size() == 1 and DecorShape.pos_of(m.world.decor[0]).is_equal_approx(Vector3.ZERO),
 			"decor: a table on the floor")
+	m.tools.pick(Kind.PAINT, "paint")
+	m.tools.color = m.ui.PAINTS.Red
+	await _click(Vector3(0.1, 0.78, 0))
+	t.check(m.world.decor[0].get("paint") == m.ui.PAINTS.Red and m.world.walls.values().all(
+			func(n: BuildWorld.WallNode) -> bool: return n.paint0 == null), "paint: a table")
+	await _key(KEY_Z, true)
+	t.check(not m.world.decor[0].has("paint"), "paint: undone")
 	m.tools.pick(Kind.DECOR, "mug")
 	await _click(Vector3(0.2, 0.78, 0.1))
 	t.check(m.world.decor.size() == 2 and absf(m.world.decor[1].pos.y - DecorShape.bounds(m.world.decor[0]).end.y) < 1e-3,

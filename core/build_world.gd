@@ -238,7 +238,7 @@ func place_piece(def_id: String, mat: String, pos: Vector3, yaw := 0.0, pitch_st
 	return id if pieces.has(id) else -1
 
 
-## Paint cells and walls a hex colour; null clears.
+## Paint blocks, walls and pieces a hex colour; null clears. They keep their material.
 func paint(keys: Array, hex: Variant) -> void:
 	_begin()
 	for k: int in keys:
@@ -246,6 +246,9 @@ func paint(keys: Array, hex: Variant) -> void:
 			_set_node(k, WallNode.new(walls[k].mat, hex, hex))
 		elif cells.has(k):
 			_set_node(k, CellNode.new(cells[k].mat, hex, cells[k].shape))
+		elif NodeKey.is_piece(k) and has(k):
+			var p := pieces[NodeKey.piece_id(k)]
+			_set_node(k, PieceNode.new(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, hex))
 	_commit()
 
 
@@ -256,7 +259,7 @@ func replace_material(keys: Array, mat: String) -> void:
 			continue
 		if NodeKey.is_piece(k):
 			var p := pieces[NodeKey.piece_id(k)]
-			_set_node(k, PieceNode.new(p.def_id, mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps))
+			_set_node(k, PieceNode.new(p.def_id, mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, p.paint))
 		elif k < 0:
 			_set_node(k, WallNode.new(mat, walls[k].paint0, walls[k].paint1))
 		else:
@@ -1158,12 +1161,13 @@ func remove_roof(index: int) -> bool:
 	return true
 
 
-func paint_roof(index: int, color: String) -> bool:
+## key: "color" is the covering, "paint" a colour over it, null for none.
+func paint_roof(index: int, color: Variant, key := "color") -> bool:
 	if index < 0 or index >= roofs.size() or not roofs[index] is Dictionary:
 		return false
 	_begin()
 	var next := roofs.duplicate()
-	next[index] = _with_field(next[index], "color", color)
+	next[index] = _with_field(next[index], key, color)
 	roofs = next
 	_commit()
 	return true
@@ -1281,11 +1285,12 @@ func serialize(include_extra := true) -> Dictionary:
 		# Optional: 15-degree steps, then what a reader that doesn't know the id
 		# needs to rebuild it. Old readers stop at the yaw.
 		var special := not def.tags.is_empty() or def.shape != "box"
-		if p.pitch_steps != 0 or p.roll_steps != 0 or special:
+		if p.pitch_steps != 0 or p.roll_steps != 0 or special or p.paint:
 			row.append(p.pitch_steps)
 			row.append(p.roll_steps)
+		var meta := {}
 		if special:
-			var meta := {"tags": def.tags.duplicate() if not def.tags.is_empty() else [def.kind]}
+			meta = {"tags": def.tags.duplicate() if not def.tags.is_empty() else [def.kind]}
 			if def.grip_radius > 0:
 				meta["grip"] = def.grip_radius
 			if def.shape != "box":
@@ -1294,6 +1299,9 @@ func serialize(include_extra := true) -> Dictionary:
 			if def.shape == "compound":
 				meta["parts"] = def.parts.map(RuinPieces.row)
 				meta["solids"] = def.solids.map(RuinPieces.row)
+		if p.paint:
+			meta["paint"] = p.paint
+		if not meta.is_empty():
 			row.append(meta)
 		piece_rows.append(row)
 
@@ -1364,7 +1372,8 @@ func load_save(data: Dictionary) -> String:
 			raw_set(NodeKey.piece(e[0]), PieceNode.new(def_id, mat, Vector3(e[3], e[4], e[5]),
 					JsonText.num(e[6]) if e.size() > 6 else 0.0,
 					int(JsonText.num(e[7])) if e.size() > 7 else 0,
-					int(JsonText.num(e[8])) if e.size() > 8 else 0))
+					int(JsonText.num(e[8])) if e.size() > 8 else 0,
+					e[9].get("paint") if e.size() > 9 and e[9] is Dictionary else null))
 	decor = JsonText.list(data.get("decor")).duplicate(true)
 	markers = JsonText.list(data.get("markers")).duplicate(true)
 	roofs = JsonText.list(data.get("roofs")).duplicate(true)

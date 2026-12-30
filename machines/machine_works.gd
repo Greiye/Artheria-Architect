@@ -130,6 +130,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 		_root.add_child(node)
 		_nodes[id] = node
 		_build(node, id, def, d, box)
+		Surfaces.paint_over(node, Surfaces.paint_of(d))
 	traps.finish()
 	wiring.finish()
 	lifting.rebuild(movers, site.decor, true)

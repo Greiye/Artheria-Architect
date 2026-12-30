@@ -24,6 +24,8 @@ static var _made_of: Dictionary[Color, Tile] = {
 static var material := _material()
 static var textured := true
 static var _blocks: Dictionary[Array, ArrayMesh] = {}
+static var _areas: Dictionary[Mesh, Vector3] = {}
+static var _painted: Dictionary[Array, ArrayMesh] = {}
 
 
 static func _material() -> ShaderMaterial:
@@ -98,3 +100,72 @@ static func lay(mesh: Mesh, arrays: Array, tile: Tile, shift := Vector2.ZERO) ->
 			var v := grain if grain != face else (face + 1) % 3
 			uvs[i] = shift + Vector2(p[3 - face - v], p[v])
 	return uvs
+
+
+# ---------- paint ----------
+## The paint of a decor entry, transparent for none.
+static func paint_of(decor: Variant) -> Color:
+	var css: Variant = decor.get("paint") if decor is Dictionary else null
+	return Color.from_string(css, Color.TRANSPARENT) if css is String else Color.TRANSPARENT
+
+
+## What paint leaves alone on a part made of these meshes: metal fittings and leaves, unless
+## the part is mostly metal, or nothing but leaves.
+static func unpainted(meshes: Array) -> Array:
+	var all := Vector3.ZERO
+	for mesh: Mesh in meshes:
+		if not _areas.has(mesh):
+			_areas[mesh] = _area(mesh)
+		all += _areas[mesh]
+	if all.x == 0 and all.y == 0:
+		return []
+	return [Tile.LEAF] if all.x < 0.25 * (all.x + all.y) else [Tile.LEAF, Tile.METAL, Tile.TREAD]
+
+
+# The surface that is leaves (z), metal (y) and anything else that takes paint (x).
+static func _area(mesh: Mesh) -> Vector3:
+	var arrays := mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(at.size()))
+	var out := Vector3.ZERO
+	for i in range(0, index.size(), 3):
+		var tile := roundi(arrays[Mesh.ARRAY_COLOR][index[i]].a * 255) / 2
+		if tile < Tile.AND and tile != Tile.FLAT:
+			var kind := 2 if tile == Tile.LEAF else 1 if tile in [Tile.METAL, Tile.TREAD] else 0
+			out[kind] += (at[index[i + 1]] - at[index[i]]).cross(at[index[i + 2]] - at[index[i]]).length()
+	return out
+
+
+## The mesh in another colour, with its textures and its lighter and darker parts. Fire
+## and symbols stay as they are. lift: the power that the mesh's shader raises its
+## colours by, 1 / 1.8 for furniture.
+static func repaint(mesh: Mesh, color: Color, keep: Array, lift := 1.0) -> ArrayMesh:
+	var key := [mesh, color, keep]
+	if not _painted.has(key):
+		var arrays := mesh.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size():
+			var tile := roundi(colors[i].a * 255) / 2
+			if tile >= Tile.AND or tile == Tile.FLAT or tile in keep:
+				continue
+			var shade := clampf(pow(colors[i].get_luminance(), lift) / 0.36, 0.6, 1.0)
+			var to := color * shade
+			colors[i] = Color(pow(to.r, 1 / lift), pow(to.g, 1 / lift), pow(to.b, 1 / lift), colors[i].a)
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var out := ArrayMesh.new()
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_painted[key] = out
+	return _painted[key]
+
+
+## Repaint every block under a node. Blocks that look like the floor are left alone.
+static func paint_over(root: Node3D, color: Color) -> void:
+	if color.a == 0 or root == null:
+		return
+	var blocks := []
+	for node: Node in [root] + root.find_children("*", "MeshInstance3D", true, false):
+		if node is MeshInstance3D and node.material_override == material and not node.has_meta("floor"):
+			blocks.append(node)
+	var keep := unpainted(blocks.map(func(b: MeshInstance3D) -> Mesh: return b.mesh))
+	for b: MeshInstance3D in blocks:
+		b.mesh = repaint(b.mesh, color, keep)
