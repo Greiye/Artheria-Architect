@@ -38,6 +38,7 @@ var doors := PlayDoors.new()
 var player := Player.new(self)
 var sites := SiteTools.new(self)
 var liquid_tools := LiquidTools.new(self)
+var stretching := StretchTool.new(self)
 var weather := WeatherTools.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
@@ -54,7 +55,7 @@ var _selected: Rooms.Room
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, doors, player,
-			sites, weather, liquid_tools, tools, reactions, cutaway, ui]:
+			sites, weather, liquid_tools, stretching, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)

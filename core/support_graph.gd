@@ -44,12 +44,17 @@ class PieceNode:
 	## Extra pitch and roll in 15-degree steps.
 	var pitch_steps: int
 	var roll_steps: int
+	## In piece space, metres. The catalog's, unless it was stretched (see Stretch).
+	var size: Vector3
 	## Piece space to world: roll, then pitch, then yaw.
 	var at: Transform3D
 	var box: AABB
+	## Stretched and at an angle: too little of its box is solid to go by that.
+	var slanted := false
 	var paint: Variant  # hex or null
 
-	func _init(p_def_id: String, p_mat: String, p_pos: Vector3, p_yaw := 0.0, p_pitch := 0, p_roll := 0, p_paint: Variant = null) -> void:
+	func _init(p_def_id: String, p_mat: String, p_pos: Vector3, p_yaw := 0.0, p_pitch := 0, p_roll := 0,
+			p_size := Vector3.ZERO, p_paint: Variant = null) -> void:
 		paint = p_paint
 		def_id = p_def_id
 		mat = p_mat
@@ -58,17 +63,41 @@ class PieceNode:
 		pitch_steps = p_pitch
 		roll_steps = p_roll
 		var d := Catalog.pieces[def_id]
+		size = p_size if p_size != Vector3.ZERO else d.size
 		var turn := Vector3(d.pitch + pitch_steps * STEP_RAD, yaw, roll_steps * STEP_RAD)
 		at = Transform3D(Basis.from_euler(turn, EULER_ORDER_YXZ), pos)
-		box = at * AABB(-d.size / 2, d.size)
+		box = at * AABB(-size / 2, size)
+		slanted = stretched() and box.get_volume() > size.x * size.y * size.z * 1.05
 
 	func moved(by: Vector3) -> PieceNode:
-		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, paint)
+		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, size, paint)
 
 	func corners() -> Array:
-		var h := Catalog.pieces[def_id].size / 2
+		var h := size / 2
 		return range(8).map(func(i: int) -> Vector3:
 			return at * Vector3(h.x if i & 1 else -h.x, h.y if i & 2 else -h.y, h.z if i & 4 else -h.z))
+
+	## Does it come within a gap of a box, or of another piece?
+	func meets(other_at: Transform3D, other_size: Vector3, gap: float) -> bool:
+		var a := size / 2 + Vector3.ONE * gap
+		var b := other_size / 2
+		var between := other_at.origin - at.origin
+		var tries: Array[Vector3] = []
+		for i in 3:
+			tries.append(at.basis[i])
+			tries.append(other_at.basis[i])
+			for j in 3:
+				tries.append(at.basis[i].cross(other_at.basis[j]))
+		for n in tries:  # boxes are apart when they are along one of these
+			var reach := 0.0
+			for i in 3:
+				reach += a[i] * absf(n.dot(at.basis[i])) + b[i] * absf(n.dot(other_at.basis[i]))
+			if n.length_squared() > 1e-6 and absf(n.dot(between)) >= reach:
+				return false
+		return true
+
+	func stretched() -> bool:
+		return size != Catalog.pieces[def_id].size
 
 
 # By material index, the order of Catalog.MATERIAL_ORDER. Drops are the support
@@ -313,15 +342,21 @@ func touches_anything(box: AABB) -> bool:
 			return true
 	var near := box.grow(PAD)
 	for id in pieces:
-		if near.intersects(pieces[id].box):
+		var p := pieces[id]
+		if near.intersects(p.box) and (not p.slanted or p.meets(Transform3D(Basis.IDENTITY, box.get_center()), box.size, PAD)):
 			return true
 	return false
 
 
 func _index_pieces() -> void:
 	for k in _unindexed:
-		var box := pieces[k - NodeKey.PIECE].box
+		var p := pieces[k - NodeKey.PIECE]
+		var box := p.box
 		var places := places_touching(box)
+		if p.slanted:
+			places = PackedInt64Array(Array(places).filter(func(g: int) -> bool:
+				var of := box_of(g)
+				return p.meets(Transform3D(Basis.IDENTITY, of.get_center()), of.size, PAD)))
 		_grid_of[k] = places
 		for g in places:
 			if _pieces_at.has(g):
@@ -331,7 +366,8 @@ func _index_pieces() -> void:
 		var near := box.grow(PAD)
 		var touching := []
 		for other in _pieces_by:
-			if near.intersects(pieces[other - NodeKey.PIECE].box):
+			var q := pieces[other - NodeKey.PIECE]
+			if near.intersects(q.box) and (not (p.slanted or q.slanted) or p.meets(q.at, q.size, PAD)):
 				touching.append(other)
 				_pieces_by[other].append(k)
 		_pieces_by[k] = touching
@@ -411,13 +447,24 @@ func ratio(k: int) -> float:
 	return clampf((support.get(k, 0.0) - _min[m]) / (_max[m] - _min[m]), 0, 1)
 
 
-## Loss across a contact with a piece: by the direction and distance of the centres.
-func _contact_drop(from: int, to: int, m: int) -> float:
+## Support left after a contact with a piece: lost by the direction and distance of the
+## centres.
+func _across(from: int, to: int, m: int, s: float) -> float:
 	var d := centre(to) - centre(from)
 	var l := d.length()
 	if l == 0:
-		return _drop_h[m]
-	return (_drop_h[m] + (_drop_v[m] - _drop_h[m]) * absf(d.y) / l) * maxf(1, l / Catalog.CELL)
+		return minf(s, _max[m]) - _drop_h[m]
+	var steep := absf(d.y) / l
+	var steps := maxf(1, l / Catalog.CELL)
+	if from >= NodeKey.PIECE and pieces[from - NodeKey.PIECE].stretched():
+		# The way through a stretched piece costs its own loss, or a long post would hold
+		# less than two short ones.
+		var of := mats[from]
+		var box := box_of(from)
+		var inside := steps * centre(from).distance_to(centre(to).clamp(box.position, box.end)) / l
+		s -= (_drop_h[of] + (_drop_v[of] - _drop_h[of]) * steep) * inside
+		steps -= inside
+	return minf(s, _max[m]) - (_drop_h[m] + (_drop_v[m] - _drop_h[m]) * steep) * steps
 
 
 ## Work out all support from scratch: after a load, or when the ground moved.
@@ -473,7 +520,7 @@ func update_support() -> void:
 			if not support.has(n) or _changed.has(n):
 				continue
 			var m := mats[n]
-			if support[n] <= minf(s, _max[m]) - _contact_drop(k, n, m) + 1e-6:
+			if support[n] <= _across(k, n, m, s) + 1e-6:
 				_changed[n] = true
 				todo.append(n)
 	# Start those again from the ground and from what still stands around them.
@@ -508,7 +555,7 @@ func _best_beside(k: int, m: int) -> float:
 	for n: int in _contacts(k):
 		var s: float = support.get(n, -1.0)
 		if s >= 0:
-			best = maxf(best, minf(s, most) - _contact_drop(n, k, m))
+			best = maxf(best, _across(n, k, m, s))
 	return best
 
 
@@ -557,7 +604,7 @@ func _spread(raised: Array) -> void:
 					continue
 			for n: int in _contacts(k):
 				var m := mats[n]
-				var v := minf(s, _max[m]) - _contact_drop(k, n, m)
+				var v := _across(k, n, m, s)
 				if v >= 0 and v > support.get(n, -1.0):
 					raised.append(n)
 					_raise(n, v)

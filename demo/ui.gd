@@ -455,6 +455,7 @@ func _tools() -> Array:
 				[Kind.PAINT, "paint", "Paint", "Click any block, piece, roof, furniture or machine part to color it. Its material stays."],
 				[Kind.REPLACE, "replace", "Replace", "Click to change the material, also a roof's covering. Paint stays."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
+				[Kind.STRETCH, "stretch", "Stretch", StretchTool.HINT],
 				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
 				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
 				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],

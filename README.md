@@ -470,6 +470,21 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
 
+## Stretching parts
+
+**Edit > Stretch.** Point at a beam, pole, pipe, ladder, floor, wall panel, roof tile or shaft
+and drag the lit side; the other side stays. 0.5 to 10 m in steps of 0.25 m, shafts 0.5 m. A
+drag is one undo step.
+
+- Refused, with the reason, when it would fall, run into the ground or hit another machine part.
+  Long spans lose support as blocks do: wood and iron reach furthest. Shorten one and what
+  hung on that end falls. The price goes by length.
+- Middle-click copies the length too. Slopes and stairs only get wider.
+- `core/stretch.gd` says what stretches and how far; `BuildWorld.stretch(target)` does it and
+  returns why not. A selection panel can use the same two.
+- Saves: a stretched piece has `"size": [x, y, z]` in its row's extras (item 9). Both games read
+  it. A stretched shaft is one part with longer `bounds`, so machine files need nothing new.
+
 ## Floors
 
 **Build > Floors**: drag a floor of any size, or click **floor blocks** of 0.5, 1, 2 or 4 m.
