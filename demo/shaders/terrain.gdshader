@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
-#include "res://machines/surfaces.gdshaderinc"
+#include "res://demo/shaders/painted.gdshaderinc"
+
+uniform float textured = 1.0;
 
 varying vec3 wp;
 #ifdef CUTAWAY
@@ -19,9 +21,12 @@ void fragment() {
 	vec2 g = abs(fract(wp.xz / 0.5) - 0.5);
 	float line = smoothstep(0.46, 0.5, max(g.x, g.y));
 	float fade = clamp(1.0 - length(wp.xz) / 90.0, 0.0, 1.0);
-	// Two sizes of one tile, turned against each other, so no repeat shows.
-	vec3 c = mix(COLOR.rgb, surface(COLOR.rgb, wp.xz * 0.5, 6), 0.45);
-	c = mix(c, surface(c, vec2(wp.x + wp.z, wp.x - wp.z) * 0.083, 3), 0.25);
+	vec3 c = COLOR.rgb;
+	if (textured > 0.5) {
+		// Two sizes, turned against each other, so no repeat shows.
+		c *= mix(vec3(1.0), strokes(8, wp.xz * 1.3), 0.5);
+		c *= mix(vec3(1.0), strokes(8, vec2(wp.x + wp.z, wp.x - wp.z) * 0.2), 0.6);
+	}
 	ALBEDO = mix(c, vec3(0.55, 0.62, 0.45), line * 0.55 * fade);
 	ROUGHNESS = 1.0;
 }

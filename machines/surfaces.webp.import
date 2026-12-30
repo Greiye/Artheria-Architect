@@ -2,20 +2,21 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://b1cwpq00pnjga"
-path="res://.godot/imported/surfaces.png-3451a7a65f0fe66f6b105139f3e4ec7f.ctexarray"
+uid="uid://f01x2a8xtxp0"
+path.s3tc="res://.godot/imported/surfaces.webp-59aa38a3d1f16e37da49ec9b7790db18.s3tc.ctexarray"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
-source_file="res://machines/surfaces.png"
-dest_files=["res://.godot/imported/surfaces.png-3451a7a65f0fe66f6b105139f3e4ec7f.ctexarray"]
+source_file="res://machines/surfaces.webp"
+dest_files=["res://.godot/imported/surfaces.webp-59aa38a3d1f16e37da49ec9b7790db18.s3tc.ctexarray"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

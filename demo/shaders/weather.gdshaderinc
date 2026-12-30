@@ -5,13 +5,9 @@ uniform sampler2D weather_noise : filter_nearest, repeat_enable;
 uniform vec3 weather_origin = vec3(0.0); // cells
 uniform vec3 weather_size = vec3(0.0);   // cells; zero = nothing painted
 
-vec3 weather_tile(sampler2D tiles, float tile, vec2 p) {
-	vec2 cell = fract(p * 0.5);
-	return textureLod(tiles, (vec2(mod(tile, 8.0), floor(tile / 8.0)) + cell) / 8.0, 0.0).rgb;
-}
-
-// wp, wn: world position and normal. tile: the surface's atlas tile, -1 = none.
-vec3 weather(vec3 col, vec3 wp, vec3 wn, sampler2D tiles, float tile) {
+// Include painted.gdshaderinc first.
+// wp, wn: world position and normal. tile: the surface's tile, -1 = none.
+vec3 weather(vec3 col, vec3 wp, vec3 wn, float tile) {
 	if (weather_size.x < 0.5) return col;
 	// Half a cell out from the surface: the air this side of the wall.
 	vec3 at = (wp + wn * 0.25) * 2.0 - weather_origin;
@@ -32,15 +28,16 @@ vec3 weather(vec3 col, vec3 wp, vec3 wn, sampler2D tiles, float tile) {
 	if (decay > 0.01) {
 		// Worn patches show what is under the finish: brick behind plaster,
 		// rust on iron, rot in wood, broken stone.
-		float under = -1.0;
-		if (tile == 10.0) under = 12.0;
-		else if (tile == 13.0 || tile == 15.0) under = 14.0;
-		else if (tile == 4.0) under = 5.0;
-		else if (tile == 0.0 || tile == 31.0) under = 1.0;
+		int under = -1;
+		vec3 bare = vec3(0.0);
+		if (tile == 10.0) { under = 3; bare = vec3(0.66, 0.35, 0.25); }
+		else if (tile == 13.0 || tile == 15.0) { under = 7; bare = vec3(0.45, 0.26, 0.15); }
+		else if (tile == 4.0) { under = 1; bare = vec3(0.30, 0.20, 0.12); }
+		else if (tile == 0.0 || tile == 31.0) { under = 2; bare = vec3(0.38, 0.37, 0.34); }
 		float worn = decay * 0.75 - n.r - 0.05 + (n.b - 0.5) * 0.12;
-		if (under >= 0.0 && worn > 0.0) {
+		if (under >= 0 && worn > 0.0) {
 			// A dark lip makes the patch look sunk in.
-			col = weather_tile(tiles, under, p) * (worn < 0.03 ? 0.45 : 0.95);
+			col = bare * strokes(under, p) * (worn < 0.03 ? 0.45 : 0.95);
 		}
 		// Grime in the patches' surroundings, running down walls.
 		float run = flat_face ? n.r : textureLod(weather_noise, vec2(p.x / 2.0, p.y / 24.0), 0.0).r;
@@ -55,7 +52,7 @@ vec3 weather(vec3 col, vec3 wp, vec3 wn, sampler2D tiles, float tile) {
 		// Moss likes tops and sheds from undersides.
 		float cover = growth * (0.72 + 0.14 * wn.y) - (1.0 - n.r) - 0.06 + (n.b - 0.5) * 0.22;
 		if (cover > 0.0) {
-			vec3 moss = weather_tile(tiles, 8.0, p + 0.5) * vec3(0.72, 0.78, 0.6);
+			vec3 moss = strokes(8, p + 0.5) * vec3(0.24, 0.34, 0.13);
 			moss *= 0.8 + 0.5 * n.b;
 			// Thick in the middle, thin and dark at the rim.
 			col = cover < 0.045 ? mix(col, moss, 0.5) * 0.6 : moss * (0.85 + min(cover, 0.4) * 0.6);

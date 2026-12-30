@@ -1,5 +1,5 @@
 ## Textures of machine parts, furniture and ground: one 32 KB sheet of grey tiles
-## (surfaces.png, from tools/gen-surfaces.mjs) that vary the colour under them. A mesh
+## (surfaces.webp, from tools/gen-painted.py) that vary the colour under them. A mesh
 ## says which tile it wears in its vertex colour's alpha, so parts of every colour and
 ## surface share one material, and equal blocks one mesh: Godot can draw them together.
 class_name Surfaces
@@ -9,7 +9,7 @@ enum Tile {
 	AND, OR, XOR, NOT, LATCH, TOGGLE, DELAY, PULSE, NIGHT, BOLT,  # symbols, once over a face
 }
 
-const SHEET: TextureLayered = preload("surfaces.png")
+const SHEET: TextureLayered = preload("surfaces.webp")
 
 ## What the named colours are made of. Others get GRIT, which hardly shows.
 static var _made_of: Dictionary[Color, Tile] = {
