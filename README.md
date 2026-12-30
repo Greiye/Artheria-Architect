@@ -91,13 +91,16 @@ furniture, so it can be changed like anything else.
 
 ## Furniture models
 
-Furnish has twelve groups: House and Stations (24 models made here by
-`tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models from the web
-version, same ids and sizes, so web saves load with their props), Armory, Smithy and
-Market (28 models made in Marmor: `tools/marmor/*.marmor`, put together by
+Furnish sorts everything by what it is, in twelve groups (`group` in
+`core/builder_catalog.gd`), and its search box looks through all of them by name, kind,
+station and set. The sets (`theme`) say where the models come from: House and Stations
+(24 models made here by `tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models
+from the web version, same ids and sizes, so web saves load with their props), Armory,
+Smithy and Market (28 models made in Marmor: `tools/marmor/*.marmor`, put together by
 `tools/gen-marmor-props.mjs`; new ones are plain boxes only, at most 20 of them or 240
 triangles, and the script refuses more), and Plants, Props, Loot and Yard (see "Plants,
-props and stations"). Floor pieces
+props and stations"). A button's picture is drawn once from the model itself
+(`demo/thumbs.gd`), so a new piece needs only its row and a group. Floor pieces
 snap to the half-metre grid, wall pieces hang flat on the wall you click and face
 the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
@@ -232,6 +235,19 @@ what the next star takes. Below the list: why a station is not in a room.
 - `core/rooms.gd` copies what it needs (about 4 ms for the tavern) and searches on a
   worker thread (about 0.1 s), 0.3 s after the last edit.
 - Other per-room tools add their controls to `RoomPanel.rows`. Capture arg: `--rooms`.
+
+### Trades: what a building makes, needs and lacks
+
+**Trades**, beside the clock, lists the work stations and what a day of them makes, uses and leaves,
+with one worker at each, and which stations would make what is lacking.
+
+- `data/trades.json` has the goods, prices and recipes: what a batch `takes`, `burns` (fuel) and `makes`,
+  and what a `person` with a bed uses a day. A new trade is new rows. It is meant for Artheria: Delver too.
+  A station goes by its tag, a machine by its decor type. All numbers are first guesses.
+- `"power": true` (millstone, saw bench): it makes nothing until its shaft leads to a source.
+- Field, woodcutter, mine, chopping block, kiln and smelter have recipes but no furniture yet, so the
+  list says to bring their goods in.
+- `core/trades.gd` does the sums, `demo/trade_panel.gd` shows them. Capture arg: `--trades`.
 
 ### Hidden rooms
 

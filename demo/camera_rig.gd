@@ -33,6 +33,8 @@ func walk_direction() -> Vector3:
 
 ## Pan and turn from the keyboard. True when the camera panned.
 func fly(delta: float) -> bool:
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return false  # those letters are being typed
 	var move := walk_direction()
 	var turn := float(Input.is_key_pressed(KEY_Q)) - float(Input.is_key_pressed(KEY_E))
 	if move == Vector3.ZERO and turn == 0:

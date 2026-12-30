@@ -5,6 +5,7 @@ extends SceneTree
 const SUITES := {
 	"core": preload("core_tests.gd"),
 	"features": preload("feature_tests.gd"),
+	"trades": preload("trade_tests.gd"),
 	"nav": preload("nav_tests.gd"),
 	"ladders": preload("ladder_tests.gd"),
 	"rooms": preload("room_tests.gd"),

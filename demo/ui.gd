@@ -11,10 +11,13 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
-	"Furnish": ["House", "Stations", "Props", "Loot", "Plants", "Yard", "Dungeon", "Tavern", "Cave", "Armory", "Smithy", "Market"],
+	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
+			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts"],
 	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
+const DOCK := 192.0
+const DOCK_PICTURES := 264.0  ## Furnish, whose buttons have pictures
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, delete a 1 x 1 m hole above it. Ladders stack."
 const STRUCTURE: Array[String] = [
@@ -56,15 +59,17 @@ const EXAMPLES := {
 
 var m: Main
 var tab := "Build"
-var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals", "Power": "Wiring"}  ## chosen group per tab
+var group := {"Build": "Structure", "Furnish": "Tables & seats", "Machines": "Signals", "Power": "Wiring"}  ## chosen group per tab
 var hint: Label
 var use_button: Button  ## in Play: what E does here
 var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
 var room_panel: RoomPanel
+var trade_panel: TradePanel
 var part_panel: PartPanel
 var rooms_button: Button
+var trades_button: Button
 var cutaway_button: Button
 var dock: PanelContainer
 var budget := BudgetMeter.new()
@@ -78,6 +83,8 @@ var _segment: Label
 var _status: Label
 var _groups: HFlowContainer
 var _tool_grid: HFlowContainer
+var _find := LineEdit.new()
+var _thumbs := Thumbs.new()
 var _choices: Array = []  # [button, value, Callable that gives the current value]
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
@@ -114,7 +121,6 @@ func _ready() -> void:
 	use_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	use_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	use_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	use_button.offset_bottom = -212
 	use_button.add_theme_font_size_override("font_size", 20)
 	use_button.add_theme_stylebox_override("normal", _marked)
 	root.add_child(use_button)
@@ -123,7 +129,6 @@ func _ready() -> void:
 	demo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	demo.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	demo.offset_right = -10
-	demo.offset_bottom = -202
 	root.add_child(demo)
 	_files.access = FileDialog.ACCESS_FILESYSTEM
 	_files.file_selected.connect(func(path: String) -> void: _on_file.call(path))
@@ -281,14 +286,27 @@ func _build_top(root: Control) -> void:
 			"8 s idle: pawn seeks the current segment's station"))
 	row.add_child(toggle("Keep daylight", false, func(on: bool) -> void: m.day.keep_daylight = on,
 			"Build in daylight at any time. The clock goes on."))
+	trades_button = toggle("Trades", false, _show_trades, "What the building makes, needs and lacks in a day")
+	row.add_child(trades_button)
 	room_panel = RoomPanel.new(m.rooms)
 	room_panel.visible = false
 	segment_panel.add_child(room_panel)
+	trade_panel = TradePanel.new(m)
+	segment_panel.add_child(trade_panel)
 
 
 func _show_rooms(on: bool) -> void:
 	m.rooms.shown = on
 	room_panel.visible = on
+	if on:
+		trades_button.button_pressed = false
+
+
+## One list at a time, or they run into the dock.
+func _show_trades(on: bool) -> void:
+	trade_panel.visible = on
+	if on:
+		rooms_button.button_pressed = false
 
 
 ## The built-in scenes, in the order of their keys.
@@ -315,7 +333,6 @@ static func _row(parent: Control, separation := 6) -> HBoxContainer:
 func _build_dock(root: Control) -> void:
 	dock = PanelContainer.new()
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	dock.offset_top = -192
 	root.add_child(dock)
 	var margin := MarginContainer.new()
 	for side: String in ["margin_left", "margin_right"]:
@@ -341,10 +358,21 @@ func _build_dock(root: Control) -> void:
 	_groups.add_theme_constant_override("h_separation", 6)
 	_groups.add_theme_constant_override("v_separation", 4)
 	left.add_child(_groups)
+	add_child(_thumbs)
+	_find.placeholder_text = "Search all"
+	_find.tooltip_text = "By name, kind, set or station, such as: barrel, tavern, wall light, cook"
+	_find.custom_minimum_size.x = 150
+	_find.clear_button_enabled = true
+	_find.keep_editing_on_text_submit = false
+	_find.text_changed.connect(func(_typed: String) -> void: rebuild_tools())
+	_find.set_meta("tab", "Furnish")
+	_groups.add_child(_find)
 	for of: String in GROUPS:
 		for g: String in GROUPS[of]:
-			var b := _choice(_groups, g, g, func() -> String: return group[of],
-					func(v: String) -> void: group[of] = v, rebuild_tools)
+			var b := _choice(_groups, g, g, func() -> String: return "" if _searching() else group[of],
+					func(v: String) -> void:
+						group[of] = v
+						_find.clear(), rebuild_tools)
 			b.set_meta("tab", of)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -510,10 +538,9 @@ func _tools() -> Array:
 				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],
 			]
 		["Furnish", _]:
-			for id in BuilderCatalog.decor:
+			for id in _furnishings():
 				var def := BuilderCatalog.decor[id]
-				if def.group == group.Furnish:
-					tools.append([Kind.DECOR, id, def.name, _decor_hint(def, id)])
+				tools.append([Kind.DECOR, id, def.name, _decor_hint(def, id)])
 		["Machines", _], ["Power", _]:
 			tools = _machine_tools()
 			for id in MachineCatalog.parts:
@@ -626,12 +653,53 @@ static func _decor_hint(def: BuilderCatalog.DecorDef, id := "") -> String:
 	return "Click to place furniture. R rotates."
 
 
+func find(words: String) -> void:
+	_find.text = words
+	rebuild_tools()
+
+
+func _searching() -> bool:
+	return tab == "Furnish" and _find.text.strip_edges() != ""
+
+
+## The chosen group, or what the search finds, best match first.
+func _furnishings() -> Array:
+	var all := BuilderCatalog.decor.keys()
+	if not _searching():
+		return all.filter(func(id: String) -> bool: return BuilderCatalog.decor[id].group == group.Furnish)
+	var found := []
+	for fit: int in [4, 3, 2, 1]:
+		found.append_array(all.filter(func(id: String) -> bool: return BuilderCatalog.fit(id, _find.text) == fit))
+	return found
+
+
+## What sits on the dock moves with its height.
+func _size_dock() -> void:
+	var tall := DOCK_PICTURES if tab == "Furnish" else DOCK
+	dock.offset_top = -tall
+	use_button.offset_bottom = -tall - 20
+	m.machines.demo.offset_bottom = -tall - 10
+	trade_panel.set_height(TradePanel.HEIGHT - tall + DOCK)
+
+
+func _add_picture(b: Button, id: String) -> void:
+	b.custom_minimum_size = Vector2(96, 108)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	b.expand_icon = true
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_size_override("font_size", 11)
+	_thumbs.want(id, b)
+
+
 func rebuild_tools() -> void:
+	_size_dock()
+	_thumbs.forget()
 	for child in _tool_grid.get_children():
 		child.queue_free()
 	_tool_buttons.clear()
 	_groups.visible = GROUPS.has(tab)
-	for b: Button in _groups.get_children():
+	for b: Control in _groups.get_children():
 		b.visible = b.get_meta("tab") == tab
 	if tab == "Blueprints":
 		_tool_grid.add_child(button("Import...", _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Blueprint",
@@ -656,6 +724,8 @@ func rebuild_tools() -> void:
 				refresh_buttons())
 		b.custom_minimum_size = Vector2(104, 36)
 		b.tooltip_text = _points(tool[0], tool[1])
+		if tool[0] == Kind.DECOR:
+			_add_picture(b, tool[1])
 		_tool_buttons.append([b, tool[0], tool[1]])
 		_tool_grid.add_child(b)
 	refresh_buttons()

@@ -7,8 +7,8 @@
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|steam|hideout|
-## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --cutaway --rooms --play --minimal-ui --demo-edit --capture-frames=N
+## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
+## --zoom=N --walls-down --cutaway --rooms --trades --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
@@ -91,8 +91,12 @@ func _ready() -> void:
 		ui.cutaway_button.button_pressed = true
 	if args.has("--rooms"):
 		ui.rooms_button.button_pressed = true
+	if args.has("--trades"):
+		ui.trades_button.button_pressed = true
 	if args.has("--tab"):
 		ui.tab = args["--tab"]
+		if args.has("--find"):
+			ui.find(args["--find"])
 		ui.rebuild_tools()
 	if args.has("--building"):
 		open_path(args["--building"])
@@ -147,6 +151,7 @@ func changed() -> void:
 	moods.view.apply_cut(cutaway.cut)
 	ui.refresh_stats()
 	ui.refresh_segment()
+	ui.trade_panel.refresh()
 
 
 func set_details(on: bool) -> void:
@@ -426,6 +431,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			camera.take(e)
 		return
+	if e is InputEventMouseButton and e.pressed:
+		get_viewport().gui_release_focus()  # out of the search box, so the keys move the camera again
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE and e.pressed \
 			and tools.copy_piece(e.position):
 		return
