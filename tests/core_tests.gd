@@ -426,7 +426,7 @@ static func _models(t: TestRun) -> void:
 	box = DecorShape.bounds({"id": 1, "type": "torch", "pos": {"x": 0, "y": 2, "z": 0}, "yaw": 0, "bounds": null})
 	t.check(box.end.z > 0.2 and box.position.y < 2, "models: web decor without bounds has a size")
 	t.check(["rug", "mug", "bed", "tavernStairs"].map(func(id: String) -> int:
-			return DecorShape.solid_boxes(BuilderCatalog.decor[id]).size()) == [0, 0, 1, 6],
+			return DecorShape.solid_boxes({"type": id}).size()) == [0, 0, 1, 6],
 			"models: rugs and pickups aren't solid, stairs are six treads")
 
 	var w := _world(BuilderOps.room_keys(-4, -4, 4, 4, 0, 5, true), "wood")

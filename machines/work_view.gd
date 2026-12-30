@@ -35,11 +35,11 @@ func build(parent: Node3D, job: Workshop.Job) -> void:
 			bench.basis = RotationView.level_basis(job.shape.axis)
 			parent.add_child(bench)
 			for i in 2:
-				nodes.append(MachineWorks._block(bench, TIMBER, Vector3.ZERO, RotationView.WOOD.lightened(0.25)))
+				nodes.append(MachineWorks._block(bench, TIMBER, Vector3.ZERO, RotationView.WOOD.lightened(0.25), Surfaces.Tile.WOOD))
 		Kind.PRESS:
 			put.call(Vector3(0.6, 0.3, 0.6), Vector3.ZERO, RotationView.IRON)
 			put.call(Vector3(0.16, 0.55, 0.16), Vector3.ZERO, RotationView.WOOD)
-			put.call(Vector3.ONE, Vector3.ZERO, HOT)
+			nodes.append(MachineWorks._block(parent, Vector3.ONE, Vector3.ZERO, HOT, Surfaces.Tile.FLAT))
 		Kind.MIXER:
 			var stir := Node3D.new()
 			stir.position.y = 0.56
@@ -47,7 +47,7 @@ func build(parent: Node3D, job: Workshop.Job) -> void:
 			nodes.append(stir)
 			for i in 4:
 				var at := Vector3(0.25 + 0.07 * i, 0, 0).rotated(Vector3.UP, TAU * i / 4 + 0.6)
-				nodes.append(MachineWorks._block(stir, Vector3(0.2, 0.14, 0.17), at, DOUGH))
+				nodes.append(MachineWorks._block(stir, Vector3(0.2, 0.14, 0.17), at, DOUGH, Surfaces.Tile.FLAT))
 	_jobs.append(job)
 	_pieces.append(nodes)
 	_shown.append(INF)

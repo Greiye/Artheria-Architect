@@ -1,4 +1,4 @@
-## The tool in hand: walls, rooms, floors, stamps, pieces, furniture, paint and carve, with
+## The tool in hand: walls, rooms, floors, stamps, pieces, furniture, paint and delete, with
 ## the ghost that shows what a click will do. SiteTools and Machines take the clicks
 ## of their own tools.
 class_name BuildTools
@@ -10,6 +10,10 @@ enum Kind {
 	PART, LINK, ADJUST, USE,  # Machines
 	FILL, POUR, RESKIN, DRAIN,  # LiquidTools
 	WEATHER,  # WeatherTools
+	SELECT,  # SelectTool
+	WIRE,  # WireTool
+	HOUSE,  # HouseTool makes it, SiteTools places it
+	STRETCH,  # StretchTool
 }
 
 const NUDGES := {
@@ -19,11 +23,15 @@ const NUDGES := {
 }
 
 
+const NO_CEILING := "There is no ceiling above to hang it from. F puts it on the floor again."
+
+
 ## Where a piece of furniture would go.
 class Spot:
 	var pos: Vector3
 	var yaw: float
 	var ok: bool
+	var face := ""  ## the surface, when it stands or hangs there on a post or bracket
 
 	func _init(p_pos: Vector3, p_yaw: float, p_ok: bool) -> void:
 		pos = p_pos
@@ -35,6 +43,7 @@ var m: Main
 var kind := Kind.WALL
 var id := "wall"
 var mat := "plaster"
+var color := "#b8322a"  ## of the paint tool; "" takes paint off
 var height := 3  ## metres
 var thin := true
 # In 15-degree steps; stamps, roofs and blueprints use quarter turns of the yaw.
@@ -42,6 +51,8 @@ var yaw_steps := 0
 var pitch_steps := 0
 var roll_steps := 0
 var nudge := Vector3.ZERO
+var size := Vector3.ZERO  ## of a stretched piece that was copied; zero: the usual
+var overhead := false  ## F: hang parts from the ceiling above the floor under the cursor
 var mouse := Vector2.ZERO
 
 var _drag_from: Variant = null  # Vector2i while a wall, room or floor is dragged
@@ -58,6 +69,8 @@ func pick(p_kind: Kind, p_id: String) -> void:
 	kind = p_kind
 	id = p_id
 	nudge = Vector3.ZERO
+	size = Vector3.ZERO
+	overhead = false
 	if kind == Kind.ROOF and mat == "plaster":  # the default material makes a poor roof
 		mat = "thatch"
 	if _stands_upright():
@@ -76,7 +89,42 @@ func cancel() -> void:
 	m.machines.cancel()
 	m.liquid_tools.cancel()
 	m.weather.cancel()
+	m.select.clear()
+	m.wire_tool.cancel()
+	m.stretching.cancel()
 	forget_ghost()
+
+
+## Half-way through a drag or a link?
+func _busy() -> bool:
+	return _drag_from != null or m.sites.busy() or m.machines.busy() or m.liquid_tools.busy() or m.wire_tool.busy()
+
+
+## The Delete key: the selection, or else what is under the cursor.
+func _delete() -> void:
+	if m.select.count() > 0:
+		m.select.delete()
+		return
+	var hit := hit_at(mouse, false, true)
+	if hit == null or hit.ground:
+		m.say("Point at something to delete it, or select it first.")
+		return
+	remove(hit)
+	m.changed()
+
+
+func remove(hit: Picker.Hit) -> bool:
+	if hit.decor_id > 0:
+		return m.world.remove_decor(hit.decor_id)
+	if hit.roof >= 0:
+		return m.world.remove_roof(hit.roof)
+	if hit.liquid != Picker.NOTHING:
+		m.world.pour_liquid([hit.liquid], Liquids.NONE)
+	elif hit.key != Picker.NOTHING:
+		m.world.carve([hit.key])
+	else:
+		return false
+	return true
 
 
 func forget_ghost() -> void:
@@ -92,9 +140,13 @@ func yaw() -> float:
 	return yaw_steps * BuildWorld.STEP_RAD
 
 
-func hit_at(screen: Vector2, ground_only := false) -> Picker.Hit:
+## Most tools go through wire to what it lies on, and Wire itself through all parts.
+func hit_at(screen: Vector2, ground_only := false, wires := false) -> Picker.Hit:
 	return m.picker.cast(m.camera.project_ray_origin(screen), m.camera.project_ray_normal(screen),
-			m.cut(), ground_only, LiquidTools.hits_liquid(kind))
+			m.cut(), ground_only, LiquidTools.hits_liquid(kind),
+			Picker.See.BUILT if kind == Kind.WIRE and not wires
+			else Picker.See.ALL if wires or kind in [Kind.SELECT, Kind.CARVE, Kind.LINK, Kind.USE, Kind.ADJUST]
+			else Picker.See.NO_WIRE)
 
 
 # ---------- input ----------
@@ -105,23 +157,36 @@ func take(e: InputEvent) -> void:
 		m.reactions.point(mouse)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		mouse = e.position
-		_click(e.pressed)
+		_click(e.pressed, e.double_click)
 	elif e is InputEventKey and e.pressed:
 		_key(e)
 
 
 func _key(e: InputEventKey) -> void:
 	var step := -1 if e.shift_pressed else 1
+	if m.select.key(e):
+		return
 	match e.keycode:
 		KEY_R: yaw_steps = posmod(yaw_steps + step * (1 if kind == Kind.PIECE else 6), 24)
 		KEY_T: pitch_steps = posmod(pitch_steps + 1, 24)
 		KEY_G: pitch_steps = posmod(pitch_steps - 1, 24)
 		KEY_V: roll_steps = posmod(roll_steps + step, 24)
+		KEY_F when kind in [Kind.PART, Kind.DECOR]:
+			overhead = not overhead
+			m.say("Hangs from the ceiling above the cursor. F puts it back on the floor." if overhead
+					else "Goes on the floor, wall or ceiling under the cursor.")
 		KEY_F: pitch_steps = posmod(pitch_steps + 12, 24)
 		KEY_X:
 			m.reactions.toggle_plain(mouse)
 			return
-		KEY_ESCAPE: cancel()
+		KEY_ESCAPE:
+			if _busy() or kind == Kind.SELECT:
+				cancel()
+			else:
+				pick(Kind.SELECT, "select")
+				m.ui.refresh_buttons()
+				m.say("Click something to select it, or drag a rectangle.")
+		KEY_DELETE, KEY_BACKSPACE: _delete()
 		_ when NUDGES.has(e.keycode): nudge += NUDGES[e.keycode]
 		_: return
 	_shown = []
@@ -136,6 +201,7 @@ func copy_piece(screen: Vector2) -> bool:
 	var p := m.world.pieces[NodeKey.piece_id(hit.key)]
 	pick(Kind.PIECE, p.def_id)
 	mat = p.mat
+	size = p.size
 	yaw_steps = posmod(roundi(p.yaw / BuildWorld.STEP_RAD), 24)
 	pitch_steps = posmod(p.pitch_steps, 24)
 	roll_steps = posmod(p.roll_steps, 24)
@@ -145,15 +211,19 @@ func copy_piece(screen: Vector2) -> bool:
 	return true
 
 
-func _click(pressed: bool) -> void:
+func _click(pressed: bool, twice := false) -> void:
 	var hit := hit_at(mouse)
 	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) \
-			or m.liquid_tools.click(hit, pressed):
+			or m.stretching.click(hit, pressed) or m.liquid_tools.click(hit, pressed) \
+			or m.select.click(hit, pressed, twice) or m.wire_tool.click(hit, pressed):
 		pass
 	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
 		_finish_floor()
 	elif hit == null:
 		return
+	elif kind == Kind.FLOOR and FloorDrag.BLOCKS.has(id):
+		if pressed:
+			_lay(_floor_block(hit))
 	elif kind == Kind.FLOOR:
 		if pressed:
 			_drag_from = grid_point(hit.point)
@@ -200,9 +270,21 @@ func _dragged_floor() -> FloorDrag.Plan:
 func _finish_floor() -> void:
 	var plan := _dragged_floor()
 	_drag_from = null
+	_lay(plan)
+
+
+func _lay(plan: FloorDrag.Plan) -> void:
 	m.say(_floor_hint(plan))
 	if plan.ok():
 		place(plan.keys)
+
+
+## Clicked on the side of a floor, a block carries that floor on.
+func _floor_block(hit: Picker.Hit) -> FloorDrag.Plan:
+	var side := absf(hit.normal.y) < 0.5
+	var point := hit.point + hit.normal * 0.1 if side else hit.point
+	return FloorDrag.block(m.world, point, FloorDrag.BLOCKS[id],
+			floori(point.y / Catalog.CELL) if side else _floor_level(hit), Catalog.materials[mat])
 
 
 func _floor_hint(plan: FloorDrag.Plan) -> String:
@@ -243,7 +325,7 @@ func _use(hit: Picker.Hit) -> void:
 				m.say_why_not()
 				return
 			var p := _piece(hit)
-			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps)
+			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, p.size)
 			nudge = Vector3.ZERO
 			m.changed()
 			m.say_why_not()
@@ -251,27 +333,40 @@ func _use(hit: Picker.Hit) -> void:
 		Kind.DECOR:
 			var spot := decor_spot(hit)
 			if not spot.ok:
-				m.say({"wall": "Point at the side of a wall.", "ceiling": "Needs a ceiling or roof above."}.get(
+				m.say(NO_CEILING if overhead and _any_surface() else {"wall": "Point at the side of a wall.", "ceiling": "Needs a ceiling or roof above."}.get(
 						BuilderCatalog.decor[id].rule, "Point at a floor."))
 				return
-			m.world.place_decor(BuilderOps.decor_json(id, spot.pos, spot.yaw))
-		Kind.PAINT when hit.roof >= 0:
+			m.world.place_decor(BuilderOps.decor_json(id, spot.pos, spot.yaw, spot.face))
+		Kind.PAINT:
+			if not paint_at(hit, color):
+				return
+		Kind.REPLACE when hit.roof >= 0:
 			m.world.paint_roof(hit.roof, RoofDef.color_for(mat))
-		Kind.PAINT when node:
-			m.world.paint([hit.key], Catalog.materials[mat].color)
 		Kind.REPLACE when node:
 			m.world.replace_material([hit.key], mat)
-		Kind.CARVE when hit.decor_id > 0:
-			m.world.remove_decor(hit.decor_id)
-		Kind.CARVE when hit.roof >= 0:
-			m.world.remove_roof(hit.roof)
-		Kind.CARVE when hit.liquid != Picker.NOTHING:
-			m.world.pour_liquid([hit.liquid], Liquids.NONE)
-		Kind.CARVE when node:
-			m.world.carve([hit.key])
+		Kind.CARVE when remove(hit):
+			pass
 		_:
 			return
 	m.changed()
+
+
+## Give whatever was hit a colour of its own; its material and texture stay. "" takes the
+## paint off. False when there is nothing to paint.
+func paint_at(hit: Picker.Hit, css: String) -> bool:
+	var paint: Variant = css if css != "" else null
+	if hit.decor_id > 0:
+		var type := DecorShape.type_of(m.world.decor_by_id(hit.decor_id))
+		if type in ["logic_hidden_plate", "trap_trapdoor"]:
+			m.say("This part hides in the floor. Paint the floor instead.")
+			return false
+		return m.world.set_decor_field(hit.decor_id, "paint", paint)
+	if hit.roof >= 0:
+		return m.world.paint_roof(hit.roof, paint, "paint")
+	if hit.key == Picker.NOTHING:
+		return false
+	m.world.paint([hit.key], paint)
+	return true
 
 
 # ---------- targets ----------
@@ -298,7 +393,7 @@ func _keys(hit: Picker.Hit) -> Array[int]:
 
 func _probe(pos: Vector3) -> BuildWorld.PieceNode:
 	var upright := _stands_upright()
-	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps)
+	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps, size)
 
 
 ## Where a window or door in hand would go in the wall under the cursor, or null. Half
@@ -338,15 +433,15 @@ func _ladder(hit: Picker.Hit) -> BuildWorld.PieceNode:
 	if wall == null or not _is_block(wall.key) or wall.normal.y != 0:
 		return null
 	var n := wall.normal
-	var size := Catalog.pieces[id].size
+	var tall := _probe(Vector3.ZERO).size
 	var pos := wall.point.snapped(Vector3(0.5, 0, 0.5))
 	var axis := n.abs().max_axis_index()
-	pos[axis] = wall.point[axis] + n[axis] * size.z / 2
+	pos[axis] = wall.point[axis] + n[axis] * tall.z / 2
 	var foot := m.picker.cast(Vector3(pos.x, hit.point.y + 0.01, pos.z) + n * 0.2, Vector3.DOWN, m.cut())
 	if foot == null:
 		return null
-	pos.y = foot.point.y + size.y / 2
-	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z))
+	pos.y = foot.point.y + tall.y / 2
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z), 0, 0, size)
 
 
 static func _is_block(key: int) -> bool:
@@ -377,6 +472,8 @@ func _snap_to_corners(pos: Vector3) -> Vector3:
 ## into the room, ceiling pieces under whatever is overhead.
 func decor_spot(hit: Picker.Hit) -> Spot:
 	var rule := BuilderCatalog.decor[id].rule
+	if _any_surface() and not (rule == "wall" and NodeKey.is_wall(hit.key)):  # that one also takes a click on its top edge
+		return _surface_spot(hit, rule)
 	if rule == "wall" and hit.key != Picker.NOTHING:
 		return _wall_spot(hit)
 	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
@@ -386,6 +483,8 @@ func decor_spot(hit: Picker.Hit) -> Spot:
 	match rule:
 		"wall":
 			on_top = false
+		"ceiling" when hit.normal.y < -0.5:  # clicked from below
+			on_top = true
 		"ceiling":
 			var ceiling := BuilderOps.ceiling_above(m.world, pos) if on_top else INF
 			on_top = ceiling < INF
@@ -396,6 +495,35 @@ func decor_spot(hit: Picker.Hit) -> Spot:
 		_:
 			on_top = on_top and hit.decor_id == 0
 	return Spot.new(pos, yaw(), on_top)
+
+
+func _any_surface() -> bool:
+	return BuilderCatalog.HOLDERS.has(id)
+
+
+## Torches, lanterns and banners take the post or bracket that suits the surface.
+func _surface_spot(hit: Picker.Hit, rule: String) -> Spot:
+	var face := "wall" if absf(hit.normal.y) < 0.5 else "floor" if hit.normal.y > 0 else "ceiling"
+	var ok := hit.decor_id == 0 and hit.roof < 0
+	var spot: Spot
+	if face == "wall":
+		if hit.key == Picker.NOTHING:
+			return Spot.new(hit.point, yaw(), false)
+		spot = _wall_spot(hit)
+	else:
+		spot = Spot.new(hit.point.snapped(Vector3(0.5, 0, 0.5)), yaw(), ok)
+		if hit.ground:
+			spot.pos.y = m.world.terrain.height_at(spot.pos.x, spot.pos.z)
+		if face == "floor" and overhead:
+			face = "ceiling"
+			var above := BuilderOps.ceiling_above(m.world, spot.pos)
+			spot.ok = ok and above < INF
+			if above < INF:
+				spot.pos.y = above
+	if face != rule:
+		spot.face = face
+		spot.pos += Basis(Vector3.UP, spot.yaw) * (DecorShape.holder(id, face).at as Vector3)
+	return spot
 
 
 func _wall_spot(hit: Picker.Hit) -> Spot:
@@ -419,17 +547,21 @@ func show_ghost() -> void:
 	if kind == Kind.FLOOR and _drag_from != null:
 		_show_dragged_floor()
 		return
+	if m.stretching.dragging():
+		m.stretching.show_drag()
+		return
 	var hit := hit_at(mouse)
 	if hit == null:
 		forget_ghost()
 		return
-	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, hit.point.snappedf(0.1),
+	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, overhead, hit.point.snappedf(0.1), hit.normal,
 			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), m.weather.size, hit.liquid, m.liquid_tools.skin]
-	if now == _shown:
+	if now == _shown and not m.select.dragging() and kind != Kind.WIRE:
 		return
 	_shown = now
 	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) \
-			or m.liquid_tools.show_ghost(hit):
+			or m.stretching.show_ghost(hit) or m.liquid_tools.show_ghost(hit) \
+			or m.select.show_ghost(hit) or m.wire_tool.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:
@@ -437,6 +569,10 @@ func show_ghost() -> void:
 			var boxes: Array[AABB] = []
 			boxes.assign(keys.map(m.world.box_of))
 			m.ghost.show_boxes(boxes, BuilderOps.placement_valid(m.world, keys))
+		Kind.FLOOR when FloorDrag.BLOCKS.has(id):
+			var plan := _floor_block(hit)
+			m.say(_floor_hint(plan))
+			m.ghost.show_box(plan.box().grow(0.01), plan.ok())
 		Kind.FLOOR:  # one block, to show the level a drag would start on
 			var at := Vector3i((hit.point / Catalog.CELL).floor())
 			at.y = _floor_level(hit)
@@ -453,10 +589,14 @@ func show_ghost() -> void:
 				return c.y >= ground.height_at(c.x, c.z) - deep))
 		Kind.DECOR:
 			var spot := decor_spot(hit)
-			m.ghost.show_decor(id, spot.pos, spot.yaw, spot.ok)
+			m.ghost.show_decor(id, spot.pos, spot.yaw, spot.ok, spot.face)
+		Kind.PAINT when hit.decor_id > 0:
+			m.ghost.show_box(m.picker.box_of_decor(hit.decor_id).grow(0.01), true)
 		Kind.CARVE when hit.liquid != Picker.NOTHING:
 			m.ghost.show_box(m.world.liquids.box_of(hit.liquid).grow(0.005), false)
-		_ when hit.key != Picker.NOTHING:  # paint, replace, carve
+		Kind.CARVE when hit.decor_id > 0:
+			m.ghost.show_box(m.picker.box_of_decor(hit.decor_id).grow(0.02), false)
+		_ when hit.key != Picker.NOTHING:  # paint, replace, delete
 			m.ghost.show_box(m.world.box_of(hit.key).grow(0.005), kind != Kind.CARVE)
 		_:
 			m.ghost.clear()

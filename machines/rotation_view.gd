@@ -4,54 +4,9 @@ extends Node3D
 ## per kind of piece. The GPU spins them from each rotor's speed and angle, so a
 ## frame costs one uniform however many parts turn.
 ##
-## In the meshes, vertex colour alpha says whether a vertex turns (1) or is part
-## of the housing (0). Meshes turn about their local z.
+## In the meshes, vertex colour alpha holds the texture tile (see Surfaces) and whether
+## a vertex turns or is part of the housing. Meshes turn about their local z.
 
-const SHADER := """
-shader_type spatial;
-uniform float clock;
-uniform float marks : hint_range(0, 1) = 1.0;
-uniform float cut_y = 1000000.0;
-varying flat float state;
-varying float height;
-void vertex() {
-	// custom: speed in rad/s, angle at clock 0, 0 fine / 1 overloaded / 2 jammed / 3 to blame
-	float a = (INSTANCE_CUSTOM.x * clock + INSTANCE_CUSTOM.y) * step(0.5, COLOR.a);
-	mat2 turn = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
-	VERTEX.xy = turn * VERTEX.xy;
-	NORMAL.xy = turn * NORMAL.xy;
-	state = INSTANCE_CUSTOM.z;
-	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
-}
-void fragment() {
-	if (height > cut_y) discard;
-	vec3 warn = state < 1.5 ? vec3(1.0, 0.45, 0.05) : vec3(1.0, 0.05, 0.03);
-	float much = state < 0.5 ? 0.0 : state < 2.5 ? 0.35 : 0.9;
-	vec3 c = mix(COLOR.rgb, warn, much * marks);
-	ALBEDO = OUTPUT_IS_SRGB ? c : pow(c, vec3(2.2)); // the Compatibility renderer lights in sRGB
-	EMISSION = warn * much * marks * 0.5;
-	ROUGHNESS = 0.85;
-}
-"""
-const BELT_SHADER := """
-shader_type spatial;
-uniform float clock;
-uniform float cut_y = 1000000.0;
-varying flat float speed;
-varying float along;
-varying float height;
-void vertex() {
-	// custom: belt speed in m/s, offset in m at clock 0, length in m
-	along = VERTEX.y * INSTANCE_CUSTOM.z - INSTANCE_CUSTOM.x * clock - INSTANCE_CUSTOM.y;
-	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
-}
-void fragment() {
-	if (height > cut_y) discard;
-	vec3 c = mix(vec3(0.16, 0.10, 0.06), vec3(0.30, 0.20, 0.12), step(0.12, abs(fract(along / 0.4) - 0.5)));
-	ALBEDO = OUTPUT_IS_SRGB ? c : pow(c, vec3(2.2));
-	ROUGHNESS = 0.95;
-}
-"""
 const PULLEY_RADIUS := 0.2
 
 const WOOD := Color(0.48, 0.34, 0.21)
@@ -60,6 +15,9 @@ const IRON := Color(0.32, 0.33, 0.36)
 const BRASS := Color(0.70, 0.55, 0.28)
 const STONE := Color(0.52, 0.51, 0.48)
 const CLOTH := Color(0.76, 0.71, 0.60)
+const STEEL := Color(0.66, 0.68, 0.72)
+const GROOVE := Color(0.34, 0.33, 0.31)
+const PAINTED := Color(0.6, 0.16, 0.12)
 
 static var _meshes := {}
 
@@ -68,19 +26,25 @@ var marks := true: # tint overloaded and jammed parts
 	set(v):
 		marks = v
 		_material.set_shader_parameter("marks", 1.0 if v else 0.0)
-var _material := _shader(SHADER)
-var _belt_material := _shader(BELT_SHADER)
+var _material := _shader(preload("rotor.gdshader"))
+var _belt_material := _shader(preload("belt.gdshader"))
 var _batches := {}       # piece name -> MultiMeshInstance3D
 var _slots: Array = []   # rotor -> [[MultiMesh, index, factor]]
 var _belts: Array = []   # [MultiMesh, index, rotor, sign, length]
 var _shown := -1
 
 
-static func _shader(code: String) -> ShaderMaterial:
+static func _shader(shader: Shader) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = code
+	m.shader = shader
+	m.set_shader_parameter("surfaces", Surfaces.SHEET)
+	m.set_shader_parameter("textured", float(Surfaces.textured))
 	return m
+
+
+func set_textures(on: bool) -> void:
+	for m: ShaderMaterial in [_material, _belt_material]:
+		m.set_shader_parameter("textured", float(on))
 
 
 func set_cut(y: float) -> void:
@@ -97,9 +61,19 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	_slots.clear()
 	_slots.resize(sim.rpm.size())
 	for r in _slots.size(): _slots[r] = []
-	var wanted := {}  # piece -> [[transform, rotor, factor]]
+	var paints := {}
+	for d: Variant in decor:
+		var paint := Surfaces.paint_of(d)
+		if paint.a > 0: paints[PartShape.id_of(d)] = paint
+	var wanted := {}  # piece, or [piece, paint] -> [[transform, rotor, factor]]
 	for part in sim.ids.size():
-		_pieces(sim.shapes[part], sim.first[part], wanted)
+		if not paints.has(sim.ids[part]):
+			_pieces(sim.shapes[part], sim.first[part], wanted)
+			continue
+		var own := {}
+		_pieces(sim.shapes[part], sim.first[part], own)
+		for piece: String in own:
+			wanted.get_or_add([piece, paints[sim.ids[part]]], []).append_array(own[piece])
 	var by_id := {}
 	for d: Variant in decor:
 		if d is Dictionary and d.get("type") == "mech_pulley": by_id[int(d.id)] = d
@@ -108,9 +82,11 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 		if l.port == "belt" and by_id.has(l.from) and by_id.has(l.to):
 			belts.append([RotationParts.shape_of(by_id[l.from]), RotationParts.shape_of(by_id[l.to]),
 				sim.first[sim._index[l.from]]])
-	for piece: String in wanted:
+	for piece: Variant in wanted:
 		var list: Array = wanted[piece]
-		var mm := _batch(piece, mesh_of(piece), _material, list.size())
+		var mesh := mesh_of(piece if piece is String else piece[0])
+		if piece is Array: mesh = Surfaces.repaint(mesh, piece[1], Surfaces.unpainted([mesh]))
+		var mm := _batch(piece, mesh, _material, list.size())
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
 			_slots[list[i][1]].append([mm, i, list[i][2]])
@@ -119,11 +95,16 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 		var mm := _batch("belt", box, _belt_material, belts.size() * 2)
 		for i in belts.size():
 			for side in 2: _lay_belt(mm, i * 2 + side, belts[i], -1.0 if side else 1.0)
+	var rows := Conveyors.rows_of(sim.shapes)
+	if not rows.is_empty():
+		var mm := _batch("canvas", BoxMesh.new(), _belt_material, rows.size() * 2)
+		for i in rows.size():
+			for side in 2: _lay_canvas(mm, i * 2 + side, rows[i], 1.0 if side else -1.0)
 	_shown = -1
 	refresh(true)
 
 
-func _batch(piece: String, mesh: Mesh, material: Material, count: int) -> MultiMesh:
+func _batch(piece: Variant, mesh: Mesh, material: Material, count: int) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true # without it the Compatibility renderer turns vertex colours black
@@ -151,12 +132,29 @@ static func still_mesh(part: Dictionary) -> ArrayMesh:
 		var box := BoxMesh.new()
 		box.size = rest.size
 		tool.append_from(box, 0, Transform3D(Basis.IDENTITY, rest.get_center()))
+	var s := RotationParts.shape_of(part)
+	match s.kind:
+		RotationParts.Kind.WORKER, RotationParts.Kind.WALKER:
+			tool.append_from(WorkerView.body_mesh(s.kind == RotationParts.Kind.WALKER), 0, WorkerView._place(s))
+		RotationParts.Kind.CRANE:
+			tool.append_from(CraneView.boom_mesh(Cranes.boom_of(part)), 0, _upright(s).translated(Vector3(0, -s.size.y / 2, 0)))
 	return tool.commit()
 
 
 ## Like RotationParts.axis_basis for a level axle, but with y up, for frames that stand.
 static func level_basis(axis: int) -> Basis:
 	return Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT) if axis == 0 else Basis.IDENTITY
+
+
+## Where a worker's crank sits: its handle turns about local z.
+static func crank_place(s: RotationParts.Shape) -> Transform3D:
+	var basis := RotationParts.axis_basis(s.axis)
+	return Transform3D(basis if s.dir[s.axis] > 0 else basis * Basis(Vector3.RIGHT, PI), RotationParts.axle(s))
+
+
+## A part with a top, looking along its front.
+static func _upright(s: RotationParts.Shape) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, atan2(s.dir.x, s.dir.z)), s.centre)
 
 
 ## Which pieces a part is drawn with: [transform, rotor, speed factor] each.
@@ -172,7 +170,10 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 	var facing := s.dir[s.axis]
 	if facing < 0: here.basis = basis * Basis(Vector3.RIGHT, PI)
 	match s.kind:
-		K.SHAFT: put.call("shaft", here, rotor, 1.0)
+		K.SHAFT:  # one length of the mesh per cell
+			var n := roundi(s.size[s.axis] / RotationParts.CELL)
+			for i in n:
+				put.call("shaft", here.translated(RotationParts.axis_vector(s.axis) * (i - (n - 1) / 2.0) * RotationParts.CELL), rotor, 1.0)
 		K.COG: put.call("cog", here, rotor, 1.0)
 		K.LARGE_COG: put.call("large_cog", here, rotor, 1.0)
 		K.PULLEY: put.call("pulley", here, rotor, 1.0)
@@ -192,6 +193,18 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.DYNAMO: put.call("dynamo", here, rotor, facing)
 		K.WINCH: put.call("winch", here, rotor, facing)
 		K.BRIDGE, K.LIFT: put.call("jack", here, rotor, facing)
+		K.WORKER: put.call("worker_crank", crank_place(s), rotor, facing)
+		K.CRANE:
+			put.call("crane", _upright(s), rotor, 1.0)
+			for side in 2:
+				put.call("crane_axle", Transform3D(RotationParts.axis_basis(s.ends[side][1]), RotationParts.axle(s)), rotor + side, 1.0)
+		K.PUMP:
+			put.call("pump", here, rotor, 1.0)
+			put.call("pump_spout", Transform3D(Basis.IDENTITY, s.centre), rotor, 0.0)
+		K.HOSE:
+			put.call("winch", here, rotor, 1.0)
+			put.call("pump_spout", Transform3D(Basis.IDENTITY, s.centre), rotor, 0.0)
+		K.CONVEYOR: put.call("conveyor", here, rotor, 1.0)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -213,6 +226,17 @@ func _lay_belt(mm: MultiMesh, i: int, belt: Array, side: float) -> void:
 		(a.centre + b.centre) / 2 + out * (PULLEY_RADIUS + 0.015)))
 	# The rim moves at axle x radius: along the run on one side, back on the other.
 	_belts.append([mm, i, belt[2], signf(axle.cross(out).dot(run)) * PULLEY_RADIUS, length])
+
+
+## The canvas of a row of carrying belts: what moves on top, and back underneath.
+func _lay_canvas(mm: MultiMesh, i: int, row: PackedInt32Array, side: float) -> void:
+	var a := sim.shapes[row[0]]
+	var b := sim.shapes[row[-1]]
+	var along := Conveyors.along(a)
+	var length := (b.centre - a.centre).length() + 0.46
+	mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP * 0.02, along * length, Vector3.UP.cross(along) * 0.38),
+		(a.centre + b.centre) / 2 + Vector3.UP * side * (PULLEY_RADIUS + 0.01)))
+	_belts.append([mm, i, sim.first[row[0]], side * Conveyors.PER_TURN / TAU, length])
 
 
 ## Call once a frame, after sim.update.
@@ -248,21 +272,23 @@ class Maker:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colours := PackedColorArray()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 
-	func add(mesh: PrimitiveMesh, at: Transform3D, colour: Color, turns := true) -> void:
+	func add(mesh: PrimitiveMesh, at: Transform3D, colour: Color, turns := true, tile := Surfaces.of(colour)) -> void:
 		var a := mesh.get_mesh_arrays()
 		var base := vertices.size()
 		for v: Vector3 in a[Mesh.ARRAY_VERTEX]: vertices.append(at * v)
 		for n: Vector3 in a[Mesh.ARRAY_NORMAL]: normals.append((at.basis * n).normalized())
 		for i: int in a[Mesh.ARRAY_INDEX]: indices.append(base + i)
-		var c := Color(colour, 1.0 if turns else 0.0)
+		uvs.append_array(Surfaces.lay(mesh, a, tile, Vector2(at.origin.x + at.origin.y, at.origin.z)))
+		var c := Surfaces.code(colour, tile, turns)
 		for i in vertices.size() - base: colours.append(c)
 
-	func box(size: Vector3, centre: Vector3, colour: Color, turns := true, spin := 0.0) -> void:
+	func box(size: Vector3, centre: Vector3, colour: Color, turns := true, spin := 0.0, tile := Surfaces.of(colour)) -> void:
 		var m := BoxMesh.new()
 		m.size = size
-		add(m, Transform3D(Basis(Vector3.BACK, spin), Vector3.ZERO) * Transform3D(Basis.IDENTITY, centre), colour, turns)
+		add(m, Transform3D(Basis(Vector3.BACK, spin), Vector3.ZERO) * Transform3D(Basis.IDENTITY, centre), colour, turns, tile)
 
 	## A round bar along z.
 	func rod(radius: float, length: float, z: float, colour: Color, turns := true, sides := 10) -> void:
@@ -280,6 +306,7 @@ class Maker:
 		a[Mesh.ARRAY_VERTEX] = vertices
 		a[Mesh.ARRAY_NORMAL] = normals
 		a[Mesh.ARRAY_COLOR] = colours
+		a[Mesh.ARRAY_TEX_UV] = uvs
 		a[Mesh.ARRAY_INDEX] = indices
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
@@ -323,6 +350,24 @@ static func _build(piece: String) -> ArrayMesh:
 			m.rod(0.035, 0.16, 0, BRASS)
 			m.add(_bar(0.03, 0.14), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.21, 0.18)), WOOD)
 			m.box(Vector3(0.34, 0.34, 0.08), Vector3(0, 0, -0.1), DARK, false)
+		"worker_crank":
+			m.box(Vector3(0.12, 0.12, 0.13), Vector3(0, 0, -0.19), WOOD)
+			m.box(Vector3(0.07, 0.27, 0.05), Vector3(0, 0.09, -0.15), IRON)
+			m.rod(0.05, 0.08, -0.15, BRASS)
+			m.add(_bar(0.025, 0.36), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.2, 0.03)), WOOD)
+		"crane":
+			for x in [-0.62, 0.62]:
+				for z in [-0.62, 0.62]: m.box(Vector3(0.16, 1.4, 0.16), Vector3(x, -0.05, z), DARK, false)
+			for a in [-0.62, 0.62]:
+				for y in [-0.68, 0.18]:
+					m.box(Vector3(1.4, 0.14, 0.14), Vector3(0, y, a), WOOD, false)
+					m.box(Vector3(0.14, 0.14, 1.4), Vector3(a, y, 0), WOOD, false)
+			m.box(Vector3(1.44, 0.08, 1.44), Vector3(0, 0.7, 0), WOOD, false)
+			m.box(Vector3(0.3, 1.2, 0.3), Vector3(0, -0.1, 0), DARK, false)
+			m.box(Vector3(0.42, 0.36, 0.42), Vector3(0, 0.5, 0), IRON, false)
+		"crane_axle":
+			m.box(Vector3(0.12, 0.12, 1.5), Vector3.ZERO, WOOD)
+			for z in [-0.45, 0.45]: m.rod(0.16, 0.06, z, BRASS, true, 10)
 		"windmill":
 			m.box(Vector3(0.16, 0.16, 1.0), Vector3(0, 0, -0.25), WOOD)
 			m.rod(0.28, 0.3, 0.05, DARK, true, 12)
@@ -343,8 +388,8 @@ static func _build(piece: String) -> ArrayMesh:
 		"millstone": # local z is up
 			m.box(Vector3(1.4, 1.4, 0.2), Vector3(0, 0, -0.4), DARK, false)
 			m.rod(0.66, 0.28, -0.17, STONE, false, 24)
-			m.rod(0.6, 0.26, 0.11, STONE.lightened(0.12), true, 24)
-			for i in 3: m.box(Vector3(0.05, 1.12, 0.02), Vector3(0, 0, 0.245), STONE.darkened(0.35), true, TAU * i / 6)
+			m.rod(0.6, 0.26, 0.11, STONE, true, 24)
+			for i in 3: m.box(Vector3(0.05, 1.12, 0.02), Vector3(0, 0, 0.245), GROOVE, true, TAU * i / 6)
 			m.box(Vector3(0.12, 0.12, 0.3), Vector3(0, 0, 0.35), WOOD)
 			m.box(Vector3(0.3, 0.3, 0.12), Vector3(0.62, 0, -0.24), WOOD, false)
 		# WorkView adds the timber, the press's head and what is in the vat.
@@ -354,9 +399,9 @@ static func _build(piece: String) -> ArrayMesh:
 				for z in [-0.4, 0.4]: m.box(Vector3(0.12, 0.97, 0.12), Vector3(x, -0.265, z), DARK, false)
 			for z in [-0.4, 0.4]: m.box(Vector3(1.4, 0.12, 0.08), Vector3(0, -0.12, z), DARK, false)
 			m.box(Vector3(0.12, 0.12, 1.0), Vector3.ZERO, WOOD)
-			m.rod(0.37, 0.03, 0, IRON.lightened(0.35), true, 24)
+			m.rod(0.37, 0.03, 0, STEEL, true, 24)
 			m.rod(0.12, 0.12, 0, IRON, true, 12)
-			for i in 16: m.box(Vector3(0.08, 0.08, 0.026), Vector3(0.375, 0, 0), IRON.lightened(0.45), true, TAU * i / 16)
+			for i in 16: m.box(Vector3(0.08, 0.08, 0.026), Vector3(0.375, 0, 0), STEEL, true, TAU * i / 16)
 		"press": # local z is up
 			m.box(Vector3(1.46, 1.46, 0.2), Vector3(0, 0, -0.9), DARK, false)
 			m.box(Vector3(0.9, 0.9, 0.45), Vector3(0, 0, -0.575), STONE, false)
@@ -379,9 +424,9 @@ static func _build(piece: String) -> ArrayMesh:
 			for i in 4: m.box(Vector3(0.1, 0.05, 0.36), Vector3(0.45, 0, -0.18), WOOD, true, TAU * i / 4)
 		"saw":
 			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
-			m.rod(0.43, 0.035, 0, IRON.lightened(0.35), true, 24)
+			m.rod(0.43, 0.035, 0, STEEL, true, 24)
 			m.rod(0.14, 0.12, 0, IRON, true, 12)
-			for i in 16: m.box(Vector3(0.09, 0.09, 0.03), Vector3(0.44, 0, 0), IRON.lightened(0.45), true, TAU * i / 16)
+			for i in 16: m.box(Vector3(0.09, 0.09, 0.03), Vector3(0.44, 0, 0), STEEL, true, TAU * i / 16)
 		# The rest are frames: TrapHeads draws and moves their heads.
 		"blade":
 			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
@@ -399,19 +444,32 @@ static func _build(piece: String) -> ArrayMesh:
 			m.box(Vector3(0.12, 0.12, 0.2), Vector3(0, 0, -0.15), WOOD)
 			m.box(Vector3(0.44, 0.44, 0.06), Vector3(0, 0, -0.1), DARK, false)
 			m.box(Vector3(0.44, 0.06, 0.36), Vector3(0, -0.2, 0.06), DARK, false)
-			m.rod(0.15, 0.24, 0.06, Color(0.62, 0.36, 0.20), true, 12)
+			m.rod(0.15, 0.24, 0.06, ElectricView.COPPER, true, 12)
 			for i in 6: m.box(Vector3(0.03, 0.05, 0.26), Vector3(0.155, 0, 0.06), IRON, true, TAU * i / 6)
-			for x in [-0.2, 0.2]: m.box(Vector3(0.05, 0.36, 0.28), Vector3(x, 0, 0.06), Color(0.6, 0.16, 0.12), false)
+			for x in [-0.2, 0.2]: m.box(Vector3(0.05, 0.36, 0.28), Vector3(x, 0, 0.06), PAINTED, false)
 		"winch":
 			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
 			m.rod(0.13, 0.3, 0, DARK, true, 12)
-			for z in [-0.09, -0.03, 0.03, 0.09]: m.rod(0.15, 0.045, z, Color(0.62, 0.52, 0.36), true, 12)
+			for z in [-0.09, -0.03, 0.03, 0.09]: m.rod(0.15, 0.045, z, MoverView.ROPE, true, 12)
 			for z in [-0.17, 0.17]: m.rod(0.2, 0.03, z, IRON, true, 16)
 			for z in [-0.22, 0.22]: m.box(Vector3(0.4, 0.4, 0.05), Vector3(0, 0, z), WOOD, false)
 		"jack": # turns a drawbridge or lift, which MoverView draws
 			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
 			m.box(Vector3(0.3, 0.3, 0.36), Vector3.ZERO, IRON, false)
 			for z in [-0.18, 0.18]: m.rod(0.18, 0.05, z, BRASS, true, 8)
+		"pump":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			for z in [-0.13, 0.13]: m.box(Vector3(0.42, 0.42, 0.04), Vector3(0, 0, z), DARK, false)
+			m.rod(0.15, 0.14, 0, IRON, true, 12)
+			for i in 8: m.box(Vector3(0.07, 0.09, 0.16), Vector3(0.2, 0, 0), WOOD, true, TAU * i / 8)
+			for z in [-0.17, 0.17]: m.rod(0.12, 0.04, z, BRASS, true, 8)
+		"conveyor":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.rod(0.18, 0.38, 0, DARK, true, 12)
+			for z in [-0.215, 0.215]: m.box(Vector3(0.5, 0.5, 0.03), Vector3(0, 0, z), WOOD, false)
+		"pump_spout": # stands upright, whichever way the axle runs
+			for y in [-0.23, 0.23]:
+				m.box(Vector3(0.3, 0.06, 0.3), Vector3(0, y, 0), IRON, false)
 		"boulder":
 			m.box(Vector3(1.4, 0.1, 1.4), Vector3(0, -0.7, 0), DARK, false)
 			m.box(Vector3(1.3, 1.3, 0.1), Vector3(0, -0.05, -0.66), WOOD, false)
