@@ -59,12 +59,25 @@ the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
 - `core/prop_models.gd` lists every model's size and is generated: after adding or
-  changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
+  changing a GLB run `node tools/texture-props.mjs && node tools/gen-prop-table.mjs`. A test compares the two.
 - `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
 - Licences: `assets/props/CREDITS.md`.
+
+## Textures
+
+Blocks, pieces and roofs use the Delta atlas. Machine parts, furniture and ground use
+`machines/surfaces.png`: 20 grey 64 px tiles in 32 KB (wood, metal, stone, cloth, symbols
+for the gates and so on) that vary the colour under them.
+
+- A mesh names its tile in its vertex colour's alpha, so all still machine blocks share
+  one material, and equal blocks share a mesh. `MachineWorks._block` picks the tile from the
+  colour (`Surfaces._made_of`) unless told otherwise: a new part gets its texture by itself.
+- `node tools/gen-surfaces.mjs` draws the sheet. `node tools/texture-props.mjs` gives furniture
+  models their tiles; run it after making or changing one.
+- **Textures** in the top bar turns all of it off.
 
 ## Furniture stations + segment pawn
 

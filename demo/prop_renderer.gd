@@ -116,6 +116,12 @@ static func append_models(world: BuildWorld, into: ArrayMesh) -> void:
 		tool.commit(into)
 
 
+static func set_textures(on: bool) -> void:
+	for type in _models:
+		for part: Part in _models[type]:
+			part.material.set_shader_parameter("textured", float(on))
+
+
 # ---------- models ----------
 static func parts_of(type: String) -> Array:
 	if not _models.has(type):
@@ -160,8 +166,11 @@ static func _material(source: BaseMaterial3D, atlas: Texture2D, tint: Color) -> 
 	var two_sided := source != null and source.cull_mode == BaseMaterial3D.CULL_DISABLED
 	m.shader = preload("shaders/prop_two_sided.gdshader") if two_sided else preload("shaders/prop.gdshader")
 	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	m.set_shader_parameter("surfaces", Surfaces.SHEET)
+	m.set_shader_parameter("textured", float(Surfaces.textured))
 	if atlas != null:
 		m.set_shader_parameter("atlas", atlas)
+		m.set_shader_parameter("palette", true)
 	if source != null and source.emission_enabled:
 		var e := source.emission.srgb_to_linear()
 		m.set_shader_parameter("glow", Vector3(e.r, e.g, e.b))

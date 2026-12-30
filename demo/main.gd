@@ -124,6 +124,10 @@ func changed() -> void:
 
 func set_details(on: bool) -> void:
 	ChunkRenderer.set_textures(on)
+	Surfaces.set_textures(on)
+	PropRenderer.set_textures(on)
+	machines.view.set_textures(on)
+	ground.set_textures(on)
 	blocks.trims = on
 	changed()
 

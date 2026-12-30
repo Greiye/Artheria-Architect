@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
+#include "../../machines/surfaces.gdshaderinc"
+
 varying vec3 wp;
 
 void vertex() {
@@ -11,6 +13,9 @@ void fragment() {
 	vec2 g = abs(fract(wp.xz / 0.5) - 0.5);
 	float line = smoothstep(0.46, 0.5, max(g.x, g.y));
 	float fade = clamp(1.0 - length(wp.xz) / 90.0, 0.0, 1.0);
-	ALBEDO = mix(COLOR.rgb, vec3(0.55, 0.62, 0.45), line * 0.55 * fade);
+	// Two sizes of one tile, turned against each other, so no repeat shows.
+	vec3 c = mix(COLOR.rgb, surface(COLOR.rgb, wp.xz * 0.5, 6), 0.45);
+	c = mix(c, surface(c, vec2(wp.x + wp.z, wp.x - wp.z) * 0.083, 3), 0.25);
+	ALBEDO = mix(c, vec3(0.55, 0.62, 0.45), line * 0.55 * fade);
 	ROUGHNESS = 1.0;
 }

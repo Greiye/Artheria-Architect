@@ -147,6 +147,7 @@ func _builds() -> void:
 	t.check(m.blocks.triangles == 12 + 2 * 8, "wall: drawn as one box with a footing on both sides")
 	m.set_details(false)
 	t.check(m.blocks.triangles == 12, "wall: Textures off takes the footing away")
+	t.check(not Surfaces.textured and Surfaces.material.get_shader_parameter("textured") == 0.0, "surfaces: Textures off reaches machine parts")
 	m.set_details(true)
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.is_empty() and m.blocks.chunk_count() == 0, "Ctrl+Z takes the wall away")

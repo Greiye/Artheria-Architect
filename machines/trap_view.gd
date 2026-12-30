@@ -77,7 +77,7 @@ static func _fire_material() -> StandardMaterial3D:
 
 static func _mesh(parent: Node3D, mesh: Mesh, color: Color) -> MeshInstance3D:
 	var node := MachineWorks._block(parent, Vector3.ONE, Vector3.ZERO, color)
-	node.mesh = mesh
+	node.mesh = Surfaces.paint(mesh, color, Surfaces.of(color))
 	return node
 
 

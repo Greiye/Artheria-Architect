@@ -17,12 +17,19 @@ const WOOD := Color(0.42, 0.28, 0.16)
 const IRON := Color(0.23, 0.24, 0.27)
 const SLATE := Color(0.36, 0.38, 0.42)
 const BRASS := Color(0.74, 0.58, 0.28)
+const STEEL := RotationView.STEEL
 const GATE_NAMES := {
 	Part.AND: ["AND", "NAND"], Part.OR: ["OR", "NOR"], Part.XOR: ["XOR", "XNOR"], Part.NOT: ["NOT", "OR"],
 	Part.NIGHT_SENSOR: ["NIGHT", "DAY"],
 }
-
-static var _materials: Dictionary[Color, StandardMaterial3D] = {}
+## The symbol on each gate's face and its colour: brass for gates, steel for the rest.
+const PLATES := {
+	Part.AND: [BRASS, Surfaces.Tile.AND], Part.OR: [BRASS, Surfaces.Tile.OR],
+	Part.XOR: [BRASS, Surfaces.Tile.XOR], Part.NOT: [BRASS, Surfaces.Tile.NOT],
+	Part.LATCH: [STEEL, Surfaces.Tile.LATCH], Part.TOGGLE: [STEEL, Surfaces.Tile.TOGGLE],
+	Part.DELAY: [STEEL, Surfaces.Tile.DELAY], Part.PULSE: [STEEL, Surfaces.Tile.PULSE],
+	Part.NIGHT_SENSOR: [STEEL, Surfaces.Tile.NIGHT],
+}
 
 var site := MachineSite.new()
 var sim := LogicSim.new(site)
@@ -130,17 +137,11 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	_show_signals()
 
 
-static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
-	if not _materials.has(color):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.85
-		_materials[color] = mat
+static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color, tile := Surfaces.of(color)) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = BoxMesh.new()
-	node.mesh.size = size
+	node.mesh = Surfaces.block(size, color, tile, pos)
 	node.position = pos
-	node.material_override = _materials[color]
+	node.material_override = Surfaces.material
 	parent.add_child(node)
 	return node
 
@@ -204,7 +205,7 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 		Part.PLATE:
 			_plates[id] = box
 			_block(root, Vector3(w, h * 0.6, dp), Vector3(0, h * 0.3, 0), SLATE)
-			_block(root, Vector3(w * 0.8, h * 0.4, dp * 0.8), Vector3(0, h * 0.8, 0), IRON)
+			_block(root, Vector3(w * 0.8, h * 0.4, dp * 0.8), Vector3(0, h * 0.8, 0), IRON, Surfaces.Tile.TREAD)
 			lamp_at = Vector3(0, h, dp * 0.46)
 		Part.LEVER:
 			_block(root, Vector3(w * 0.6, h, dp * 0.4), Vector3(0, h / 2, -dp * 0.3), IRON)
@@ -220,12 +221,13 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 		_:
 			_block(root, Vector3(w, h, dp), Vector3(0, h / 2, 0), SLATE if def.kind == Part.NIGHT_SENSOR else WOOD)
 			_block(root, Vector3(w - 0.06, h - 0.06, dp + 0.01), Vector3(0, h / 2, 0), IRON)
+			_block(root, Vector3(0.2, 0.2, 0.02), Vector3(0, h - 0.17, dp / 2), PLATES[def.kind][0], PLATES[def.kind][1])
 			var label := Label3D.new()
 			label.text = _label(def, d, sim.time_of(id))
 			label.font_size = 48
-			label.pixel_size = 0.0019
+			label.pixel_size = 0.0011
 			label.outline_size = 0
-			label.position = Vector3(0, h * 0.42, dp / 2 + 0.012)
+			label.position = Vector3(0, 0.055, dp / 2 + 0.012)
 			root.add_child(label)
 	_lamps[id] = _block(root, Vector3(0.07, 0.05, 0.03), lamp_at, IRON)
 
@@ -234,7 +236,7 @@ static func _label(def: MachineCatalog.MachineDef, d: Dictionary, time: float) -
 	var inverted := LogicSim._flag(d, "inv")
 	var name: String = GATE_NAMES[def.kind][int(inverted)] if GATE_NAMES.has(def.kind) \
 			else def.name.to_upper() + (" INV" if inverted else "")
-	return "%s\n%s s" % [name, String.num(time, 2)] if def.timed else name
+	return "%s  %s s" % [name, String.num(time, 2)] if def.timed else name
 
 
 ## A slab that looks like the floor it lies in. around: the floor blocks it touches.
