@@ -39,8 +39,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
-		"pools": ["Pools", _pools], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery],
-		"temple": ["Drowned temple", _temple],
+		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
