@@ -33,6 +33,12 @@ class PieceDef:
 	var tags: Array = []
 	var grip_radius := 0.0
 	var shape := "box"
+	## Shape "compound": the boxes it is drawn from and the ones it is solid with, as
+	## [centre, size, turn] in its own space. Turn is an angle about x (solids) or z
+	## (parts). A fourth value true marks a part in shadow: the depth of a doorway or
+	## window. Saves carry both lists, so a reader needs no table of its own.
+	var parts: Array = []
+	var solids: Array = []
 
 
 static var materials: Dictionary[String, MaterialDef] = _materials()
@@ -97,7 +103,7 @@ static func resolve_piece_id(def_id: String) -> String:
 
 static func _pieces() -> Dictionary[String, PieceDef]:
 	var t30 := tan(PI / 6)
-	return {
+	var all: Dictionary[String, PieceDef] = {
 		"floor": _p("Floor 2x2", "floor", 2, 2, T, 2),
 		"floorS": _p("Floor 1x1", "floor", 1, 1, T, 1),
 		"wall": _p("Wall 2x2", "wall", 2, 2, 2, T),
@@ -149,3 +155,5 @@ static func _pieces() -> Dictionary[String, PieceDef]:
 		"zipLine": _p("Zip line 8m", "cable", 2, 0.04, 0.04, sqrt(68.0),
 				{pitch = -atan2(2, 8), passable = true}),
 	}
+	all.merge(RuinPieces.make())
+	return all
