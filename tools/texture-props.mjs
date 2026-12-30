@@ -8,15 +8,21 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const FLAT = 0, WOOD = 1, METAL = 2, STONE = 3, CLOTH = 4, LEAF = 6, GRIT = 7, LEATHER = 8;
 const root = new URL('../assets/props/', import.meta.url);
-const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market'];  // the dungeon kit has a texture of its own
-const SOFT = /bed|rug|banner|doctorTable|book|market-stall/;  // whose strong colours are cloth
-const GREEN = /fern|pot|vine|moss|cave/, ROCK = /stone|cave/;  // brown there is rock
+const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props'];  // the dungeon kit has a texture of its own
+const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall/;  // whose strong colours are cloth
+const GLASS = /stainedGlass|gems|potions|crystalBall|bottles|ritualCircle|alchemyTable/;  // strong colours there are glass or paint
+const STRAW = /bread|cheese|hay|herbs|beehive|basket|scarecrow|archeryTarget|trainingDummy|treasureMap|sack/;  // yellow there is not brass
+const GREEN = /fern|^pot$|vine|moss|cave|^plants\//, ROCK = /stone|cave/;  // brown there is rock
 
 // Linear colour of a part to what it is made of.
 function madeOf(name, rgb) {
   const [r, g, b] = rgb.map(v => v ** (1 / 2.2));
   const hi = Math.max(r, g, b), lo = Math.min(r, g, b), sat = hi ? (hi - lo) / hi : 0;
   if (r > 0.93 && sat > 0.5) return FLAT;  // fire
+  if (name.startsWith('plants/'))  // petals, berries and caps keep their plain colour
+    return g >= r && g > b * 1.05 ? LEAF : r >= g && g >= b && sat < 0.62 ? WOOD : FLAT;
+  if (GLASS.test(name) && sat > 0.4 && !(r >= g && g >= b && sat < 0.7)) return FLAT;
+  if (STRAW.test(name) && r > b * 1.5 && g > r * 0.7 && hi > 0.62) return CLOTH;
   if (sat < 0.17 && !GREEN.test(name)) return hi > 0.8 ? CLOTH : b > r ? METAL : STONE;
   if (g >= r && g > b * 1.05 && GREEN.test(name)) return LEAF;
   if (hi > 0.78 && sat < 0.35) return CLOTH;  // linen, paper, wax
@@ -102,7 +108,7 @@ function dress(name, gltf, bin) {
 
 for (const kit of KITS) for (const file of readdirSync(new URL(kit + '/', root)).filter(f => f.endsWith('.glb')).sort()) {
   const url = new URL(`${kit}/${file}`, root), b = readFileSync(url), n = b.readUInt32LE(12);
-  const gltf = JSON.parse(b.subarray(20, 20 + n)), bin = dress(file.replace('.glb', ''), gltf, b.subarray(28 + n));
+  const gltf = JSON.parse(b.subarray(20, 20 + n)), bin = dress((['plants', 'stations', 'props'].includes(kit) ? kit + '/' : '') + file.replace('.glb', ''), gltf, b.subarray(28 + n));
   let json = Buffer.from(JSON.stringify(gltf)); json = Buffer.concat([json, Buffer.alloc(-json.length & 3, ' ')]);
   const head = Buffer.alloc(20), mid = Buffer.alloc(8);
   head.writeUInt32LE(0x46546c67); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + json.length + bin.length, 8);

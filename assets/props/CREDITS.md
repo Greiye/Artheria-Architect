@@ -8,6 +8,7 @@
 - `armory/`, `market/`: our own models in `tools/marmor/`, put together by
   `tools/gen-marmor-props.mjs`. That runs Marmor (https://github.com/AndreaDev3D/Marmor,
   GPL-3.0) as a tool; only its output is here, none of its code.
+- `plants/`, `stations/`, `props/`: generated here by `tools/gen-kits.mjs`.
 
 After adding or changing a model run `node tools/gen-prop-table.mjs`; the
 tests fail while `core/prop_models.gd` does not match the files.

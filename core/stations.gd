@@ -22,13 +22,25 @@ class Station:
 		return open_segments.has(segment)
 
 
+## Trades of the Stations group besides the forge and the cot: loom, alchemy table,
+## tanning rack, bread oven, altar, grindstone, carpenter's bench, potter's wheel,
+## scribe's desk and butcher's block.
+const CRAFT_TAGS: Array[String] = ["weave", "alchemy", "tan", "bake", "pray", "grind", "carpentry", "pottery", "scribe", "butcher"]
+
+
 ## What the pawn does in a segment. Mid-day it works the forge (segment 3) and
 ## the doctor's cot (4) when the building has them, and walks a treadwheel in 2 and 5.
+## A mid-day segment left free goes to the building's crafts, one after the other.
 static func pawn_tag(segment: int, stations: Array = []) -> String:
 	var s := posmod(segment, SEGMENTS_PER_DAY)
 	var work: String = {2: "treadwheel", 3: "blacksmith", 4: "doctor", 5: "treadwheel"}.get(s, "")
 	if work != "" and stations.any(func(st: Station) -> bool: return st.tag == work and st.is_open(s)):
 		return work
+	if work != "":
+		var crafts := CRAFT_TAGS.filter(func(tag: String) -> bool:
+			return stations.any(func(st: Station) -> bool: return st.tag == tag and st.is_open(s)))
+		if not crafts.is_empty():
+			return crafts[(s - 2) % crafts.size()]
 	if s >= 8:
 		return "sleep"
 	return {0: "cook", 1: "eat", 6: "cook", 7: "eat"}.get(s, "storage")

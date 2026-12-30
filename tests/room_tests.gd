@@ -122,6 +122,8 @@ static func run(t: TestRun) -> void:
 			["storageShelf", "Storeroom 1"], ["storageShelf barrel barrel lantern", "Storeroom 3"],
 			["forge workbench barrel", "Smithy 2"], ["doctorTable torch pot", "Infirmary 3"], ["workbench", "Workshop 1"],
 			["bookshelf bookshelf", "Library 1"], ["bookshelf", "Room 0"], ["tavernBarCounter propKeg tavernStool", "Taproom 2"],
+			["bakeOven table sack", "Bakery 2"], ["altar pew candelabra", "Chapel 3"], ["loom", "Weaving room 1"],
+			["alchemyTable bookshelf", "Laboratory 1"], ["scribeDesk chair", "Scriptorium 1"], ["butcherBlock hangingMeat barrel", "Butchery 2"],
 			["bed stove table", "Cottage room 1"], ["stove table chair hearth", "Dining room 2"], ["chair barrel", "Room 0"]]:
 		var furniture: Array[String] = []
 		furniture.assign(row[0].split(" "))

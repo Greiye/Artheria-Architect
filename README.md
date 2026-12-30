@@ -91,11 +91,12 @@ furniture, so it can be changed like anything else.
 
 ## Furniture models
 
-Furnish has seven groups: House and Work (24 models made here by
+Furnish has eleven groups: House and Stations (24 models made here by
 `tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models from the web
-version, same ids and sizes, so web saves load with their props), and Armory and
+version, same ids and sizes, so web saves load with their props), Armory and
 Market (13 models made in Marmor: `tools/marmor/*.marmor`, put together by
-`tools/gen-marmor-props.mjs`). Floor pieces
+`tools/gen-marmor-props.mjs`), and Plants, Props, Loot and Yard (see "Plants,
+props and stations"). Floor pieces
 snap to the half-metre grid, wall pieces hang flat on the wall you click and face
 the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
@@ -143,13 +144,38 @@ material under it.
 
 ## Furniture stations + segment pawn
 
+### Plants, props and stations
+
+`tools/gen-kits.mjs` makes 100 more models in three kits, in the furniture recipe:
+
+- `plants/` (27): bushes, hedge pieces that line up (1 m, 2 m, corner, arch to
+  walk through), flowers, grass, reeds, mushrooms, ivy for walls, wheat, cabbages,
+  pumpkins, stump, log, sapling, oak, birch, pine, willow, dead tree, planter box.
+  Each is one mesh of 20 to 500 triangles and all copies of a kind are one draw
+  call: 900 bushes, grass tufts, flowers and hedges added 4 draw calls to a scene.
+  Grass, flowers and crops are `flat` (walked through); of a tree only the trunk is solid.
+- `stations/` (10): loom (`weave`), alchemy table (`alchemy`), tanning rack (`tan`),
+  bread oven (`bake`), altar (`pray`, all day), grindstone (`grind`), carpenter's
+  bench (`carpentry`), potter's wheel (`pottery`), scribe's desk (`scribe`) and
+  butcher's block (`butcher`). They name rooms too: Bakery, Chapel, Laboratory,
+  Weaving room, Tannery, Pottery, Scriptorium, Butchery.
+- `props/` (63): kitchen, hall, study, smithy and temple pieces in Props, treasure to
+  pick up in Loot, yard and street pieces in Yard, and ten more in Dungeon.
+
+A new one is one entry in that file; `node tools/gen-kits.mjs --rows` prints its
+row for `core/builder_catalog.gd` with the footprint read from the model.
+`--scene=garden` shows them in use, `--scene=gallery` all of them in rows.
+Delver and Iron Sparrow skip decor ids they have no model for, so these show in
+Architect only until those games get the models.
+
 Bed (`sleep`, night), stove (`cook`, day 0/1/6/7), dining table (`eat`,
 day 1/7) and storage shelf (`storage`, all day) are stations on the
 16-segment Dawnwalker clock (day 0-7, night 8-15). Placing one exports a
 station (tag, pos, facing, approach point, open segments) in the save and
 building file; a new station type is one decor def row. Work stations: forge
 (`blacksmith`) and doctor's cot (`doctor`), open segments 2-5; the pawn works the
-forge at segment 3 and the cot at 4 when the building has them. The demo pawn lives in the seed house on a segment table
+forge at segment 3 and the cot at 4 when the building has them; a mid-day segment
+left free goes to the craft stations (`Stations.CRAFT_TAGS`), one after the other. The demo pawn lives in the seed house on a segment table
 (cook/eat/storage/cook/eat, sleep at night): Advance segment walks it to
 the open station in the best-rated room (the nearest among equals), and idle auto-maintain (toggle, default on)
 seeks after 8 s without input. The pawn takes the shortest walk
