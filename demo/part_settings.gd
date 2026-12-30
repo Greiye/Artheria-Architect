@@ -69,6 +69,11 @@ static func of(d: Dictionary) -> Array[Setting]:
 		elif Movers.is_mover(kind):
 			if kind == Turn.LIFT:
 				add.call("Rises", "rise", Movers.RISES, "m", Movers.rise_of({}))
+			elif kind == Turn.PISTON:
+				add.call("Goes out", "rise", Movers.STROKES, "m", Movers.stroke_of({}))
+			elif kind == Turn.BEARING:
+				add.call("Turns", "arc", Movers.ARCS, func(v: float) -> String:
+					return "On and on" if v == 360 else "%d degrees" % int(v), Movers.arc_of({}))
 			either.call("Direction", "Forward", "Reversed")
 		elif kind == Turn.SENSOR:
 			add.call("On from", "rpm", RotationParts.SENSOR_STEPS, func(v: float) -> String:

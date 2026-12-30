@@ -1,11 +1,11 @@
 ## Machines in exported files: a game that reads one must see what the editor shows.
 extends RefCounted
 
-const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop", "bakery"]
+const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop", "bakery", "hideout"]
 const BODY := 7
 const NOISES := {
 	"gatehouse": ["click", "lever", "gate", "door", "door_shut"], "traps": ["click", "lever", "chest", "warn", "spikes", "darts", "flame", "lid"],
-	"works": ["saw:", "blade", "crush", "boulder:"], "vault": ["shock:"], "mill": [], "castle": [], "workshop": [], "bakery": [],
+	"works": ["saw:", "blade", "crush", "boulder:"], "vault": ["shock:"], "mill": [], "castle": [], "workshop": [], "bakery": [], "hideout": [],
 }
 
 

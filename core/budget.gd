@@ -25,7 +25,7 @@ const MESHES_OF := {
 	"mech_door": 7, "mech_portcullis": 12, "logic_chest": 6, "elec_battery": 6, "trap_shock": 8, "trap_turret": 6,
 	"mech_clutch": 3, "mech_gearshift": 3, "mech_blade": 4, "mech_crusher": 4, "mech_ram": 6, "mech_boulder": 3,
 	"mech_bridge": 13, "mech_lift": 7, "mech_worker": 4, "mech_walker": 3, "mech_crane": 7, "mech_crate": 1, "flow_pipe": 1,
-	"mech_sawmill": 3, "mech_press": 4, "mech_mixer": 5, "mech_speed_gauge": 3, "mech_load_gauge": 3,
+	"mech_sawmill": 3, "mech_press": 4, "mech_mixer": 5, "mech_speed_gauge": 3, "mech_load_gauge": 3, "mech_bearing": 3, "mech_piston": 3,
 }
 
 ## What the points went to, by name, for the UI.
@@ -74,6 +74,8 @@ func sync(world: BuildWorld) -> void:
 			machines += of_decor(type)
 		else:
 			furniture += of_decor(type)
+	for s: Structure in world.structures:  # the games get these as boxes that move together
+		machines += MESH * s.solid(world.thin).boxes.size()
 	parts = {"Blocks and walls": blocks, "Colours": tints.size() * COLOUR, "Pieces": pieces, "Smooth roofs": _roof_boxes,
 			"Furniture": furniture, "Machines": machines}
 	total = 0

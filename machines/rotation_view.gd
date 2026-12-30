@@ -234,6 +234,8 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.BOULDER: put.call("boulder", here, rotor, facing)
 		K.DYNAMO: put.call("dynamo", here, rotor, facing)
 		K.WINCH: put.call("winch", here, rotor, facing)
+		K.BEARING: put.call("bearing", here, rotor, facing)
+		K.PISTON: put.call("piston", here, rotor, facing)
 		K.BRIDGE, K.LIFT: put.call("jack", here, rotor, facing)
 		K.WORKER: put.call("worker_crank", crank_place(s), rotor, facing)
 		K.CRANE:
@@ -413,6 +415,10 @@ static func _build(piece: String) -> ArrayMesh:
 			m.rod(0.035, 0.16, 0, BRASS)
 			m.add(_bar(0.03, 0.14), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.21, 0.18)), WOOD)
 			m.box(Vector3(0.34, 0.34, 0.08), Vector3(0, 0, -0.1), DARK, false)
+		"bearing", "piston":  # what turns or slides out is MoverView's
+			m.box(Vector3(0.12, 0.12, 0.1), Vector3(0, 0, -0.22), WOOD)
+			m.box(Vector3(0.46, 0.46, 0.34), Vector3(0, 0, -0.03), DARK if piece == "bearing" else WOOD, false)
+			for z in [-0.18, 0.12]: m.box(Vector3(0.49, 0.49, 0.05), Vector3(0, 0, z), IRON, false)
 		"worker_crank":
 			m.box(Vector3(0.12, 0.12, 0.13), Vector3(0, 0, -0.19), WOOD)
 			m.box(Vector3(0.07, 0.27, 0.05), Vector3(0, 0.09, -0.15), IRON)

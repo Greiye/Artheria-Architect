@@ -14,6 +14,7 @@ enum Kind {
 	WIRE,  # WireTool
 	HOUSE,  # HouseTool makes it, SiteTools places it
 	STRETCH,  # StretchTool
+	ATTACH,  # AttachTool
 }
 
 const NUDGES := {
@@ -92,6 +93,7 @@ func cancel() -> void:
 	m.select.clear()
 	m.wire_tool.cancel()
 	m.stretching.cancel()
+	m.attaching.cancel()
 	forget_ghost()
 
 
@@ -214,7 +216,7 @@ func copy_piece(screen: Vector2) -> bool:
 func _click(pressed: bool, twice := false) -> void:
 	var hit := hit_at(mouse)
 	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) \
-			or m.stretching.click(hit, pressed) or m.liquid_tools.click(hit, pressed) \
+			or m.stretching.click(hit, pressed) or m.liquid_tools.click(hit, pressed) or m.attaching.click(hit, pressed) \
 			or m.select.click(hit, pressed, twice) or m.wire_tool.click(hit, pressed):
 		pass
 	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
@@ -313,6 +315,9 @@ func _show_dragged_floor() -> void:
 
 func _use(hit: Picker.Hit) -> void:
 	var node := hit.key != Picker.NOTHING
+	if hit.riding and kind in [Kind.PAINT, Kind.REPLACE, Kind.CARVE]:
+		m.say("These blocks move. Shift+click them with Machines > Moving > Attach to let go first.")
+		return
 	match kind:
 		Kind.STAMP:
 			place(_keys(hit))
@@ -560,7 +565,7 @@ func show_ghost() -> void:
 		return
 	_shown = now
 	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) \
-			or m.stretching.show_ghost(hit) or m.liquid_tools.show_ghost(hit) \
+			or m.stretching.show_ghost(hit) or m.liquid_tools.show_ghost(hit) or m.attaching.show_ghost(hit) \
 			or m.select.show_ghost(hit) or m.wire_tool.show_ghost(hit):
 		return
 	match kind:

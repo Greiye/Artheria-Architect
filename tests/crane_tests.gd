@@ -53,6 +53,8 @@ static func run(t: TestRun) -> void:
 	_walker(t)
 	_carries(t)
 	_careful(t)
+	_rides(t)
+	_in_a_game(t)
 	_signals(t)
 	_edits(t)
 	_placing(t)
@@ -197,6 +199,48 @@ static func _careful(t: TestRun) -> void:
 	t.check(c.turn < -0.1 and c.load_pos().z < 2.1 and c.why != "", "crane: stops at a wall %s" % c.load_pos())
 	r.work("left", 5)
 	t.check(c.turn > -0.4, "crane: and can swing back")
+
+
+static func _rides(t: TestRun) -> void:
+	var r := Rig.new()
+	r.crate(Vector3(3.25, 0, 0.25))
+	r.start()
+	r.work("down", 12)
+	var crate := r.cranes.crates[0]
+	t.check(crate.held, "rider: the crate is on the tongs")
+	r.work("up", 4)
+	r.bodies = [crate.pos + Vector3(0.3, 1, 0.2)]
+	var off := crate.place().affine_inverse() * r.bodies[0]
+	var from := r.bodies[0]
+	r.logic.use(r.levers["left"])
+	for i in 240:
+		r.sim.update(1 / 60.0, r.logic)
+		r.cranes.update(1 / 60.0, r.bodies, r.logic)
+		r.logic.update(1 / 60.0)
+		if r.cranes.riding.has(0):
+			r.bodies[0] = r.cranes.riding[0]
+	t.check(from.distance_to(r.bodies[0]) > 0.5 and (crate.place() * off).distance_to(r.bodies[0]) < 0.02, "rider: a crate that swings takes along who stands on it")
+
+
+## A game's crates are solid bodies: whoever looks up from the very top of one sees only it.
+class GameSite extends MachineSite:
+	var crate: Cranes.Crate
+
+	func clear_way(from: Vector3, dir: Vector3, reach: float) -> float:
+		var box := crate.box().grow(0.001)
+		return 0.0 if box.has_point(from) and not box.grow(-0.01).has_point(from) else reach
+
+
+static func _in_a_game(t: TestRun) -> void:
+	var r := Rig.new()
+	r.crate(Vector3(3.25, 0, 0.25))
+	r.start()
+	var site := GameSite.new()
+	site.crate = r.cranes.crates[0]
+	r.cranes._site = site
+	r.work("down", 12)
+	r.work("up", 4)
+	t.check(site.crate.held and site.crate.pos.y > 0.5, "crane: lifts a crate that is solid, too (%.2f)" % site.crate.pos.y)
 
 
 static func _signals(t: TestRun) -> void:

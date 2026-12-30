@@ -28,6 +28,13 @@ var reaches: Dictionary[int, float] = {}
 var drives: Dictionary[int, float] = {}  ## the same for wind and water, see NaturalPower
 var swings: Dictionary[int, float] = {}  ## the same for how far a blade swings, in radians
 
+## By bearing or piston: what it carries.
+var loads: Dictionary[int, MovingLoad] = {}
+
+
+func load_of(id: int) -> MovingLoad:
+	return loads.get(id)
+
 
 ## The entry with this id, or null.
 func part(id: int) -> Variant:

@@ -87,6 +87,10 @@ static func make(from: BuildWorld, keys: Array, p_name: String) -> Blueprint:
 		if c.x >= lo.x and c.x < hi.x and c.z >= lo.z and c.z < hi.z and c.y >= lo.y and c.y <= hi.y:
 			b.world.liquids.edit([QuarterTurn.key(k, 0, -lo)], from.liquids.cells[k], {})
 	b.world.add_links(from.links)  # only those with both ends inside
+	for s: Structure in from.structures:
+		if b.world.decor_index(s.mover) >= 0:
+			b.world.structures.append(s.moved(0, -lo, {}, b.world.next_piece_id))
+			b.world.next_piece_id += s.pieces().size()
 	# Surfaces take their age from the air cell in front, so one cell further out.
 	var near := box.grow(C / 2)
 	for c in from.weathering.levels:
@@ -118,6 +122,9 @@ func turn(r: int) -> Turned:
 				Vector3(at.x, p.pos.y, at.y), QuarterTurn.yaw(p.yaw, r), p.pitch_steps, p.roll_steps, p.size, p.paint))
 	w.decor = move_decor(world.decor, r, Vector3i.ZERO)
 	w.add_links(world.links)
+	for s: Structure in world.structures:
+		w.structures.append(s.moved(r, Vector3i.ZERO, {}, w.next_piece_id))
+		w.next_piece_id += s.pieces().size()
 	for k in world.liquids.cells:
 		w.liquids.edit([QuarterTurn.key(k, r)], world.liquids.cells[k], {})
 	for k in world.weathering.levels:
@@ -203,7 +210,7 @@ static func move_markers(markers: Array, r: int, by: Vector3i) -> Array:
 func to_json() -> Dictionary:
 	var save := world.serialize(false)
 	var o := {"format": FORMAT, "version": VERSION, "name": name, "size": [size.x, size.y]}
-	for field: String in ["links", "roomSettings", "weather", "liquids"]:
+	for field: String in ["links", "roomSettings", "weather", "liquids", "structures"]:
 		if save.has(field):
 			o[field] = save[field]
 	for field: String in ["cells", "walls", "pieces", "decor", "roofs", "markers", "mats"]:

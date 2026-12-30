@@ -28,6 +28,14 @@ class Crate:
 	func box() -> AABB:
 		return AABB(pos - Vector3(SIZE / 2, 0, SIZE / 2), Vector3.ONE * SIZE)
 
+	func place() -> Transform3D:
+		return Transform3D(Basis(Vector3.UP, yaw), pos)
+
+	## Do these feet stand on it, when it is at this place?
+	func carries(at: Transform3D, feet: Vector3) -> bool:
+		var p := at.affine_inverse() * feet
+		return absf(p.y - SIZE) < 0.15 and maxf(absf(p.x), absf(p.z)) < SIZE / 2 + 0.1
+
 
 class Crane:
 	var id: int
@@ -61,6 +69,8 @@ var cranes: Array[Crane] = []
 var crates: Array[Crate] = []
 ## Goes up whenever a crate moved.
 var version := 0
+## Whoever stood on a crate that a crane just moved, by place in the list of bodies: where their feet go.
+var riding: Dictionary[int, Vector3] = {}
 var _turning: RotationSim
 var _site: MachineSite
 
@@ -163,12 +173,14 @@ func _send_home(crate: Crate) -> void:
 # ---------- every frame ----------
 ## bodies: the feet of everyone about.
 func update(dt: float, bodies: Array[Vector3] = [], logic: Object = null) -> void:
+	riding.clear()
 	for c in cranes:
 		var wind := _turning.rpm[c.rope] * c.shape.dir[c.shape.axis] / 60 * PER_TURN * dt
 		var swing := _turning.rpm[c.swing] * Vector3.UP.cross(c.shape.dir)[2 - c.shape.axis] / 60 * SWING * dt
 		if wind != 0 or swing != 0:
 			c.why = ""
 			c.landed = false
+			var before := c.load.place() if c.load != null else Transform3D.IDENTITY
 			if wind > 0:
 				_raise(c, wind, bodies)
 			elif wind < 0:
@@ -179,6 +191,9 @@ func update(dt: float, bodies: Array[Vector3] = [], logic: Object = null) -> voi
 				c.off = c.off.move_toward(Vector2.ZERO, dt * 0.3) if not c.landed else c.off
 				c.load.pos = c.load_pos()
 				version += 1
+				for i in bodies.size():
+					if c.load.carries(before, bodies[i]):
+						riding[i] = c.load.place() * (before.affine_inverse() * bodies[i])
 			if c.drop < c.acted - REARM:
 				c.ready = true
 		_grip(c, bodies, logic)
@@ -191,7 +206,8 @@ func _raise(c: Crane, step: float, bodies: Array[Vector3]) -> void:
 	step = minf(step, c.drop - SHORTEST)
 	if c.load != null and _someone(AABB(c.load.box().position + Vector3(0, SIZE - 0.1, 0), Vector3(SIZE, 0.2, SIZE)), bodies):
 		c.why = "someone on the crate"
-	elif c.load != null and step > 0 and _site.clear_way(c.load.pos + Vector3(0, SIZE, 0), Vector3.UP, step + 0.02) < step:
+	# From inside the crate: a game's ray would meet its lid, but never sees the body it starts in.
+	elif c.load != null and step > 0 and _site.clear_way(c.load.box().get_center(), Vector3.UP, SIZE / 2 + step + 0.02) < SIZE / 2 + step:
 		c.why = "something above the crate"
 	else:
 		c.drop -= step
@@ -227,6 +243,11 @@ func _swing(c: Crane, step: float, bodies: Array[Vector3]) -> void:
 		if _someone(box, bodies):
 			c.why = "someone in the way"
 			return
+		var there := Transform3D(Basis(Vector3.UP, c.load.yaw + step), c.load_pos(next)) * c.load.place().affine_inverse()
+		for feet in bodies:
+			if c.load.carries(c.load.place(), feet) and _bumps(there * feet) and not _bumps(feet):
+				c.why = "something beside whoever is on the crate"
+				return
 		var now := c.load.box().grow(-0.02)
 		for crate in crates:
 			if crate != c.load and box.grow(-0.02).intersects(crate.box()) and not now.intersects(crate.box()):
@@ -310,6 +331,12 @@ func _fall_from(at: Vector3, crate: Crate, reach: float) -> float:
 		if other != crate and top <= at.y + LIFT and absf(other.pos.x - at.x) < half and absf(other.pos.z - at.z) < half:
 			free = minf(free, at.y - top)
 	return maxf(free, 0)
+
+
+## Would a body here be inside something of the building?
+func _bumps(feet: Vector3) -> bool:
+	const R := Traps.BODY_RADIUS - 0.08
+	return _site.touches_anything(AABB(feet + Vector3(-R, 0.25, -R), Vector3(2 * R, Traps.BODY_HEIGHT - 0.25, 2 * R)))
 
 
 static func _someone(box: AABB, bodies: Array[Vector3]) -> bool:

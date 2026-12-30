@@ -29,6 +29,7 @@ func _init(main: Main) -> void:
 	m = main
 	visible = false
 	floor_max_angle = deg_to_rad(50)  # stairs are 45 degrees, right at the default limit
+	platform_floor_layers = 0  # Machines moves whoever stands on a moving part
 	floor_block_on_wall = false  # or the edge where stairs meet a floor stops the climb
 	add_child(_body)
 	var shape := CollisionShape3D.new()

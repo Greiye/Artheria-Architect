@@ -28,6 +28,9 @@ static func read(table: Variant) -> BakedSite:
 			site.reaches[id] = d.reach
 		if JsonText.is_num(d.get("swing")):
 			site.swings[id] = d.swing
+		var carried := MovingLoad.from_rows(d.get("carry"))
+		if carried != null:
+			site.loads[id] = carried
 		if RotationParts.is_part(d.type) and NaturalPower.is_natural(RotationParts.PARTS[d.type].kind):
 			site.drives[id] = JsonText.num(d.get("drive", 1.0))  # older files don't say
 		if d.get("floor") is String:

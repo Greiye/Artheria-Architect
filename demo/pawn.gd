@@ -66,6 +66,7 @@ var _floor := 0.5  # height of the floor under it; the body bobs
 var _path := PackedVector3Array()  # corners still ahead
 var _nav: NavGrid  # null = the building changed
 var _stars: Dictionary[int, int] = {}  # room ratings it last chose by
+var _rests := 0  # Movers.rests when _nav was made
 var _shut: Array = []  # machine doors _nav treats as shut
 var _search: Search
 var _seek_again := false  # asked while a search was running
@@ -138,6 +139,13 @@ func put(at: Vector3) -> void:
 	_floor = at.y
 
 
+## Standing on something that moves. A walk goes on from where that takes it.
+func ride(at: Vector3) -> void:
+	position = Vector3(at.x, at.y, at.z)
+	_floor = at.y
+	_since_edit = 0
+
+
 func _ready() -> void:
 	m.rooms.changed.connect(func() -> void:
 		if _nav != null and m.rooms.rooms != null and m.rooms.station_stars() != _stars:
@@ -165,7 +173,8 @@ func seek(auto := false) -> void:
 	if _nav == null:
 		var shut := m.machines.sim.shut_doors()
 		_shut = shut.keys()
-		_nav = NavGrid.new(m.world, [s.from], shut.values())
+		_nav = NavGrid.new(m.world, [s.from], shut.values(), m.machines.loads_now())
+		_rests = m.machines.movers.rests
 	s.nav = _nav
 	_search = s
 	s.task = WorkerThreadPool.add_task(s.run)
@@ -207,7 +216,7 @@ func _process(delta: float) -> void:
 	visible = not m.hidden.hides_point(position) and not m.cutaway.cut.hides(position + Vector3.UP)
 	if _search != null and WorkerThreadPool.is_task_completed(_search.task):
 		_finish_search()
-	if _nav != null and m.machines.sim.shut_doors().keys() != _shut:
+	if _nav != null and (m.machines.movers.rests != _rests or m.machines.sim.shut_doors().keys() != _shut):
 		forget_ways()
 	if _nav == null and _since_edit > SETTLE:
 		if _search == null:

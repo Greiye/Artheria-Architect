@@ -49,6 +49,7 @@ const EXAMPLES := {
 	"workshop": "Workshop: a mixer, a press and a saw bench on one windmill",
 	"bakery": "Bakery: belts carry grain to a millstone, flour to a mixer and dough to a cask",
 	"watermill": "Water mill: a fall, a stream, a windmill to add sails to, and gauges",
+	"hideout": "Hideout: a sliding bookcase, a turning floor and a drawbridge, built from blocks",
 }
 
 var m: Main
@@ -551,8 +552,10 @@ func _machine_tools() -> Array:
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope. Gates join a wire this way: gate to wire, or wire to gate."],
-		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, what a cask holds and when a trap is ready again, and holds a door open until its signal."],
+		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, how far a lift, bearing or piston goes, what a cask holds and when a trap is ready again, and holds a door open until its signal."],
 	]
+	if group[tab] == "Moving":
+		tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
 	if tab == "Power" and group.Power == "Wiring":
 		tools.push_front(wire)
 	elif group[tab] in ["Signals", "Switches"]:
@@ -581,7 +584,8 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
-	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate"]:
+	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate",
+			"mech_bearing", "mech_piston"]:
 		return "Moving"
 	if id == "mech_sail" or RotationParts.is_part(id) and RotationParts.is_source(RotationParts.PARTS[id].kind):
 		return "Sources"

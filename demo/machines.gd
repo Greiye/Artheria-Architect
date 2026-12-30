@@ -30,6 +30,8 @@ var _crates_seen := -1
 func _init(main: Main) -> void:
 	super()
 	m = main
+	lifting.make_load = func(id: int, _load: MovingLoad) -> Node3D:
+		return AttachTool.node_of(m.world.structure_of(id), m.world.thin)
 	harmed.connect(_count)
 	var taper := CylinderMesh.new()  # links narrow towards the part they feed
 	taper.bottom_radius = 1
@@ -72,6 +74,7 @@ func sync() -> void:
 		_link_from = 0
 	_place_links()
 	set_up(m.world, m.is_night())
+	m.picker.movers = movers
 	apply_cut()
 	_crates_seen = -1
 
@@ -147,12 +150,22 @@ func _process(delta: float) -> void:
 		step(delta, [Who.PAWN, Who.PLAYER], [m.pawn.position, m.player.position], 1)
 		if lifted.has(Who.PLAYER) and m.player.velocity.y <= 0.01:
 			m.player.position.y = lifted[Who.PLAYER]
+		if carried.has(Who.PLAYER) and m.player.velocity.y <= 0.01:
+			m.player.position = carried[Who.PLAYER]
 	else:
 		step(delta, [Who.PAWN], [m.pawn.position], 1)
 	if _crates_seen != cranes.version:
 		_crates_seen = cranes.version
 		for crate in cranes.crates:
 			m.picker.move_decor(crate.id, crate.box())
+	if carried.has(Who.PAWN):
+		m.pawn.ride(carried[Who.PAWN])
+
+
+## What bearings and pistons carry and where it is, for NavGrid.
+func loads_now() -> Array:
+	return movers.movers.filter(func(p: Movers.Mover) -> bool: return p.load != null).map(
+			func(p: Movers.Mover) -> Array: return [p.load, Movers.pose(p)])
 
 
 func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> void:
@@ -220,7 +233,7 @@ func _name(id: int) -> String:
 
 ## A rotating part goes on the half-metre grid and snaps to the one it is clicked on.
 func _rotating_target(hit: Picker.Hit) -> Array:
-	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 else null
+	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 and not hit.riding else null
 	if m.tools.id == "mech_sail":
 		return _sail_target(hit, on)
 	var point := hit.point
@@ -516,6 +529,18 @@ func _click_link(id: int, pressed: bool) -> void:
 func _adjust(id: int, shift: bool) -> void:
 	var def := _def(id)
 	var kind := turning.kind_of(id)
+	if Movers.is_carrier(kind) and not shift:
+		var part: Dictionary = m.world.decor_by_id(id)
+		if kind == RotationParts.Kind.PISTON:
+			var stroke := Movers.STROKES[(Movers.STROKES.find(Movers.stroke_of(part)) + 1) % Movers.STROKES.size()]
+			m.world.set_decor_field(id, "rise", stroke)
+			m.say("Piston: goes out %s m. Shift+click turns it round." % String.num(stroke, 1))
+		else:
+			var arc := Movers.ARCS[(Movers.ARCS.find(Movers.arc_of(part)) + 1) % Movers.ARCS.size()]
+			m.world.set_decor_field(id, "arc", arc)
+			m.say("Bearing: turns %s. Shift+click turns it round." % ("on and on" if arc == 360 else "%d degrees%s and stops" % [absi(int(arc)), " to the other side" if arc < 0 else ""]))
+		m.changed()
+		return
 	if kind == RotationParts.Kind.LIFT and not shift:
 		var steps := Movers.RISES
 		var rise := steps[(steps.find(Movers.rise_of(m.world.decor_by_id(id))) + 1) % steps.size()]

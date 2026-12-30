@@ -123,7 +123,7 @@ static func to_json(file: BuildingFile) -> Dictionary:
 		var settings := RoomSettings.new(world)
 		settings.resolve(rooms.list)
 		var hidden := HiddenRooms.new()
-		hidden.update(rooms.list, settings, world.decor)
+		hidden.update(rooms.list, settings, world.decor, world.structures)
 		o["rooms"] = rooms.to_json()
 		hidden.add_to_export(o.rooms, rooms.list, settings)
 	var machines := MachineTable.bake(world)
