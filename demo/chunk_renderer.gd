@@ -9,6 +9,13 @@ var trims := true:
 	set(on):
 		trims = on
 		_cut = NAN  # draw every chunk again
+## Draw door leaves. Off in Play, where PlayDoors has them.
+var leaves := true:
+	set(on):
+		leaves = on
+		for p: SupportGraph.PieceNode in _world.pieces.values():
+			if PlayDoors.is_door(p):
+				_world.dirty_chunks[SupportGraph.chunk_at(p.pos)] = true
 var triangles := 0
 var rebuild_ms := 0.0
 
@@ -38,7 +45,7 @@ func sync(world: BuildWorld, cut: float) -> void:
 		return
 	var start := Time.get_ticks_usec()
 	for chunk in world.dirty_chunks:
-		_show(chunk, MeshBuilder.build_chunk(world, chunk, cut, trims))
+		_show(chunk, MeshBuilder.build_chunk(world, chunk, cut, trims, leaves))
 	world.dirty_chunks.clear()
 	rebuild_ms = (Time.get_ticks_usec() - start) / 1000.0
 

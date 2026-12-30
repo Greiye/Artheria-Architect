@@ -43,11 +43,13 @@ var m: Main
 var tab := "Build"
 var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals"}  ## chosen group per tab
 var hint: Label
+var use_button: Button  ## in Play: what E does here
 var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
 var room_panel: RoomPanel
 var rooms_button: Button
+var cutaway_button: Button
 var dock: PanelContainer
 
 var _cost: Label
@@ -84,6 +86,15 @@ func _ready() -> void:
 	_build_top(root)
 	_build_dock(root)
 	_build_export(root)
+	use_button = button("", m.player.use, "The E key does the same")
+	use_button.visible = false
+	use_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	use_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	use_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	use_button.offset_bottom = -212
+	use_button.add_theme_font_size_override("font_size", 20)
+	use_button.add_theme_stylebox_override("normal", _marked)
+	root.add_child(use_button)
 	var demo := m.machines.demo
 	demo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	demo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -179,11 +190,17 @@ func _build_top(root: Control) -> void:
 	_undo = button("Undo", m.undo, "Ctrl+Z")
 	_redo = button("Redo", m.redo, "Ctrl+Y")
 	_play = button("Play", m.player.toggle,
-			"WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build")
+			"WASD move, Shift sprint, Space jump, E open doors, use levers, pick up or drop, Esc return to build")
 	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
+	cutaway_button = toggle("Cutaway", false, func(on: bool) -> void: m.cutaway.on = on,
+			"See into the room you look at: hides its roof and the walls in front (C). Shift+PgUp/PgDn: next storey")
+	var walls := toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls")
+	var either := ButtonGroup.new()  # one or the other, or neither
+	either.allow_unpress = true
+	for b: Button in [walls, cutaway_button]:
+		b.button_group = either
 	for b: Button in [
-		_undo, _redo,
-		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
+		_undo, _redo, walls, cutaway_button,
 		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
 		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
 		rooms_button,
