@@ -45,6 +45,13 @@ func sync(rooms: Array[Rooms.Room], settings: RoomSettings, near := Vector3.ZERO
 		_draw_room(m[1], m[2], m[3])
 
 
+## Fog over a room that is cut open would hang in the air.
+func apply_cut(cut: Cutaway) -> void:
+	for d: Drawn in _drawn.values():
+		for f in d.fogs:
+			f.visible = not cut.is_above(f.position)
+
+
 func clear() -> void:
 	for shape: int in _drawn.keys():
 		_drop(shape)
