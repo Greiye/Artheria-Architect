@@ -259,11 +259,24 @@ static func scene_of(type: String) -> Dictionary:
 		RotationParts.Kind.PRESS:
 			return {"parts": from_above + [_part(9, type, Vector3(0, -1, 0), Y)],
 				"lines": ["Drive a press from above. The hammer falls once a turn.",
-					"Three blows make a plate.", "It needs a lot of power: a windmill turns two."], "act": both}
+					"Three blows make a plate out of ore.", "It needs a lot of power: a windmill turns two."], "act": both}
 		RotationParts.Kind.MIXER:
 			return {"parts": from_above + [_part(9, type, Vector3(0, -0.5, 0), Y)],
-				"lines": ["Drive a mixer from above.", "The paddles break up the lumps. %d turns make a batch."
+				"lines": ["Drive a mixer from above.", "The paddles stir flour and water into dough. %d turns make a batch."
 					% int(Workshop.TURNS[RotationParts.Kind.MIXER])], "act": both}
+		RotationParts.Kind.PUMP:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["Join a pipe or cask under it and one on top.", "While it turns it lifts what is below: water, lava, acid, grain or ore.",
+					"Either way round. Turn it faster and it lifts more."], "act": wind}
+		RotationParts.Kind.HOSE:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["Hang it over a basin, with a pipe or cask on top.", "Turned one way it drains the basin, the other way it fills it.",
+					"Put a gearshift before it, and a signal floods the room."], "act": wind}
+		RotationParts.Kind.CONVEYOR:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X + Vector3.BACK, X), _part(4, type, X + Vector3.BACK * 2, X),
+						_part(5, type, X + Vector3.FORWARD, X)],
+				"lines": ["Belts in a row turn as one. Any of them can take the shaft.", "They carry grain and ore from a cask behind to one in front, two metres a turn.",
+					"Turn the shaft the other way and they run back."], "act": wind}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
 				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}

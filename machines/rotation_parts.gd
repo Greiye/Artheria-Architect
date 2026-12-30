@@ -12,6 +12,7 @@ enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
 		WINCH, BRIDGE, LIFT,
+		PUMP, HOSE, CONVEYOR,
 		SAWMILL, PRESS, MIXER }
 
 const CELL := 0.5
@@ -46,13 +47,13 @@ const PARTS := {
 	"mech_sensor": {"kind": Kind.SENSOR, "name": "Speed sensor", "w": 0.5, "d": 0.5, "price": 25,
 		"hint": "Sends a signal while its shaft turns. Adjust sets the lowest speed."},
 	"mech_millstone": {"kind": Kind.MILLSTONE, "name": "Millstone", "w": 1.5, "d": 1.0, "price": 60,
-		"load": 4.0, "hint": "Grinds grain. Drive it from above."},
+		"load": 4.0, "hint": "Grinds grain into flour. Drive it from above."},
 	"mech_sawmill": {"kind": Kind.SAWMILL, "name": "Saw bench", "w": 1.5, "d": 1.0, "price": 90,
-		"load": 1.5, "hint": "Saws timber in two. Its shaft runs through, level, so benches can stand in a row."},
+		"load": 1.5, "hint": "Saws timber into planks. Its shaft runs through, level, so benches can stand in a row."},
 	"mech_press": {"kind": Kind.PRESS, "name": "Press", "w": 1.5, "d": 2.0, "price": 110,
-		"load": 3.0, "hint": "Hammers hot metal flat, one blow a turn. Drive it from above."},
+		"load": 3.0, "hint": "Hammers ore into plates, one blow a turn. Drive it from above."},
 	"mech_mixer": {"kind": Kind.MIXER, "name": "Mixer", "w": 1.5, "d": 1.5, "price": 80,
-		"load": 2.0, "hint": "Stirs what is in its vat. Drive it from above."},
+		"load": 2.0, "hint": "Stirs flour and water into dough. Drive it from above."},
 	"mech_saw": {"kind": Kind.SAW, "name": "Saw", "w": 1.0, "d": 0.5, "price": 60,
 		"load": 0.4, "hint": "Cuts whoever touches it while it turns."},
 	"mech_blade": {"kind": Kind.BLADE, "name": "Swinging blade", "w": 0.5, "d": 0.5, "price": 80,
@@ -71,6 +72,12 @@ const PARTS := {
 		"load": 2.0, "hint": "A 2.5 x 4 m deck. Click the side of a bank, just under its top. Turning its shaft raises or lowers it."},
 	"mech_lift": {"kind": Kind.LIFT, "name": "Lift", "w": 0.5, "d": 0.5, "price": 150,
 		"load": 2.0, "hint": "A 2.5 x 2 m platform that carries you up or down as its shaft turns. Adjust sets how high."},
+	"mech_pump": {"kind": Kind.PUMP, "name": "Bucket pump", "w": 0.5, "d": 0.5, "price": 60,
+		"load": 1.0, "hint": "Lifts liquids and goods from the pipe or cask under it to the one on top. Either way round, faster the faster it turns."},
+	"mech_hose": {"kind": Kind.HOSE, "name": "Hose pulley", "w": 0.5, "d": 0.5, "price": 80,
+		"load": 1.0, "hint": "Hangs a leather hose in the basin below. Turned one way it drains it into the pipe or cask on top, the other way it fills it."},
+	"mech_conveyor": {"kind": Kind.CONVEYOR, "name": "Carrying belt", "w": 0.5, "d": 0.5, "price": 8,
+		"load": 0.1, "hint": "Carries goods sideways, two metres a turn. Put several in a row: they turn as one. It takes from a cask behind it and fills one in front."},
 }
 
 
@@ -209,9 +216,10 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 				# Off the end of an axle, carry it on. Off the rim of a cog, mesh with it.
 				if end != null:
 					dir = axis_vector(n_axis)
-				elif is_cog(kind) and is_cog(target.kind):
+				elif is_cog(kind) and is_cog(target.kind) or kind == Kind.CONVEYOR and target.kind == kind:
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.SAWMILL] and dir.y != 0: return {}
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR,
+			Kind.SAWMILL] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre

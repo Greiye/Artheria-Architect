@@ -13,7 +13,7 @@ const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
-	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
+	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric", "Pipes"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, carve a 1 x 1 m hole above it. Ladders stack."
@@ -38,6 +38,8 @@ const EXAMPLES := {
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
 	"workshop": "Workshop: a mixer, a press and a saw bench on one windmill",
+	"bakery": "Bakery: belts carry grain to a millstone, flour to a mixer and dough to a cask",
+	"cistern": "Cistern: a windmill pumps a well dry, and a lever floods a pit",
 }
 
 var m: Main
@@ -262,7 +264,7 @@ func _examples() -> MenuButton:
 	b.text = "Examples"
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (Main.SCENE_KEYS.size() - 1)
+	b.tooltip_text = "Built-in scenes, also the first ten on keys 0 to 9"
 	var names := EXAMPLES.keys()
 	for i in names.size():
 		b.get_popup().add_item("%s  %s" % [i if i < Main.SCENE_KEYS.size() else " ", EXAMPLES[names[i]]])
@@ -416,7 +418,7 @@ func _tools() -> Array:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
 				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, picks what a cask holds, sets when a trap is ready again, and holds a door open until its signal."],
 			]
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
@@ -451,6 +453,8 @@ func _tools() -> Array:
 static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	if id == "mech_dynamo" or id.begins_with("elec_"):
 		return "Electric"
+	if id in [FlowParts.PUMP, FlowParts.HOSE, "mech_conveyor"] or kind == MachineCatalog.Kind.FLOW:
+		return "Pipes"
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"

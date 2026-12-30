@@ -10,7 +10,7 @@ extends Node3D
 signal harmed(id: int, body: int, harm: String, amount: float, first: bool)
 ## A trapdoor starts to open under a body.
 signal dropped(id: int, body: int)
-## A saw bench, press or mixer finished a job: its done-th.
+## A millstone, saw bench, press or mixer finished a job: its done-th.
 signal worked(id: int, done: int)
 
 const Part := MachineCatalog.Kind
@@ -37,6 +37,10 @@ var movers := Movers.new(turning)
 var view := RotationView.new()
 var wiring := ElectricView.new(self)
 var lifting := MoverView.new()
+var flow := FlowSim.new([])
+var piping := FlowView.new(self)
+var goods := Conveyors.new()
+var loads := LoadView.new()
 var traps := TrapView.new(self)
 ## The bodies of this step: any numbers that tell them apart (in a game their instance ids), and where their feet are.
 ## The first safe ones work plates and doors but can't be hurt.
@@ -71,7 +75,7 @@ var _lamp_off := StandardMaterial3D.new()
 
 
 func _init() -> void:
-	for child: Node3D in [_root, view, traps, wiring, lifting]:
+	for child: Node3D in [_root, view, traps, wiring, lifting, piping, loads]:
 		add_child(child)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
@@ -90,6 +94,7 @@ func load_table(table: Variant, night := false, mask := 1) -> bool:
 	baked.mask = mask
 	marks = false
 	set_up(baked, night)
+	flow.start()
 	return true
 
 
@@ -101,9 +106,11 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	sim = LogicSim.new(site, night, sim)
 	turning = RotationSim.new(site.decor, site.links, turning if same else null)
 	mech = MechTraps.new(turning, site, mech if same else null)
-	workshop = Workshop.new(turning)
 	power = ElectricSim.new(site.decor, site.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
+	flow = FlowSim.new(site.decor, site, flow if same else null)
+	goods = Conveyors.new(turning, flow, goods if same else null)
+	workshop = Workshop.new(turning, flow, goods, workshop if same else null)
 	view.rebuild(turning, site.decor, site.links)
 	_shown = -1
 	_root.queue_free()
@@ -114,6 +121,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	traps.clear()
 	wiring.clear()
 	working.clear()
+	piping.clear()
 	for d: Variant in site.decor:
 		var def := MachineCatalog.def_of(d)
 		var box := PartShape.saved_bounds(d)
@@ -134,6 +142,8 @@ func set_up(new_site: MachineSite, night := false) -> void:
 			working.build(_nodes[job.id], job)
 	traps.finish()
 	wiring.finish()
+	piping.finish()
+	loads.rebuild(goods)
 	lifting.rebuild(movers, site.decor, true)
 	marks = marks
 	_show_signals()
@@ -187,6 +197,11 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 		Part.ELECTRIC:
 			wiring.build(root, id, def, d)
 			return
+		Part.FLOW:
+			piping.build(root, id, d)
+			if d.type == "flow_pipe":
+				return
+			lamp_at = Vector3(0, h - 0.03, dp / 2 - 0.02) if d.type == "flow_cask" else Vector3(0, 0.41, 0.17)
 		Part.ROTATING:  # RotationView draws it; here only the lamp of those with a signal
 			if d.type == "mech_dynamo":
 				wiring.build(root, id, def, d)
@@ -301,6 +316,12 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 	if not power.ids.is_empty():
 		power.update(delta, turning, sim)
 		wiring.refresh(delta)
+	if not flow.is_empty():
+		flow.update(delta, turning, sim)
+		piping.refresh()
+	if not goods.rows.is_empty():
+		goods.update(delta)
+		loads.refresh()
 	if sim.count() > 0:
 		_step_signals(delta)
 	traps.refresh(delta)

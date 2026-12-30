@@ -1,7 +1,7 @@
 ## Machines in exported files: a game that reads one must see what the editor shows.
 extends RefCounted
 
-const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop"]
+const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop", "bakery"]
 const BODY := 7
 
 

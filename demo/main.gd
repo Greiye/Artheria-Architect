@@ -5,9 +5,9 @@
 ## C cutaway, Shift+PgUp/PgDn storey up/down while it is on, X makes an automatic doorway plain, F flip,
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|cistern|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --cutaway --rooms --minimal-ui --demo-edit --capture-frames=N
+## --zoom=N --walls-down --cutaway --rooms --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
@@ -26,6 +26,7 @@ var props := PropRenderer.new()
 var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var liquids := LiquidRenderer.new()
+var pools := LivePools.new(self)
 var ghost := Ghost.new()
 var flames := Flames.new()
 var day := DayRig.new()
@@ -52,7 +53,7 @@ var _selected: Rooms.Room
 
 
 func _ready() -> void:
-	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, doors, player,
+	for node: Node in [day, blocks, props, roofs, ground, liquids, pools, ghost, camera, flames, rooms, machines, pawn, doors, player,
 			sites, weather, liquid_tools, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
@@ -98,6 +99,8 @@ func _ready() -> void:
 		camera.look()
 	if args.has("--minimal-ui"):
 		ui.go_minimal()
+	if args.has("--play"):
+		player.play()
 	if args.has("--capture"):
 		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
 
@@ -258,7 +261,7 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-7, 0, 5))
 	elif name == "castle":
 		pawn.put(Vector3(-7, 0, 8))
-	elif name == "workshop":
+	elif name in ["workshop", "bakery"]:
 		pawn.put(Vector3(-2, 0, 4))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
@@ -292,6 +295,12 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "bakery":
+		player.start = Vector3(-1, 0.05, 3)
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play: the grain is ground, mixed with water and carried to the cask on the right.")
 	elif name == "workshop":
 		player.start = Vector3(1.5, 0.05, 3)
 		ui.tab = "Machines"

@@ -7,11 +7,15 @@ uniform vec3 color : source_color;
 uniform vec3 deep : source_color;
 global uniform float cut_y; // walls-down plane, as in building.gdshader
 
+uniform float built_top = 1000000.0; // LivePools: the surface that moves...
+uniform float level = 0.0; // ...and where it is now
+
 varying vec3 wp;
 varying vec3 wn;
 varying float depth;
 
 void vertex() {
+	if (VERTEX.y > built_top - 0.01) VERTEX.y = level;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = NORMAL;
 	depth = COLOR.r;

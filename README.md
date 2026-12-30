@@ -268,9 +268,13 @@ a windmill and a treadwheel that grind grain.
   256 rpm jam and show red. Point at a part with **Use** to read its numbers.
 - **Workshop:** a saw bench cuts a timber in two every 2 turns, a press flattens hot metal with 3
   blows of one turn each, a mixer finishes a batch in 4 turns. Open **Examples > Workshop**: one
-  windmill runs all three, and a lever stops each. They only show their work so far, they take
-  and give no items. `machines/workshop.gd` works out the jobs from the turns made, and
-  `MachineWorks.worked(id, done)` tells when one is finished.
+  windmill runs all three, and a lever stops each.
+- **Goods:** in Play, a machine that a belt, pipe or pump joins takes what it needs and hands on
+  what it makes: grain to flour (millstone), timber to planks, ore to plates, flour and water to
+  dough. It waits when something is missing or its output is full; **Use** says which. One with
+  nothing joined works for show. Open **Examples > Bakery**. Recipes are in
+  `machines/workshop.gd`, stores in `FlowParts.STORES`, and `MachineWorks.worked(id, done)`
+  tells when a job is finished.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
@@ -319,6 +323,35 @@ levers call a lift up the tower.
 - Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
+
+## Pipes and pumps
+
+**Machines > Pipes**. Open **Examples > Cistern** and press Play: a windmill pumps a well into a
+cistern, a lever floods a pit from it, and a hand crank moves grain between two casks.
+
+| Part | What it does |
+|---|---|
+| Pipe | Joins every pipe, valve, cask or pump beside it, also through one solid block. An open end takes from the pool it is in, or pours out |
+| Valve | Open, until a link makes it wait for a signal. Caps a pipe |
+| Bucket pump | Turned by a shaft, lifts from what is under it to what is on top. 20 litres a second per rpm. **Adjust** turns it upside down |
+| Hose pulley | Hangs a hose in the basin below. Turned one way it drains it into what is on top, the other way it fills it. A gearshift before it floods a room on a signal |
+| Carrying belt | Cells in a row turn as one and carry goods, two metres a turn, from a cask behind to one in front, or on to the next belt at a corner. Loads queue when the end is full |
+| Cask | Holds 1,000 litres of water, lava, acid, grain or ore. **Adjust** picks what it starts with. Sends a signal while full |
+
+- Everything runs downhill by itself, but never over a bend above its own surface: that
+  takes a pump. A pipe holds one kind at a time, and kinds never mix.
+- Pools with a pipe in them rise and drain. This happens in Play only: leaving it puts every
+  pool and cask back as built. What runs over a rim or onto open ground is lost. The pawn
+  still walks by the levels as built.
+- Goods only go into casks, not onto the ground.
+- `machines/flow_sim.gd` looks at the ends of each line ten times a second, not at its
+  pipes, and sleeps when nothing moves. `core/basins.gd` measures the pools once, when Play
+  starts. `demo/live_pools.gd` draws them: a new mesh only every half metre of level, a
+  shader moves the surface between.
+- Anything that holds goods is a row in `FlowParts.STORES`. A belt load is 50 litres of one kind
+  (`Conveyors.PARCEL`); 450 moving loads take about 0.1 ms a frame.
+- Saves: decor `flow_*` (cask `holds`, valve `inv`) `mech_pump`, `mech_hose` (`inv`) and `mech_conveyor`. The games do not run
+  pipes yet: they need the basins in the export.
 
 ## Slice status
 
