@@ -218,6 +218,42 @@ func place(keys: Array, mat: String) -> Array[int]:
 	return _commit()
 
 
+## Make a part longer or shorter, as Stretch.Target.to gives it. Returns why it can't be;
+## then nothing has changed.
+func stretch(to: Stretch.Target) -> String:
+	var problem := stretch_problem(to)
+	if problem != "":
+		return problem
+	_begin()
+	if to.decor_id > 0:
+		decor[decor_index(to.decor_id)] = Stretch.part(self, to)
+	else:
+		_set_node(to.key, Stretch.piece(self, to))
+		_settle()
+		if not has(to.key):
+			_rollback()
+			return "It would fall at that length: hold it up nearer its middle, or use a stronger material."
+	_commit()
+	return ""
+
+
+## Why a part can't have this length, as far as that shows without trying.
+func stretch_problem(to: Stretch.Target) -> String:
+	if to.decor_id == 0:
+		var deep := 0.01 if terrain.is_level() else 0.5
+		return "" if Stretch.piece(self, to).corners().all(func(c: Vector3) -> bool:
+			return c.y >= terrain.height_at(c.x, c.z) - deep) else "That is under the ground."
+	var part := Stretch.part(self, to)
+	var held := _anchored(part)
+	for d: Variant in decor:
+		if DecorShape.id_of(d) == to.decor_id or MachineCatalog.def_of(d) == null:
+			continue
+		if RotationParts.clash(part, d):
+			return "Another part is in the way."
+		held = held or _holds(d, part)
+	return "" if held else "Nothing would hold it there."
+
+
 func carve(keys: Array) -> Array[int]:
 	_begin()
 	for k: int in keys:
@@ -228,17 +264,18 @@ func carve(keys: Array) -> Array[int]:
 
 
 ## Returns the piece id, or -1 when nothing held it up.
-func place_piece(def_id: String, mat: String, pos: Vector3, yaw := 0.0, pitch_steps := 0, roll_steps := 0) -> int:
+func place_piece(def_id: String, mat: String, pos: Vector3, yaw := 0.0, pitch_steps := 0, roll_steps := 0,
+		size := Vector3.ZERO) -> int:
 	var id := next_piece_id
 	_begin()
-	_set_node(NodeKey.piece(id), PieceNode.new(Catalog.resolve_piece_id(def_id), mat, pos, yaw, pitch_steps, roll_steps))
+	_set_node(NodeKey.piece(id), PieceNode.new(Catalog.resolve_piece_id(def_id), mat, pos, yaw, pitch_steps, roll_steps, size))
 	next_piece_id = id + 1
 	_settle()
 	_commit()
 	return id if pieces.has(id) else -1
 
 
-## Paint cells and walls a hex colour; null clears.
+## Paint blocks, walls and pieces a hex colour; null clears. They keep their material.
 func paint(keys: Array, hex: Variant) -> void:
 	_begin()
 	for k: int in keys:
@@ -246,6 +283,9 @@ func paint(keys: Array, hex: Variant) -> void:
 			_set_node(k, WallNode.new(walls[k].mat, hex, hex))
 		elif cells.has(k):
 			_set_node(k, CellNode.new(cells[k].mat, hex, cells[k].shape))
+		elif NodeKey.is_piece(k) and has(k):
+			var p := pieces[NodeKey.piece_id(k)]
+			_set_node(k, PieceNode.new(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, p.size, hex))
 	_commit()
 
 
@@ -256,7 +296,7 @@ func replace_material(keys: Array, mat: String) -> void:
 			continue
 		if NodeKey.is_piece(k):
 			var p := pieces[NodeKey.piece_id(k)]
-			_set_node(k, PieceNode.new(p.def_id, mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps))
+			_set_node(k, PieceNode.new(p.def_id, mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, p.size, p.paint))
 		elif k < 0:
 			_set_node(k, WallNode.new(mat, walls[k].paint0, walls[k].paint1))
 		else:
@@ -336,7 +376,7 @@ func _piece_between(k: int, n: int) -> bool:
 			if def.passable or def.kind == "opening":
 				continue
 			var back := p.at.affine_inverse()
-			if AABB(-def.size / 2, def.size).intersects_segment(back * a, back * b):
+			if AABB(-p.size / 2, p.size).intersects_segment(back * a, back * b):
 				return true
 	return false
 
@@ -473,7 +513,7 @@ func _mounted_parts() -> Array[int]:
 func _drop_fallen_machines(r: EditRecord) -> void:
 	var gone: Array[AABB] = []
 	for k in r.before:
-		if r.before[k] != null and not has(k):
+		if r.before[k] != null and (not has(k) or NodeKey.is_piece(k) and node_of(k).box != r.before[k].box):
 			gone.append(r.before[k].box if NodeKey.is_piece(k) else box_of(k))
 	if gone.is_empty() and r.mounted.is_empty():
 		return
@@ -1176,12 +1216,13 @@ func remove_roof(index: int) -> bool:
 	return true
 
 
-func paint_roof(index: int, color: String) -> bool:
+## key: "color" is the covering, "paint" a colour over it, null for none.
+func paint_roof(index: int, color: Variant, key := "color") -> bool:
 	if index < 0 or index >= roofs.size() or not roofs[index] is Dictionary:
 		return false
 	_begin()
 	var next := roofs.duplicate()
-	next[index] = _with_field(next[index], "color", color)
+	next[index] = _with_field(next[index], key, color)
 	roofs = next
 	_commit()
 	return true
@@ -1443,17 +1484,22 @@ func serialize(include_extra := true) -> Dictionary:
 				JsonText.r4(p.pos.z), JsonText.r4(p.yaw)]
 		# Optional: 15-degree steps, then what a reader that doesn't know the id
 		# needs to rebuild it. Old readers stop at the yaw.
-		var special := not def.tags.is_empty() or def.shape != "box"
-		if p.pitch_steps != 0 or p.roll_steps != 0 or special:
+		var special := not def.tags.is_empty() or def.shape != "box" or p.stretched()
+		if p.pitch_steps != 0 or p.roll_steps != 0 or special or p.paint:
 			row.append(p.pitch_steps)
 			row.append(p.roll_steps)
+		var meta := {}
 		if special:
-			var meta := {"tags": def.tags.duplicate() if not def.tags.is_empty() else [def.kind]}
+			meta = {"tags": def.tags.duplicate() if not def.tags.is_empty() else [def.kind]}
 			if def.grip_radius > 0:
 				meta["grip"] = def.grip_radius
 			if def.shape != "box":
 				meta["shape"] = def.shape
-				meta["size"] = [JsonText.r4(def.size.x), JsonText.r4(def.size.y), JsonText.r4(def.size.z)]
+			if def.shape != "box" or p.stretched():
+				meta["size"] = [JsonText.r4(p.size.x), JsonText.r4(p.size.y), JsonText.r4(p.size.z)]
+		if p.paint:
+			meta["paint"] = p.paint
+		if not meta.is_empty():
 			row.append(meta)
 		piece_rows.append(row)
 
@@ -1524,7 +1570,9 @@ func load_save(data: Dictionary) -> String:
 			raw_set(NodeKey.piece(e[0]), PieceNode.new(def_id, mat, Vector3(e[3], e[4], e[5]),
 					JsonText.num(e[6]) if e.size() > 6 else 0.0,
 					int(JsonText.num(e[7])) if e.size() > 7 else 0,
-					int(JsonText.num(e[8])) if e.size() > 8 else 0))
+					int(JsonText.num(e[8])) if e.size() > 8 else 0,
+					Stretch.size_from(def_id, e[9].get("size") if e.size() > 9 and e[9] is Dictionary else null),
+					e[9].get("paint") if e.size() > 9 and e[9] is Dictionary else null))
 	decor = JsonText.list(data.get("decor")).duplicate(true)
 	markers = JsonText.list(data.get("markers")).duplicate(true)
 	roofs = JsonText.list(data.get("roofs")).duplicate(true)

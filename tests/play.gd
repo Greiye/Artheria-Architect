@@ -19,9 +19,10 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _selects, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines, _liquids, _rotating, _traps, _works, _vault, _wires,
-			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
+			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
+			_surfaces, _liquids, _rotating, _traps, _works, _vault, _wires, _castle, _ready_made, _pawn, _rooms,
+			_cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -133,6 +134,7 @@ func _fits_the_window() -> void:
 				wide.append([tab, group])
 	t.check(wide.is_empty(), "panels: every tab fits a 1152 px window %s" % [wide])
 	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
+	t.check(root.get_visible_rect().encloses(ui.budget.get_global_rect()), "panels: the budget meter is on screen")
 	root.size = Vector2i(1280, 720)
 	await _frames(2)
 	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
@@ -148,6 +150,7 @@ func _builds() -> void:
 	t.check(m.blocks.triangles == 12 + 2 * 8, "wall: drawn as one box with a footing on both sides")
 	m.set_details(false)
 	t.check(m.blocks.triangles == 12, "wall: Textures off takes the footing away")
+	t.check(not Surfaces.textured and Surfaces.material.get_shader_parameter("textured") == 0.0, "surfaces: Textures off reaches machine parts")
 	m.set_details(true)
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.is_empty() and m.blocks.chunk_count() == 0, "Ctrl+Z takes the wall away")
@@ -212,6 +215,26 @@ func _lays_floors() -> void:
 	t.check(m.world.cells.size() == before + 64 and m.world.cells.has(NodeKey.cell(0, 6, 0)), "floor: wood lies on the wall tops")
 
 
+func _floor_blocks() -> void:
+	_empty()
+	m.tools.pick(Kind.FLOOR, "floorBlock2")
+	await _click(Vector3(0.7, 0, 0.7))
+	t.check(m.world.cells.size() == 16 and m.world.cells.has(NodeKey.cell(0, -1, 0)), "floor block: one click, flush with the ground")
+	await _click(Vector3(2.7, 0, 0.7))
+	t.check(m.world.cells.size() == 32 and m.world.cells.has(NodeKey.cell(4, -1, 0)), "floor block: the next joins up")
+	await _click(Vector3(2.7, 0, 0.7))
+	t.check(m.world.cells.size() == 32 and m.ui.hint.text.contains("already"), "floor block: not twice in one place")
+
+	_empty()
+	m.tools.pick(Kind.STAMP, "b2")
+	await _click(Vector3(0, 0, 0))
+	var before := m.world.cells.size()
+	m.tools.pick(Kind.FLOOR, "floorBlock1")
+	m.tools.mat = "wood"
+	await _click(Vector3(0.3, 1.75, 1))
+	t.check(m.world.cells.size() == before + 4 and m.world.cells.has(NodeKey.cell(0, 3, 2)), "floor block: carries on from a side")
+
+
 func _edits() -> void:
 	_empty()
 	m.tools.pick(Kind.ROOM, "room")
@@ -220,9 +243,15 @@ func _edits() -> void:
 	var wall := NodeKey.wall(0, 0, -4, 0)
 	var side := m.world.box_of(wall).get_center() + Vector3(0, 0, 0.075)
 	m.tools.pick(Kind.PAINT, "paint")
+	m.ui.refresh_buttons()
+	t.check(m.ui._rows.Color.visible and not m.ui._materials.visible, "paint: offers colours, not materials")
 	m.tools.mat = "brick"
+	m.ui._paints[m.ui.PAINTS.Blue].pressed.emit()
 	await _click(side)
-	t.check(m.world.walls[wall].paint0 == Catalog.materials["brick"].color, "paint: the wall under the cursor")
+	t.check(m.world.walls[wall].paint0 == m.ui.PAINTS.Blue and m.world.walls[wall].mat != "brick", "paint: the wall under the cursor, not its material")
+	m.tools.color = ""
+	await _click(side)
+	t.check(m.world.walls[wall].paint0 == null, "paint: comes off again")
 	m.tools.pick(Kind.REPLACE, "replace")
 	await _click(side)
 	t.check(m.world.walls[wall].mat == "brick", "replace: new material")
@@ -287,6 +316,35 @@ func _selects() -> void:
 	t.check(m.tools.kind == Kind.SELECT, "Esc goes back to Select")
 
 
+func _stretches() -> void:
+	_empty()
+	m.world.place_piece("beam", "wood", Vector3(0, 0.1, 0))
+	m.changed()
+	m.tools.pick(Kind.STRETCH, "stretch")
+	var top := Vector3(0.9, 0.2, 0)
+	await _drag(top, top + Vector3(2.02, 0, 0))
+	var p := m.world.pieces[1]
+	t.check(p.size == Vector3(4, 0.2, 0.2) and p.pos.is_equal_approx(Vector3(1, 0.1, 0)), "stretch: the dragged end moves, the other stays")
+	await _drag(Vector3(-0.9, 0.2, 0), Vector3(0.12, 0.2, 0))
+	t.check(m.world.pieces[1].box.position.is_equal_approx(Vector3(0, 0, -0.1)), "stretch: the other end, shorter")
+	await _key(KEY_Z, true)
+	await _key(KEY_Z, true)
+	t.check(m.world.pieces[1].size.x == 2, "stretch: a drag is one undo step")
+	await _key(KEY_Y, true)
+	m.tools.copy_piece(_at(top))
+	await _click(Vector3(0, 0, 3))
+	t.check(m.world.pieces.size() == 2 and m.world.pieces[2].size.x == 4, "stretch: a copied beam keeps its length")
+	m.tools.pick(Kind.PIECE, "beam")
+	await _click(Vector3(0, 0, 5))
+	t.check(m.world.pieces[3].size.x == 2, "stretch: a new one has the usual length")
+	_empty()
+	m.tools.pick(Kind.PART, "mech_shaft")
+	await _click(Vector3(0.25, 0, 0.25))
+	m.tools.pick(Kind.STRETCH, "stretch")
+	await _drag(Vector3(0.45, 0.35, 0.25), Vector3(1.95, 0.35, 0.25))
+	t.check(m.world.decor.size() == 1 and absf(DecorShape.bounds(m.world.decor[0]).size.x - 2) < 1e-4, "stretch: a shaft")
+
+
 func _furnishes() -> void:
 	_empty()
 	m.tools.height = 2  # low enough to look over the front wall
@@ -296,6 +354,13 @@ func _furnishes() -> void:
 	await _click(Vector3(0, 0, 0))
 	t.check(m.world.decor.size() == 1 and DecorShape.pos_of(m.world.decor[0]).is_equal_approx(Vector3.ZERO),
 			"decor: a table on the floor")
+	m.tools.pick(Kind.PAINT, "paint")
+	m.tools.color = m.ui.PAINTS.Red
+	await _click(Vector3(0.1, 0.78, 0))
+	t.check(m.world.decor[0].get("paint") == m.ui.PAINTS.Red and m.world.walls.values().all(
+			func(n: BuildWorld.WallNode) -> bool: return n.paint0 == null), "paint: a table")
+	await _key(KEY_Z, true)
+	t.check(not m.world.decor[0].has("paint"), "paint: undone")
 	m.tools.pick(Kind.DECOR, "mug")
 	await _click(Vector3(0.2, 0.78, 0.1))
 	t.check(m.world.decor.size() == 2 and absf(m.world.decor[1].pos.y - DecorShape.bounds(m.world.decor[0]).end.y) < 1e-3,
@@ -523,6 +588,37 @@ func _machines() -> void:
 	m.tools.pick(Kind.ADJUST, "adjust")
 	await _click(b)
 	t.check(m.world.decor[1].get("inv") == true, "adjust: a gate is inverted")
+
+
+## The same part or light on a floor, a wall and a ceiling.
+func _surfaces() -> void:
+	_empty({"pitch": 0.35, "dist": 9.0, "target": Vector3(0, 1.2, 0)})
+	var keys := BuilderOps.wall_run_keys(-6, -5, 6, -5, 0, 7, false)  # a back wall with a roof over the room
+	m.world.place(keys + TestRun.block(-6, 6, -4, 6, 7, 2), "iron")
+	m.changed()
+	for tool: Array in [[Kind.PART, "logic_lever"], [Kind.PART, "trap_spikes"], [Kind.PART, "elec_insulator"], [Kind.DECOR, "torch"],
+			[Kind.DECOR, "lantern"], [Kind.DECOR, "banner"]]:
+		var n := m.world.decor.size()
+		m.tools.pick(tool[0], tool[1])
+		await _click(Vector3(0, 0, 0))
+		await _click(Vector3(0, 1.5, -2))
+		await _key(KEY_F)
+		await _click(Vector3(1.5, 0, 0.5))
+		var made: Array = m.world.decor.slice(n)
+		var faces := made.map(func(d: Dictionary) -> String: return d.get("face", BuilderCatalog.decor[d.type].rule if d.type in BuilderCatalog.decor else ""))
+		t.check(faces == ["floor", "wall", "ceiling"], "%s: floor, wall and ceiling by where it is clicked %s" % [tool[1], faces])
+		t.check(made.size() == 3 and absf(DecorShape.bounds(made[2]).end.y - 3) < 0.01, "%s: hangs from the ceiling" % tool[1])
+		await _frames(2)
+		for i in made.size():
+			await _key(KEY_Z, true)
+	m.tools.pick(Kind.PART, "mech_door")
+	await _click(Vector3(0, 1.5, -2))
+	t.check(m.ui.hint.text.contains("only works on a floor"), "door: says that it needs a floor")
+	_empty()
+	m.tools.pick(Kind.PART, "logic_lever")
+	await _key(KEY_F)
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.is_empty() and m.ui.hint.text.contains("no ceiling"), "lever: no ceiling, no lever")
 
 
 func _liquids() -> void:
@@ -862,6 +958,37 @@ func _arrival() -> void:
 		await _frames()
 		if i > 60 and m.pawn._search == null and m.pawn._path.is_empty():
 			return
+
+
+## Ready-made machines: placed, worked and taken apart by hand.
+func _ready_made() -> void:
+	_empty()
+	m.ui.tab = "Machines"
+	m.ui.group.Machines = "Ready-made"
+	m.ui.rebuild_tools()
+	t.check(m.ui._tools().filter(func(tool: Array) -> bool: return tool[0] == Kind.BLUEPRINT).size() == ExampleMachines.ABOUT.size(),
+			"ready-made: a button each")
+	m.tools.pick(Kind.BLUEPRINT, "Hand mill")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.size() == 8 and m.ui.hint.text.contains("Use the crank"), "ready-made: one click places it and says what to do")
+	var of := func(type: String) -> int:
+		return DecorShape.id_of(m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0])
+	m.tools.pick(Kind.USE, "use")
+	await _click(m.picker.box_of_decor(of.call("mech_crank")).get_center())
+	await _frames(10)
+	t.check(absf(m.machines.turning.speed_of(of.call("mech_millstone"))) == 6, "ready-made: the crank turns the stone")
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(m.picker.box_of_decor(of.call("mech_crank")).get_center())
+	t.check(m.world.decor.size() == 7, "ready-made: Carve takes one part out")
+
+	_empty()
+	m.tools.pick(Kind.BLUEPRINT, "Treadwheel saw")
+	await _click(Vector3(0, 0, 0))
+	m.player.toggle()
+	m.player.position = DecorShape.bounds(m.world.decor_by_id(of.call("mech_treadwheel"))).get_center() - Vector3(0, 1.1, 0)
+	await _frames(30)
+	t.check(absf(m.machines.turning.speed_of(of.call("mech_saw"))) == 16, "ready-made: walking in the wheel turns the saw")
+	await _key(KEY_ESCAPE)
 
 
 func _pawn() -> void:
@@ -1245,6 +1372,31 @@ func _climbs() -> void:
 	var ladders: Array = m.world.pieces.values()
 	t.check(ladders.size() == 2 and ladders.all(func(p: BuildWorld.PieceNode) -> bool:
 		return absf(p.pos.z - 0.125) < 1e-3 and absf(p.pos.y - 1) < 1e-3), "ladder: leans on the wall clicked, or beside the floor clicked")
+
+
+func _budget() -> void:
+	_empty()
+	t.check(m.budget.total == 0 and m.ui.budget.text.text == "Build budget 0 / 1,000", "budget: an empty plot is free")
+	m.tools.pick(Kind.DECOR, "chair")
+	await _click(Vector3(1, 0, 1))
+	t.check(m.budget.total == Budget.of_decor("chair"), "budget: placing a chair counts at once (%d)" % m.budget.total)
+	m.undo()
+	t.check(m.budget.total == 0, "budget: undo takes it off")
+	m.ui._show_export()
+	t.check(not m.ui._export_heavy.visible, "budget: no warning at export under the cap")
+	m.world.place(TestRun.block(0, 0, 0, 4, 1, 4), "wood")
+	for i in 100:
+		m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(i % 10, 0.5, i / 10), 0))
+	m.changed()
+	m.ui._show_export()
+	t.check(m.budget.total > Budget.CAP, "budget: many machines go over (%d)" % m.budget.total)
+	t.check(m.ui._export_heavy.visible and m.ui.budget.text.text.contains("slowly"), "budget: over it warns, also at export")
+	await _frames(2)
+	t.check(root.get_visible_rect().encloses(m.ui.budget.get_global_rect()), "budget: the longer warning stays on screen")
+	const PATH := "user://test-heavy.json"
+	t.check(m.export_building(PATH, "Delver"), "budget: over it still exports")
+	DirAccess.remove_absolute(PATH)
+	m.ui._export.hide()
 
 
 func _saves() -> void:

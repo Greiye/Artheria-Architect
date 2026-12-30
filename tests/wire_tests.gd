@@ -53,6 +53,11 @@ static func _power(t: TestRun) -> void:
 	t.check(w.cycle_link(w.decor[3].id, far) == "cable", "wire: a cable can leave from it")
 	s = ElectricSim.new(w.decor, Wires.new(w.decor, w.links).links)
 	t.check(s.live(far), "wire: and carries on")
+	for normal: Vector3 in [Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.RIGHT]:
+		var tile := Wires.entry(Vector3(2.25, 1.25, 3.25), normal)
+		var end := ElectricSim.terminal(tile)
+		t.check(DecorShape.bounds(tile).grow(0.02).has_point(end) and end.distance_to(Vector3(2.25, 1.25, 3.25)) < 0.05,
+				"wire: a cable ends on a tile that faces %s (%s)" % [normal, end])
 
 
 static func _signals(t: TestRun) -> void:
