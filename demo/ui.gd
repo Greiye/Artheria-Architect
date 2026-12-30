@@ -9,7 +9,6 @@ const BUTTON := Color(0.14, 0.17, 0.18, 0.95)
 const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
 const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
-const NOT_YET: Array[String] = ["Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
@@ -283,10 +282,7 @@ func _build_dock(root: Control) -> void:
 	_always(tabs, "Delete", Kind.CARVE, "carve", "Click to delete. What nothing holds up any more falls. Ctrl+Z brings it back.")
 	tabs.add_child(VSeparator.new())
 	for t in TABS:
-		var b := _choice(tabs, t, t, func() -> String: return tab, func(v: String) -> void: tab = v, rebuild_tools)
-		if t in NOT_YET:
-			b.disabled = true
-			b.tooltip_text = "Slice 3"
+		_choice(tabs, t, t, func() -> String: return tab, func(v: String) -> void: tab = v, rebuild_tools)
 	for b in tabs.get_children():
 		b.add_theme_font_size_override("font_size", 14)
 	_groups = _row(left)
@@ -329,6 +325,11 @@ func _build_dock(root: Control) -> void:
 	var w := m.weather
 	_options(right, "Size", {"Small": "small", "Medium": "medium", "Large": "large"}, w, "size")
 	_options(right, "Speed", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, w, "strength")
+	var sizes := {}
+	for size: String in HouseGen.SIZES:
+		sizes["%d x %d m" % [HouseGen.SIZES[size].x / 2, HouseGen.SIZES[size].y / 2]] = size
+	_options(right, "Footprint", sizes, m.houses, "size")
+	_options(right, "Floors", {"1": 1, "2": 2}, m.houses, "floors")
 	_selected = _row(right, 5)
 	for b: Array in [["Delete", m.select.delete, "Delete key"], ["Copy", m.select.copy, "Takes a copy in hand"],
 			["Whole building", m.select.whole_building, "Select everything it belongs to"]]:
@@ -448,6 +449,10 @@ func _tools() -> Array:
 			for i in Terrain.LAYERS.size():
 				var name: String = Terrain.LAYERS[i].name
 				tools.append([Kind.TERRAIN, "paint%d" % i, name, "Drag to paint %s." % name.to_lower()])
+		["Generate", _]:
+			for id: String in HouseGen.THEMES:
+				tools.append([Kind.HOUSE, id, HouseGen.THEMES[id].name,
+						"A whole building with rooms, doors and furniture, different every time. Click to place it, R turns it 90°. Change it like anything you built."])
 	return tools
 
 
@@ -521,12 +526,17 @@ func rebuild_tools() -> void:
 		var trash := button("Delete blueprint", m.sites.trash_blueprint, "Move the selected blueprint to the trash")
 		trash.disabled = m.tools.kind != Kind.BLUEPRINT or not m.sites.blueprints.items.has(m.tools.id)
 		_tool_grid.add_child(trash)
+	if tab == "Generate":
+		_tool_grid.add_child(button("Another one", m.houses.another, "Swap the building in hand for a new one"))
+		var keep := button("Keep as blueprint", m.houses.keep, "Save the building in hand under Blueprints")
+		keep.disabled = m.tools.kind != Kind.HOUSE
+		_tool_grid.add_child(keep)
 	for tool: Array in _tools():
 		var b := button(tool[2], func() -> void:
 			m.tools.pick(tool[0], tool[1])
 			m.say(tool[3])
-			if tab == "Blueprints":
-				rebuild_tools()  # Delete works on the chosen one
+			if tab in ["Blueprints", "Generate"]:
+				rebuild_tools()  # some buttons work on the chosen one
 			else:
 				refresh_buttons())
 		b.custom_minimum_size = Vector2(104, 36)
@@ -546,7 +556,9 @@ func refresh_buttons() -> void:
 	var brush := kind == Kind.TERRAIN
 	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
 	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
-			Kind.WEATHER, Kind.SELECT, Kind.CARVE, Kind.WIRE]
+			Kind.WEATHER, Kind.SELECT, Kind.CARVE, Kind.WIRE, Kind.HOUSE]
+	_rows.Footprint.visible = kind == Kind.HOUSE
+	_rows.Floors.visible = kind == Kind.HOUSE
 	_selected.visible = kind == Kind.SELECT
 	refresh_selection()
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR

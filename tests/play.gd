@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _selects, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault, _wires,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines, _liquids, _rotating, _traps, _works, _vault, _wires,
 			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
 		await part.call()
 	m.free()
@@ -124,8 +124,6 @@ func _fits_the_window() -> void:
 	var wide := []
 	root.size = Vector2i(1152, 648)  # how the project opens
 	for tab: String in BuilderUi.TABS:
-		if tab in BuilderUi.NOT_YET:
-			continue
 		ui.tab = tab
 		for group: String in BuilderUi.GROUPS.get(tab, [""]):
 			ui.group[tab] = group
@@ -469,6 +467,23 @@ func _roofs_and_blueprints() -> void:
 	t.check(not m.world.roof_defs()[1].along_x, "blueprint: R turned it")
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.size() == walls, "blueprint: one undo step")
+
+
+func _generates() -> void:
+	_empty()
+	m.ui.tab = "Generate"
+	m.ui.rebuild_tools()
+	m.tools.pick(Kind.HOUSE, "tenement")
+	m.houses.number = 7
+	var made := m.houses.blueprint()
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.size() == made.world.decor.size() and m.world.walls.size() == made.world.walls.size() and m.world.roof_defs().size() == 1,
+			"generate: one click places a furnished house (%d things in it)" % m.world.decor.size())
+	t.check(m.houses.number == 8 and m.houses.blueprint() != made, "generate: the next one is another house")
+	await _key(KEY_Z, true)
+	t.check(m.world.all_nodes().is_empty() and m.world.decor.is_empty(), "generate: one undo step")
+	m.houses.keep()
+	t.check(m.tools.kind == Kind.BLUEPRINT and m.sites.blueprints.items.has("Burgh tenement"), "generate: kept as a blueprint")
 
 
 func _machines() -> void:

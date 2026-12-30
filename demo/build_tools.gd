@@ -12,6 +12,7 @@ enum Kind {
 	WEATHER,  # WeatherTools
 	SELECT,  # SelectTool
 	WIRE,  # WireTool
+	HOUSE,  # HouseTool makes it, SiteTools places it
 }
 
 const NUDGES := {

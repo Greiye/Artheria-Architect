@@ -38,6 +38,7 @@ var liquid_tools := LiquidTools.new(self)
 var weather := WeatherTools.new(self)
 var select := SelectTool.new(self)
 var wire_tool := WireTool.new(self)
+var houses := HouseTool.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
 var ui := BuilderUi.new(self)
@@ -51,7 +52,7 @@ var _links: Array = []
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, player,
-			sites, weather, liquid_tools, select, wire_tool, tools, reactions, ui]:
+			sites, weather, liquid_tools, select, wire_tool, houses, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
