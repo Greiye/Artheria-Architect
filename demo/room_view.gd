@@ -28,6 +28,7 @@ var hide_above := INF:  ## walls-down height: storeys above it are not drawn
 		hide_above = y
 		_draw_rooms()
 
+var cut: Cutaway = null  ## rooms over the one it opens are not drawn
 var _world: BuildWorld = null
 var _wait := -1.0  # seconds left, below 0 = nothing to do
 var _busy: Rooms = null
@@ -116,6 +117,10 @@ func note() -> String:
 	return "\n".join(rooms.unhoused.slice(0, 3).map(func(h: Array) -> String: return "%s is not in a room: %s" % h))
 
 
+func redraw() -> void:
+	_draw_rooms()
+
+
 func _draw_rooms() -> void:
 	for l in _labels:
 		l.queue_free()
@@ -126,7 +131,7 @@ func _draw_rooms() -> void:
 	var verts := PackedVector3Array()
 	var colors := PackedColorArray()
 	for r in rooms.list:
-		if r.floor_y >= hide_above:
+		if r.floor_y >= hide_above or cut != null and cut.is_above(r.middle() + Vector3.UP * 0.1):
 			continue
 		var color: Color = COLORS.get(r.type.get("id", ""), PLAIN)
 		color.a = 0.45

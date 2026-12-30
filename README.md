@@ -24,7 +24,7 @@ through the shared building-file contract.
   it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
-  walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
+  walls-down, cutaway, textures toggle, cost, Save/Load (build-world v3 JSON),
   Export building (Delver / Iron Sparrow, name/front/district fields).
 - Tests, headless. Import once after a fresh clone and after adding a class:
   - `godot --headless --path . --import`
@@ -98,7 +98,7 @@ that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
 block. Machine doors and portcullises block while shut
 (the pawn waits or goes round, it doesn't work levers); plain door slabs count as
 open. It climbs ladders, but does not jump.
-Capture args: `--segment=N --walls-down --zoom=N
+Capture args: `--segment=N --walls-down --cutaway --zoom=N
 --capture-frames=N`.
 
 ## Rooms
@@ -150,6 +150,26 @@ or set light, fog and sound yourself. A room without a mood looks as before.
 
 The sun, moon, sky and distance haze follow the segment clock (`core/day_cycle.gd`,
 `demo/day_rig.gd`). **Keep daylight** beside the clock holds the sun at 10:00 for building.
+
+## Automatic cutaway
+
+**Cutaway** in the top bar (or C) opens the room the camera looks at: everything above
+its ceiling goes, and whatever stands between you and the room, down to a 35 cm stub.
+Turn the camera and the walls come and go; pan to another room and that one opens; look
+away from the building and it closes. In Play it follows the player. Off by default, and
+it rests while **Walls down** is on.
+
+- Shift+PgUp / PgDn goes a storey up or down. Picking a room in the **Rooms** list goes
+  to that room. Cellars open too, through the ground in front.
+- What is hidden can't be clicked: a click lands on what you see. Furniture goes or stays
+  whole, and what hangs on a wall goes with the wall. Roofs over the room stop casting
+  shadows into it; walls still do.
+- Needs a closed, roofed room (see Rooms). Trees, rotating parts and cables are not cut.
+- `core/cutaway.gd` has the rules, `demo/shaders/cutaway.gdshaderinc` the same ones per
+  pixel: change both. `demo/cut_view.gd` follows the camera. No mesh is rebuilt, and the
+  materials only get the longer shaders (`#ifdef CUTAWAY`) while it is on. On the tavern
+  turning the camera takes about 0.3 ms of script, opening another room about 10 ms once.
+- Capture arg: `--cutaway`.
 
 ## Machines: logic gates and moving doors
 
