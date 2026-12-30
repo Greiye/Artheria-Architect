@@ -166,7 +166,7 @@ func _stamp(hit: Picker.Hit) -> void:
 	if m.tools.kind == Kind.HOUSE:
 		name = m.houses.blueprint().name
 		m.houses.another()
-	m.say("Placed \"%s\"." % name if fell.is_empty() else
+	m.say(("Placed \"%s\". %s" % [name, ExampleMachines.ABOUT.get(name, "")]).strip_edges() if fell.is_empty() else
 			"Placed \"%s\", but %d parts had no support and fell." % [name, fell.size()])
 
 

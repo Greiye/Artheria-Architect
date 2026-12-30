@@ -47,12 +47,11 @@ func _hang(p: SupportGraph.PieceNode) -> Door:
 	var door := Door.new()
 	door.at = p.at
 	door.size = Catalog.pieces[p.def_id].size
-	var tile := BuilderCatalog.tile_for_material(p.mat)
-	var color := BuilderCatalog.color(Catalog.materials[p.mat].color, Color.WHITE)
+	var look := BuilderCatalog.look(p.mat, p.paint)
 	for box: Array in MeshBuilder.leaf_boxes(door.size):
 		var data := MeshData.new()
 		for b: AABB in box:
-			data.box(b, color, Vector2(tile, BuilderCatalog.TILE_LUM[tile]))
+			data.box(b, look[0], look[1])
 		var node := MeshInstance3D.new()
 		node.mesh = data.to_mesh()
 		node.material_override = ChunkRenderer.material

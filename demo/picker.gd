@@ -89,7 +89,11 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 	var from := o + d * skip
 	var box := DecorShape.NONE
 	for id in _world.pieces:
-		var t := _enter(_world.pieces[id].box, from, d) + skip
+		var p := _world.pieces[id]
+		var t := _enter(p.box, from, d) + skip
+		if p.slanted and t < best:  # its box is mostly air
+			var back := p.at.affine_inverse()
+			t = _enter(AABB(-p.size / 2, p.size), back * from, back.basis * d) + skip
 		if t < best and not _cutaway.hides(o + d * t):
 			best = t
 			box = _world.pieces[id].box

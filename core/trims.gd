@@ -112,9 +112,7 @@ static func _arch(m: MeshData, o: Vector3, u: Vector3, n: Vector3, half: float, 
 		outer.append(inner[-1] + Vector2(dir.x / half, dir.y / rise).normalized() * BAND)
 	if wall != null:
 		var paint: Variant = wall.paint0 if wall is SupportGraph.WallNode else wall.paint
-		var css: String = paint if paint is String else Catalog.materials[wall.mat].color
-		var tile := BuilderCatalog.tile_for_color(css) if paint is String else BuilderCatalog.tile_for_material(wall.mat)
-		var fill := [BuilderCatalog.color(css, Color.WHITE), Vector2(tile, BuilderCatalog.TILE_LUM[tile])]
+		var fill := BuilderCatalog.look(wall.mat, paint)
 		for i in ARCH_STEPS:
 			_strip(m, o, u, n, [inner[i], inner[i + 1]], [Vector2(inner[i].x, high), Vector2(inner[i + 1].x, high)],
 					deep, fill, false)

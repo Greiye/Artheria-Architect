@@ -1,5 +1,5 @@
 ## Draws wires: a strip from tile to tile and to every part they touch, bright while
-## there is power or a signal. One draw call.
+## there is power or a signal, else copper or their paint. One draw call.
 class_name WireView
 extends MultiMeshInstance3D
 
@@ -11,6 +11,7 @@ const HIGH := 0.03
 var _wires: Wires
 var _tile_of := PackedInt32Array()  # by instance
 var _at: Array[Transform3D] = []
+var _idle: Dictionary[int, Color] = {}  # by tile: its paint
 var _bits := 0
 var _seen := Vector2i(-1, -1)
 var _cut := INF
@@ -33,12 +34,16 @@ func rebuild(wires: Wires, site: MachineSite) -> void:
 	_wires = wires
 	_tile_of.clear()
 	_at.clear()
+	_idle.clear()
 	_seen = Vector2i(-1, -1)
 	var normals: Dictionary[int, Vector3] = {}
 	for d: Variant in site.decor:
 		var id := PartShape.id_of(d)
 		if wires.run_of.has(id):
 			normals[id] = Wires.normal_of(d)
+			var paint := Surfaces.paint_of(d)
+			if paint.a > 0:
+				_idle[id] = Color(paint.srgb_to_linear(), 0)
 			_add(id, wires.boxes[id].get_center(), wires.boxes[id].get_center(), normals[id], WIDE * 1.7)
 	for pair in wires.joints:
 		var a := wires.boxes[pair.x].get_center()
@@ -94,7 +99,7 @@ func refresh(power: ElectricSim, sim: LogicSim) -> void:
 		for tile in run.tiles:
 			on[tile] = lit
 	for i in _tile_of.size():
-		multimesh.set_instance_color(i, LIVE if on[_tile_of[i]] else COPPER)
+		multimesh.set_instance_color(i, LIVE if on[_tile_of[i]] else _idle.get(_tile_of[i], COPPER))
 
 
 func is_lit(tile: int, power: ElectricSim, sim: LogicSim) -> bool:
