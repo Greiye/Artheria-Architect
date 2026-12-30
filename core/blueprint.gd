@@ -115,7 +115,7 @@ func turn(r: int) -> Turned:
 	for p: BuildWorld.PieceNode in world.pieces.values():
 		var at := QuarterTurn.point(p.pos.x, p.pos.z, r)
 		w.raw_set(NodeKey.piece(w.next_piece_id), BuildWorld.PieceNode.new(p.def_id, p.mat,
-				Vector3(at.x, p.pos.y, at.y), QuarterTurn.yaw(p.yaw, r), p.pitch_steps, p.roll_steps))
+				Vector3(at.x, p.pos.y, at.y), QuarterTurn.yaw(p.yaw, r), p.pitch_steps, p.roll_steps, p.paint))
 	w.decor = move_decor(world.decor, r, Vector3i.ZERO)
 	w.add_links(world.links)
 	for k in world.liquids.cells:

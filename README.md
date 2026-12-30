@@ -59,12 +59,41 @@ the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
 - `core/prop_models.gd` lists every model's size and is generated: after adding or
-  changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
+  changing a GLB run `node tools/texture-props.mjs && node tools/gen-prop-table.mjs`. A test compares the two.
 - `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
 - Licences: `assets/props/CREDITS.md`.
+
+## Textures
+
+Blocks, pieces and roofs use the Delta atlas. Machine parts, furniture and ground use
+`machines/surfaces.png`: 20 grey 64 px tiles in 32 KB (wood, metal, stone, cloth, symbols
+for the gates and so on) that vary the colour under them.
+
+- A mesh names its tile in its vertex colour's alpha, so all still machine blocks share
+  one material, and equal blocks share a mesh. `MachineWorks._block` picks the tile from the
+  colour (`Surfaces._made_of`) unless told otherwise: a new part gets its texture by itself.
+- `node tools/gen-surfaces.mjs` draws the sheet. `node tools/texture-props.mjs` gives furniture
+  models their tiles; run it after making or changing one.
+- **Textures** in the top bar turns all of it off.
+
+### Paint
+
+**Edit > Paint** gives a block, wall, piece, roof, furniture or machine part a colour of its own;
+its material, texture, strength and cost stay. *No paint* takes it off, and Replace changes the
+material under it.
+
+- It is a `paint: "#rrggbb"` field on the part (blocks and walls: as before), so undo,
+  saves, blueprints and exports carry it. `BuildTools.paint_at` is the one way in.
+- In the building mesh a negative brightness in `uv.y` marks painted faces: the shader then
+  takes only light and dark from the tile (`BuilderCatalog.look`). Paint in exactly a material's colour
+  still looks like that material, as saves from before expect.
+- `Surfaces.repaint` recolours a copy of a machine or furniture mesh, shared by all parts of the same
+  type and colour. Metal fittings, leaves, fire and symbols keep theirs, unless the part is mostly metal.
+  Unpainted parts cost nothing extra.
+- A slab that copies its floor (hidden plate, trapdoor) takes the floor's paint instead.
 
 ## Furniture stations + segment pawn
 
@@ -184,7 +213,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
   `time`), links are the optional world field `links`: `[from, to]` or
-  `[from, to, "reset"]`, by decor id. The games do not run machines yet.
+  `[from, to, "reset"]`, by decor id. 
 
 ## Liquids: water, lava, acid
 
@@ -269,7 +298,7 @@ a windmill and a treadwheel that grind grain.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
-  `[from, to, "belt"]`. The games do not run machines yet.
+  `[from, to, "belt"]`. 
 - `machines/rotation_parts.gd` has the part table and placement, `machines/rotation_sim.gd`
   solves a network only when something in it changes, and `machines/rotation_view.gd`
   spins everything on the GPU.
@@ -387,7 +416,7 @@ Support is updated only around an edit: on the tavern, placing and undoing an
 880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
 on a worker thread. Colliders are made when Play starts, not on every edit.
 
-**Next:** machines in exported files and the games, pawn builder; slice 4 walk mode.
+**Next:** pawn builder; slice 4 walk mode.
 
 ## Export contract
 
@@ -425,6 +454,8 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - Link ports: none = signal, `reset`, `belt`, `cable`, `rope`.
 - In Godot, `MachineWorks.load_table(table)` builds and `step` runs it; `harmed` says who
   a trap hurt and how much. What that does to them is up to the game.
+- `MachineWorks` says what can be heard: `heard` for single noises, `droned` for those
+  that run on. It plays nothing itself.
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
 

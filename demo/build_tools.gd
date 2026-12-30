@@ -35,6 +35,7 @@ var m: Main
 var kind := Kind.WALL
 var id := "wall"
 var mat := "plaster"
+var color := "#b8322a"  ## of the paint tool; "" takes paint off
 var height := 3  ## metres
 var thin := true
 # In 15-degree steps; stamps, roofs and blueprints use quarter turns of the yaw.
@@ -255,10 +256,11 @@ func _use(hit: Picker.Hit) -> void:
 						BuilderCatalog.decor[id].rule, "Point at a floor."))
 				return
 			m.world.place_decor(BuilderOps.decor_json(id, spot.pos, spot.yaw))
-		Kind.PAINT when hit.roof >= 0:
+		Kind.PAINT:
+			if not paint_at(hit, color):
+				return
+		Kind.REPLACE when hit.roof >= 0:
 			m.world.paint_roof(hit.roof, RoofDef.color_for(mat))
-		Kind.PAINT when node:
-			m.world.paint([hit.key], Catalog.materials[mat].color)
 		Kind.REPLACE when node:
 			m.world.replace_material([hit.key], mat)
 		Kind.CARVE when hit.decor_id > 0:
@@ -272,6 +274,24 @@ func _use(hit: Picker.Hit) -> void:
 		_:
 			return
 	m.changed()
+
+
+## Give whatever was hit a colour of its own; its material and texture stay. "" takes the
+## paint off. False when there is nothing to paint.
+func paint_at(hit: Picker.Hit, css: String) -> bool:
+	var paint: Variant = css if css != "" else null
+	if hit.decor_id > 0:
+		var type := DecorShape.type_of(m.world.decor_by_id(hit.decor_id))
+		if type in ["logic_hidden_plate", "trap_trapdoor"]:
+			m.say("This part hides in the floor. Paint the floor instead.")
+			return false
+		return m.world.set_decor_field(hit.decor_id, "paint", paint)
+	if hit.roof >= 0:
+		return m.world.paint_roof(hit.roof, paint, "paint")
+	if hit.key == Picker.NOTHING:
+		return false
+	m.world.paint([hit.key], paint)
+	return true
 
 
 # ---------- targets ----------
@@ -454,6 +474,8 @@ func show_ghost() -> void:
 		Kind.DECOR:
 			var spot := decor_spot(hit)
 			m.ghost.show_decor(id, spot.pos, spot.yaw, spot.ok)
+		Kind.PAINT when hit.decor_id > 0:
+			m.ghost.show_box(m.picker.box_of_decor(hit.decor_id).grow(0.01), true)
 		Kind.CARVE when hit.liquid != Picker.NOTHING:
 			m.ghost.show_box(m.world.liquids.box_of(hit.liquid).grow(0.005), false)
 		_ when hit.key != Picker.NOTHING:  # paint, replace, carve

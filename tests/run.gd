@@ -21,6 +21,8 @@ const SUITES := {
 	"electric": preload("electric_tests.gd"),
 	"movers": preload("mover_tests.gd"),
 	"table": preload("table_tests.gd"),
+	"surfaces": preload("surface_tests.gd"),
+	"paint": preload("paint_tests.gd"),
 	"mood": preload("mood_tests.gd"),
 	"hidden": preload("hidden_room_tests.gd"),
 	"cutaway": preload("cutaway_tests.gd"),
