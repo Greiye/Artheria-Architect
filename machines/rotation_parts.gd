@@ -11,11 +11,13 @@ extends RefCounted
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
-		WINCH, BRIDGE, LIFT }
+		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
 const CRANK_SECONDS := 4.0
+const UP := Vector3.UP
+const AXLE := 1.25  ## metres from the feet of a worker, or of a crane, to the axle
 const SENSOR_STEPS: Array[float] = [0.0, 8.0, 16.0, 32.0, 64.0]
 
 ## w: size across the axle, d: size along it, in metres.
@@ -64,6 +66,13 @@ const PARTS := {
 		"load": 2.0, "hint": "A 2.5 x 4 m deck. Click the side of a bank, just under its top. Turning its shaft raises or lowers it."},
 	"mech_lift": {"kind": Kind.LIFT, "name": "Lift", "w": 0.5, "d": 0.5, "price": 150,
 		"load": 2.0, "hint": "A 2.5 x 2 m platform that carries you up or down as its shaft turns. Adjust sets how high."},
+	"mech_worker": {"kind": Kind.WORKER, "name": "Worker", "w": 0.5, "d": 0.5, "price": 40,
+		"rpm": 16.0, "power": 24.0, "hint": "Someone who turns a crank all day, or only while a linked signal is on. Click a treadwheel to have them walk in it."},
+	# What a worker becomes on a treadwheel; not in the palette.
+	"mech_walker": {"kind": Kind.WALKER, "name": "Worker in a treadwheel", "w": 0.5, "d": 0.5, "price": 40,
+		"hint": "Walks in the treadwheel."},
+	"mech_crane": {"kind": Kind.CRANE, "name": "Crane", "w": 1.5, "d": 1.5, "price": 180,
+		"load": 1.0, "hint": "One axle winds its rope, the one across it swings the boom. The tongs grab a crate they come down on and let go where it lands, or follow a linked signal. Adjust sets the boom's length."},
 }
 
 
@@ -81,6 +90,7 @@ class Shape:
 	var dir: Vector3       # the front, along the axle
 	var axis: int          # 0 x, 1 y, 2 z
 	var size: Vector3
+	var face: Vector3      # where a worker looks: across the axle
 	var ends: Array = []   # [point, axis, side, factor]: end speed = factor * speed of that side
 
 
@@ -89,11 +99,21 @@ static func is_part(type: Variant) -> bool:
 
 
 static func takes_signal(kind: int) -> bool:
-	return kind == Kind.CLUTCH or kind == Kind.GEARSHIFT
+	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE]
+
+
+## Parts with two shafts that can turn at different speeds.
+static func has_two_shafts(kind: int) -> bool:
+	return kind == Kind.CLUTCH or kind == Kind.GEARSHIFT or kind == Kind.CRANE
+
+
+## Parts that need the floor under their feet; a shaft alone doesn't carry them.
+static func stands(type: Variant) -> bool:
+	return type == "mech_worker" or type == "mech_crane"
 
 
 static func is_source(kind: int) -> bool:
-	return kind == Kind.CRANK or kind == Kind.TREADWHEEL or kind == Kind.WINDMILL
+	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WINDMILL, Kind.WORKER]
 
 
 static func is_cog(kind: int) -> bool:
@@ -135,6 +155,15 @@ static func shape_of(decor: Dictionary) -> Shape:
 		Kind.RAM, Kind.DYNAMO: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
 		Kind.MILLSTONE, Kind.CRUSHER: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
+		Kind.WORKER:
+			s.face = s.dir.cross(UP) * (-1.0 if decor.get("left", false) else 1.0)
+			s.ends = [[axle(s) - s.dir * 0.25, s.axis, 0, 1.0]]
+		Kind.WALKER: s.face = s.dir.cross(UP)
+		Kind.CRANE:  # the rope's axle along the front, the boom's across it
+			var side := UP.cross(s.dir)
+			for way: float in [-0.75, 0.75]:
+				s.ends.append([axle(s) + s.dir * way, s.axis, 0, 1.0])
+				s.ends.append([axle(s) + side * way, 2 - s.axis, 1, 1.0])
 		Kind.CLUTCH, Kind.GEARSHIFT:
 			s.ends = [[s.centre - a * 0.25, s.axis, 0, 1.0], [s.centre + a * 0.25, s.axis, 1, 1.0]]
 		Kind.GEARBOX:
@@ -150,12 +179,19 @@ static func shape_of(decor: Dictionary) -> Shape:
 	return s
 
 
+## The middle of the axle a worker turns, or of the two in a crane.
+static func axle(s: Shape) -> Vector3:
+	return s.centre + UP * 0.5 if s.kind == Kind.CRANE else s.centre + UP * 0.25 + s.face * 0.25
+
+
 # ---------- placing ----------
 static func json(type: String, centre: Vector3, dir: Vector3) -> Dictionary:
 	var def: Dictionary = PARTS[type]
 	var up := dir.y != 0
 	var half: Vector3 = Vector3.ONE * def.w / 2.0
 	half[1 if up else 0 if dir.x != 0 else 2] = def.d / 2.0
+	if def.kind == Kind.WORKER or def.kind == Kind.WALKER:
+		half = dir.abs() * 0.25 + dir.cross(UP).abs() * (0.5 if def.kind == Kind.WORKER else 0.35) + UP * (1.0 if def.kind == Kind.WORKER else 0.9)
 	var d := {
 		"type": type, "r": 0,
 		"pos": JsonText.xyz(centre - Vector3(0, half.y, 0)),
@@ -187,6 +223,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		for e: Array in target.ends:
 			if e[1] == n_axis and (e[0] - target.centre).dot(n) > 0.0: end = e[0]
 		if end != null: point = end
+	if stands(type): return _stand(type, point, n, turn, target, end)
 	match kind:
 		Kind.MILLSTONE, Kind.CRUSHER: dir = Vector3.UP
 		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK, Kind.RAM, Kind.BOULDER, Kind.DYNAMO:
@@ -227,6 +264,26 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 	return json(type, centre, dir)
 
 
+## A worker or crane on the floor clicked, or on its floor at the end of an axle.
+static func _stand(type: String, point: Vector3, n: Vector3, turn: int, target: Shape, end: Variant) -> Dictionary:
+	var worker := type == "mech_worker"
+	if worker and target and target.kind == Kind.TREADWHEEL:
+		var feet := target.centre + Vector3.DOWN * 1.15 + target.dir * 0.08
+		return json("mech_walker", feet + UP * 0.9, target.dir)
+	if end != null and n.y == 0:
+		if worker:
+			var face := n.cross(UP) * (-1.0 if turn % 2 else 1.0)
+			var at_axle := json(type, end + n * 0.25 - UP * 0.25 - face * 0.25, n)
+			if turn % 2: at_axle.left = true
+			return at_axle
+		return json(type, end + n * 0.75 - UP * 0.5, n if turn % 2 == 0 else UP.cross(n))
+	if n.y <= 0: return {}
+	var dir: Vector3 = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
+	var cell := Vector3(floorf(point.x / CELL), floorf((point.y + 0.05) / CELL + 1e-4), floorf(point.z / CELL)) * CELL
+	var middle := cell + Vector3(0.25, 0, 0.25)
+	return json(type, middle + dir.cross(UP) * 0.25 + UP, dir) if worker else json(type, middle + UP * 0.75, dir)
+
+
 ## Half the space a part claims on the grid. A windmill only counts its hub.
 static func reach(kind: Kind, axis: int) -> Vector3:
 	var across := 0.25
@@ -251,11 +308,17 @@ static func reach(kind: Kind, axis: int) -> Vector3:
 ## The box that must touch the building, the ground or another held part.
 static func hold_box(decor: Dictionary) -> AABB:
 	var s := shape_of(decor)
-	var r := reach(s.kind, s.axis)
+	var r := s.size / 2 if s.kind in [Kind.WORKER, Kind.WALKER, Kind.CRANE] else reach(s.kind, s.axis)
 	if s.kind == Kind.SHAFT: r[s.axis] = s.size[s.axis] / 2
 	var box := AABB(s.centre - r, r * 2)
 	if s.kind == Kind.WINDMILL: box = box.merge(AABB(s.centre - s.dir * 0.5 - r, r * 2))
 	return box
+
+
+## The box that must touch the floor, for a part that stands.
+static func foot_box(decor: Dictionary) -> AABB:
+	var box := bounds_of(decor)
+	return AABB(box.position + Vector3(0.1, 0, 0.1), Vector3(box.size.x - 0.2, 0.1, box.size.z - 0.2))
 
 
 ## The boxes a part fills, for clicking and for keeping others out.
@@ -288,6 +351,8 @@ static func clash(a: Dictionary, b: Dictionary) -> bool:
 	var other := is_part(b.type)
 	var sa := shape_of(a)
 	var sb: Shape = shape_of(b) if other else null
+	if other and (sa.kind == Kind.WALKER and sb.kind == Kind.TREADWHEEL or sa.kind == Kind.TREADWHEEL and sb.kind == Kind.WALKER):
+		return false
 	if other and is_cog(sa.kind) and is_cog(sb.kind) and sa.axis == sb.axis \
 			and absf(sa.centre[sa.axis] - sb.centre[sa.axis]) < 0.1:
 		var radii := (0.25 if sa.kind == Kind.COG else 0.5) + (0.25 if sb.kind == Kind.COG else 0.5)
@@ -319,6 +384,15 @@ static func belt_problem(a: Dictionary, b: Dictionary) -> String:
 	if far > MAX_BELT: return "A belt reaches %d m at most" % int(MAX_BELT)
 	if far < 0.9: return "The pulleys are too close"
 	return ""
+
+
+## The treadwheel a walker is in, or 0.
+static func wheel_of(walker: Dictionary, decor: Array) -> int:
+	var feet := bounds_of(walker).get_center()
+	feet.y = bounds_of(walker).position.y
+	for d: Variant in decor:
+		if PartShape.type_of(d) == "mech_treadwheel" and worker_zone(d).has_point(feet): return PartShape.id_of(d)
+	return 0
 
 
 ## Where someone's feet must be to work a treadwheel.

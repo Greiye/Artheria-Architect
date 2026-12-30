@@ -448,6 +448,9 @@ func remove_decor(id: int) -> bool:
 		return false
 	_begin()
 	_drop_decor(i)
+	for k in range(decor.size() - 1, -1, -1):  # whoever walked in a treadwheel goes with it
+		if DecorShape.type_of(decor[k]) == "mech_walker" and RotationParts.wheel_of(decor[k], decor) == 0:
+			_drop_decor(k)
 	_commit()
 	return true
 
@@ -486,11 +489,16 @@ func set_room_settings(list: Array) -> void:
 ## Is this part on the ground, against a block, wall or piece, or a rotating part
 ## that joins on to another?
 func mounted(part: Variant) -> bool:
+	if RotationParts.stands(DecorShape.type_of(part)):
+		return _anchored(part)
 	return _anchored(part) or decor.any(func(d: Variant) -> bool: return _holds(d, part))
 
 
 func _anchored(part: Variant) -> bool:
-	var box := _hold_box(part)
+	var type := DecorShape.type_of(part)
+	if type == "mech_walker":
+		return false  # the wheel carries them
+	var box := RotationParts.foot_box(part) if RotationParts.stands(type) else _hold_box(part)
 	return DecorShape.has_bounds(box) and (box.position.y <= terrain.highest_under(box) + 0.05
 			or touches_anything(box))
 
@@ -535,7 +543,7 @@ func _drop_fallen_machines(r: EditRecord) -> void:
 			var box := _hold_box(decor[i]).grow(PAD)
 			held = box.intersects(around) and gone.any(func(b: AABB) -> bool: return box.intersects(b))
 		if held and not _anchored(decor[i]):
-			if RotationParts.is_part(decor[i].type):
+			if RotationParts.is_part(decor[i].type) and not RotationParts.stands(decor[i].type):
 				loose.append(decor[i])
 			else:
 				_drop_decor(i)

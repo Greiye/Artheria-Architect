@@ -43,11 +43,14 @@ var turning := RotationSim.new([])
 var mech := MechTraps.new(turning)
 var power := ElectricSim.new([])
 var movers := Movers.new(turning)
+var cranes := Cranes.new(turning)
 var view := RotationView.new()
 var wiring := ElectricView.new(self)
 var wires := Wires.new([], [])
 var wire_view := WireView.new()
 var lifting := MoverView.new()
+var hoisting := CraneView.new()
+var crew := WorkerView.new()
 var traps := TrapView.new(self)
 ## The bodies of this step: any numbers that tell them apart (in a game their instance ids), and where their feet are.
 ## The first safe ones work plates and doors but can't be hurt.
@@ -86,7 +89,7 @@ var _lamp_off := StandardMaterial3D.new()
 
 
 func _init() -> void:
-	for child: Node3D in [_root, view, traps, wiring, wire_view, lifting]:
+	for child: Node3D in [_root, view, traps, wiring, wire_view, lifting, hoisting, crew]:
 		add_child(child)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
@@ -115,10 +118,11 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	site = new_site
 	wires = Wires.new(site.decor, site.links)
 	sim = LogicSim.new(site, night, sim, wires.links)
-	turning = RotationSim.new(site.decor, site.links, turning if same else null)
+	turning = RotationSim.new(site.decor, wires.links, turning if same else null)
 	mech = MechTraps.new(turning, site, mech if same else null)
 	power = ElectricSim.new(site.decor, wires.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
+	cranes = Cranes.new(turning, site.decor, wires.links, site, cranes if same else null)
 	view.rebuild(turning, site.decor, site.links)
 	_shown = -1
 	_root.queue_free()
@@ -154,6 +158,8 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	wiring.finish()
 	wire_view.rebuild(wires, site)
 	lifting.rebuild(movers, site.decor, true)
+	hoisting.rebuild(cranes, true, site.decor)
+	crew.rebuild(turning, site.decor)
 	marks = marks
 	_show_signals()
 	wire_view.refresh(power, sim)
@@ -201,10 +207,12 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 		Part.ELECTRIC:
 			wiring.build(root, id, def, d)
 			return
+		Part.LOAD:  # CraneView draws and moves it
+			return
 		Part.ROTATING:  # RotationView draws it; here only the lamp of those with a signal
 			if d.type == "mech_dynamo":
 				wiring.build(root, id, def, d)
-			if def.has_input or def.has_output:
+			if (def.has_input or def.has_output) and not RotationParts.PARTS[d.type].kind in [RotationParts.Kind.WORKER, RotationParts.Kind.WALKER]:
 				_lamps[id] = _block(root, Vector3(0.09, 0.05, 0.09), Vector3(0, box.size.y - 0.04, 0), IRON)
 			return
 		Part.DOOR:  # hinged on the left edge, swings towards the front
@@ -315,6 +323,10 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 		view.refresh()
 		mech.update(delta)
 		_lift(delta)
+		crew.refresh()
+		if not cranes.cranes.is_empty():
+			cranes.update(delta, feet, sim)
+			hoisting.refresh()
 	if not power.ids.is_empty():
 		power.update(delta, turning, sim)
 		wiring.refresh(delta)

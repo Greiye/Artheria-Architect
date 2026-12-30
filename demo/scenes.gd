@@ -16,6 +16,7 @@ const VIEWS := {
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
+	"cranes": {target = Vector3(0.5, 1.8, 0.5), dist = 17.0, yaw = 0.35, pitch = 0.42},
 	"fourstory": {target = Vector3(0, 5.5, 0), dist = 27.0, yaw = 0.55, pitch = 0.45},
 	"pools": {target = Vector3(0, 1, 0), dist = 21.0, yaw = 0.3, pitch = 0.75},
 	"temple": {target = Vector3(0, 6, 2), dist = 46.0, yaw = PI, pitch = 0.2},
@@ -32,6 +33,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
+		"cranes": ["Crane yard", _cranes],
 		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
@@ -410,6 +412,43 @@ static func _castle(w: BuildWorld) -> void:
 	var either := w.place_decor(MachineCatalog.part_json("logic_xor", Vector3(3, 6, 1), 0, true))
 	for l: Array in [[winch, gate], [night, night_shift], [low, either], [high, either], [either, lift_shift]]:
 		w.cycle_link(l[0], l[1])
+
+
+## Four workers on a crane, each with a lever: two wind the rope down and up, two swing
+## the boom. One crate stands ready under the boom, a stone deck takes the crates. Behind,
+## a worker in a treadwheel grinds grain.
+static func _cranes(w: BuildWorld) -> void:
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var fill := func(x0: int, x1: int, y0: int, y1: int, z0: int, z1: int) -> void:
+		var keys := []
+		for x in range(x0, x1):
+			for y in range(y0, y1):
+				for z in range(z0, z1):
+					keys.append(NodeKey.cell(x, y, z))
+		w.place(keys, "stone")
+	fill.call(-3, 4, 0, 2, -9, -5)  # the deck
+	fill.call(-4, 5, 0, 3, 9, 10)  # the wall with the levers
+	var crane := RotationParts.json("mech_crane", Vector3(0.25, 0.75, 0.25), X)
+	w.place_decor(crane)
+	var workers := []
+	for n: Vector3 in [-X, X, -Z, Z]:
+		workers.append(w.place_decor(RotationParts.place("mech_worker", Vector3(0.25, 1.25, 0.25) + n * 0.75, n, 0, crane)))
+	for i in 4:
+		var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(-1.25 + i, 0.9, 5), 0, true))
+		w.cycle_link(lever, workers[i])
+	for at: Vector3 in [Vector3(3.25, 0, 0.25), Vector3(2.75, 0, 2.75), Vector3(4.5, 0, 1.5)]:
+		w.place_decor(MachineCatalog.part_json("mech_crate", at, 0))
+
+	const WHEEL := Vector3(-5.75, 1.25, 0.5)
+	var wheel := RotationParts.json("mech_treadwheel", WHEEL, Z)
+	w.place_decor(wheel)
+	w.place_decor(RotationParts.place("mech_worker", WHEEL, X, 0, wheel))
+	for z: float in [0.25, 0.75]:
+		w.place_decor(RotationParts.json("mech_shaft", WHEEL - Z * (z + 0.5), Z))
+	w.place_decor(RotationParts.json("mech_gearbox", WHEEL - Z * 1.75, X))
+	w.place_decor(RotationParts.json("mech_millstone", WHEEL - Z * 1.75 - Y * 0.75, Y))
 
 
 ## The drowned temple of Artheria: Delver's first room, from its landing to its front.

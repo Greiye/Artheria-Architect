@@ -24,6 +24,7 @@ var _preview := MeshInstance3D.new()
 var _link_from := 0
 var _why_not := ""  # a trapdoor doesn't fit
 var _playing := false
+var _crates_seen := -1
 
 
 func _init(main: Main) -> void:
@@ -72,6 +73,7 @@ func sync() -> void:
 	_place_links()
 	set_up(m.world, m.is_night())
 	apply_cut()
+	_crates_seen = -1
 
 
 func apply_cut() -> void:
@@ -83,6 +85,8 @@ func apply_cut() -> void:
 	wiring.set_cut(m.cut())
 	wire_view.set_cut(m.cut())
 	lifting.set_cut(m.cut())
+	hoisting.set_cut(m.cut())
+	crew.set_cut(m.cut())
 
 
 # ---------- looks ----------
@@ -130,6 +134,8 @@ func _process(delta: float) -> void:
 		hits = 0
 		lost = 0
 		traps.forget()
+		cranes.reset()  # a round starts and ends with the crates where you put them
+		hoisting.refresh()
 	_links.visible = m.ui.tab in TABS and not _playing
 	traps.show_zones(_links.visible)
 	if m.tools.kind != Kind.LINK or not _links.visible:
@@ -142,6 +148,10 @@ func _process(delta: float) -> void:
 			m.player.position.y = lifted[Who.PLAYER]
 	else:
 		step(delta, [Who.PAWN], [m.pawn.position], 1)
+	if _crates_seen != cranes.version:
+		_crates_seen = cranes.version
+		for crate in cranes.crates:
+			m.picker.move_decor(crate.id, crate.box())
 
 
 func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> void:
@@ -220,6 +230,8 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 	if m.tools.id == "mech_windmill":  # the sails need room above the ground
 		var box := DecorShape.bounds(part)
 		fits = fits and box.position.y > m.world.terrain.highest_under(box)
+	if fits and RotationParts.is_part(DecorShape.type_of(part)) and part.type == "mech_worker":
+		fits = not m.world.touches_anything(DecorShape.bounds(part).grow(-0.06))
 	for d: Variant in m.world.decor:
 		if fits and MachineCatalog.def_of(d) != null and not Wires.is_wire(d) and RotationParts.clash(part, d):
 			fits = false
@@ -248,7 +260,7 @@ func _target(hit: Picker.Hit) -> Array:
 		return _trapdoor_target(hit)
 	var face := "wall" if absf(hit.normal.y) < 0.5 else "ceiling" if hit.normal.y < 0 else "floor"
 	var tiles := m.tools.id in ["trap_spikes", "trap_shock"]
-	var snap := 0.5 if def.moves or tiles else 0.25
+	var snap := 0.5 if def.moves or tiles or m.tools.id == "mech_crate" else 0.25
 	var pos := hit.point.snapped(Vector3(snap, 0, snap))
 	var yaw := m.tools.quarter_turns() * PI / 2 if def.kind in [Part.TRAP, Part.TRIPWIRE, Part.ELECTRIC] else m.tools.yaw()
 	_why_not = ""
@@ -305,7 +317,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id)]).strip_edges()
+			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), cranes.describe(id)]).strip_edges()
 			if wires.run_of.has(id):
 				state = _describe_wire(id)
 			if state != "":
@@ -315,7 +327,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		elif tool == Kind.LINK:
 			ok = _sends(id) or _tie(id) != ""
 		else:
-			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or Movers.is_mover(turning.kind_of(id)) or _def(id) != null and (_def(id).moves
+			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or Movers.is_mover(turning.kind_of(id)) or turning.kind_of(id) == RotationParts.Kind.CRANE or _def(id) != null and (_def(id).moves
 					or _def(id).kind == Part.TRAP or _def(id).kind == Part.ELECTRIC and _def(id).has_input)
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
@@ -376,6 +388,8 @@ func _misfit(part: Dictionary) -> String:
 		return "A windmill goes high on a wall or on the end of a shaft, with 2.5 m free around its hub."
 	if part.is_empty():
 		return "This part can't go on that side."
+	if RotationParts.stands(part.type) and not m.world.mounted(part):
+		return "%s stands on the floor, with the axle %s m above it." % [MachineCatalog.def_of(part).name, String.num(RotationParts.AXLE, 2)]
 	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other rotating part to hold on to."
 
 
@@ -441,6 +455,16 @@ func _adjust(id: int, shift: bool) -> void:
 		var room := movers.find(id).reach
 		m.say("Lift: rises %d m%s. Shift+click turns it round." % [int(rise),
 				"" if room >= rise else ", but has room for only %s m" % String.num(room, 1)])
+		return
+	if kind == RotationParts.Kind.CRANE:
+		var booms := Cranes.BOOMS
+		var boom := booms[(booms.find(Cranes.boom_of(m.world.decor_by_id(id))) + 1) % booms.size()]
+		m.world.set_decor_field(id, "boom", boom)
+		m.changed()
+		m.say("Crane: its boom reaches %d m." % int(boom))
+		return
+	if kind == RotationParts.Kind.WALKER:
+		m.say("Adjust the treadwheel to turn it the other way.")
 		return
 	if RotationParts.is_source(kind) or Movers.is_mover(kind):
 		m.world.set_decor_field(id, "inv", null if LogicSim._flag(m.world.decor_by_id(id), "inv") else true)

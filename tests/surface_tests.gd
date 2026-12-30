@@ -44,7 +44,7 @@ static func _meshes(t: TestRun) -> void:
 static func _parts(t: TestRun) -> void:
 	var plain := []
 	for piece in ["shaft", "cog", "pulley", "gearshift", "gearbox", "sensor", "crank", "treadwheel", "windmill", "millstone",
-			"saw", "blade", "crusher", "ram", "dynamo", "winch", "jack", "boulder"]:
+			"saw", "blade", "crusher", "ram", "dynamo", "winch", "jack", "boulder", "worker_crank", "crane", "crane_axle"]:
 		var tiles := _tiles(RotationView.mesh_of(piece))
 		if Tile.GRIT in tiles or Tile.FLAT in tiles:
 			plain.append(piece)

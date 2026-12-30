@@ -127,7 +127,24 @@ static func still_mesh(part: Dictionary) -> ArrayMesh:
 		var box := BoxMesh.new()
 		box.size = rest.size
 		tool.append_from(box, 0, Transform3D(Basis.IDENTITY, rest.get_center()))
+	var s := RotationParts.shape_of(part)
+	match s.kind:
+		RotationParts.Kind.WORKER, RotationParts.Kind.WALKER:
+			tool.append_from(WorkerView.body_mesh(s.kind == RotationParts.Kind.WALKER), 0, WorkerView._place(s))
+		RotationParts.Kind.CRANE:
+			tool.append_from(CraneView.boom_mesh(Cranes.boom_of(part)), 0, _upright(s).translated(Vector3(0, -s.size.y / 2, 0)))
 	return tool.commit()
+
+
+## Where a worker's crank sits: its handle turns about local z.
+static func crank_place(s: RotationParts.Shape) -> Transform3D:
+	var basis := RotationParts.axis_basis(s.axis)
+	return Transform3D(basis if s.dir[s.axis] > 0 else basis * Basis(Vector3.RIGHT, PI), RotationParts.axle(s))
+
+
+## A part with a top, looking along its front.
+static func _upright(s: RotationParts.Shape) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, atan2(s.dir.x, s.dir.z)), s.centre)
 
 
 ## Which pieces a part is drawn with: [transform, rotor, speed factor] each.
@@ -163,6 +180,11 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.DYNAMO: put.call("dynamo", here, rotor, facing)
 		K.WINCH: put.call("winch", here, rotor, facing)
 		K.BRIDGE, K.LIFT: put.call("jack", here, rotor, facing)
+		K.WORKER: put.call("worker_crank", crank_place(s), rotor, facing)
+		K.CRANE:
+			put.call("crane", _upright(s), rotor, 1.0)
+			for side in 2:
+				put.call("crane_axle", Transform3D(RotationParts.axis_basis(s.ends[side][1]), RotationParts.axle(s)), rotor + side, 1.0)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -232,10 +254,10 @@ class Maker:
 		var c := Surfaces.code(colour, tile, turns)
 		for i in vertices.size() - base: colours.append(c)
 
-	func box(size: Vector3, centre: Vector3, colour: Color, turns := true, spin := 0.0) -> void:
+	func box(size: Vector3, centre: Vector3, colour: Color, turns := true, spin := 0.0, tile := Surfaces.of(colour)) -> void:
 		var m := BoxMesh.new()
 		m.size = size
-		add(m, Transform3D(Basis(Vector3.BACK, spin), Vector3.ZERO) * Transform3D(Basis.IDENTITY, centre), colour, turns)
+		add(m, Transform3D(Basis(Vector3.BACK, spin), Vector3.ZERO) * Transform3D(Basis.IDENTITY, centre), colour, turns, tile)
 
 	## A round bar along z.
 	func rod(radius: float, length: float, z: float, colour: Color, turns := true, sides := 10) -> void:
@@ -297,6 +319,24 @@ static func _build(piece: String) -> ArrayMesh:
 			m.rod(0.035, 0.16, 0, BRASS)
 			m.add(_bar(0.03, 0.14), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.21, 0.18)), WOOD)
 			m.box(Vector3(0.34, 0.34, 0.08), Vector3(0, 0, -0.1), DARK, false)
+		"worker_crank":
+			m.box(Vector3(0.12, 0.12, 0.13), Vector3(0, 0, -0.19), WOOD)
+			m.box(Vector3(0.07, 0.27, 0.05), Vector3(0, 0.09, -0.15), IRON)
+			m.rod(0.05, 0.08, -0.15, BRASS)
+			m.add(_bar(0.025, 0.36), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 0.2, 0.03)), WOOD)
+		"crane":
+			for x in [-0.62, 0.62]:
+				for z in [-0.62, 0.62]: m.box(Vector3(0.16, 1.4, 0.16), Vector3(x, -0.05, z), DARK, false)
+			for a in [-0.62, 0.62]:
+				for y in [-0.68, 0.18]:
+					m.box(Vector3(1.4, 0.14, 0.14), Vector3(0, y, a), WOOD, false)
+					m.box(Vector3(0.14, 0.14, 1.4), Vector3(a, y, 0), WOOD, false)
+			m.box(Vector3(1.44, 0.08, 1.44), Vector3(0, 0.7, 0), WOOD, false)
+			m.box(Vector3(0.3, 1.2, 0.3), Vector3(0, -0.1, 0), DARK, false)
+			m.box(Vector3(0.42, 0.36, 0.42), Vector3(0, 0.5, 0), IRON, false)
+		"crane_axle":
+			m.box(Vector3(0.12, 0.12, 1.5), Vector3.ZERO, WOOD)
+			for z in [-0.45, 0.45]: m.rod(0.16, 0.06, z, BRASS, true, 10)
 		"windmill":
 			m.box(Vector3(0.16, 0.16, 1.0), Vector3(0, 0, -0.25), WOOD)
 			m.rod(0.28, 0.3, 0.05, DARK, true, 12)

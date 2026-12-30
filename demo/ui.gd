@@ -44,6 +44,7 @@ const EXAMPLES := {
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
+	"cranes": "Crane yard: workers turn a crane and a mill",
 }
 
 var m: Main
@@ -504,7 +505,7 @@ func _tools() -> Array:
 			tools = _machine_tools()
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				if id == Wires.TYPE or not group[tab] in _machine_groups(id, def.kind):
+				if id in [Wires.TYPE, "mech_walker"] or not group[tab] in _machine_groups(id, def.kind):
 					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
@@ -546,7 +547,7 @@ func _machine_tools() -> Array:
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope. Gates join a wire this way: gate to wire, or wire to gate."],
-		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
+		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel or windmill, sets the length of a crane's boom and when a trap is ready again, and holds a door open until its signal."],
 	]
 	if tab == "Power" and group.Power == "Wiring":
 		tools.push_front(wire)
@@ -558,7 +559,7 @@ func _machine_tools() -> Array:
 ## Where a part is listed: one group of Machines, and maybe one of Power.
 static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[String]:
 	const POWER := {
-		"mech_dynamo": "Supply", "elec_battery": "Supply", "mech_windmill": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply",
+		"mech_dynamo": "Supply", "elec_battery": "Supply", "mech_windmill": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply", "mech_worker": "Supply",
 		"elec_relay": "Switches", "logic_lever": "Switches", "logic_button": "Switches", "logic_night": "Switches", "logic_plate": "Switches",
 		"trap_shock": "Devices", "trap_turret": "Devices", "elec_insulator": "Wiring",
 	}
@@ -574,7 +575,7 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
-	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift"]:
+	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate"]:
 		return "Moving"
 	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 

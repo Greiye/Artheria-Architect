@@ -348,6 +348,23 @@ func touches_anything(box: AABB) -> bool:
 	return false
 
 
+## Straight down from a point to the top of what is under it.
+func fall(from: Vector3, reach: float) -> float:
+	var floor_y := ground_at(from.x, from.z)
+	var column := AABB(from - Vector3(0, reach, 0), Vector3(0, reach, 0))
+	for k in places_touching(column):
+		if mats.has(k):
+			floor_y = _top_under(box_of(k), from, floor_y)
+	for id in pieces:
+		floor_y = _top_under(pieces[id].box, from, floor_y)
+	return clampf(from.y - floor_y, 0, reach)
+
+
+static func _top_under(box: AABB, from: Vector3, floor_y: float) -> float:
+	var over := from.x >= box.position.x and from.x <= box.end.x and from.z >= box.position.z and from.z <= box.end.z
+	return maxf(floor_y, box.end.y) if over and box.end.y <= from.y + 0.001 else floor_y
+
+
 func _index_pieces() -> void:
 	for k in _unindexed:
 		var p := pieces[k - NodeKey.PIECE]
