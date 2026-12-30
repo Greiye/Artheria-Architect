@@ -194,6 +194,11 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 		"ladder":
 			for b in Ladders.ladder_boxes(size):
 				m.hexahedron(b, p.at, color, uv)
+		"compound":
+			for part in Catalog.pieces[p.def_id].parts:
+				var half: Vector3 = part[1] / 2
+				m.hexahedron(AABB(-half, 2 * half), p.at * Transform3D(Basis(Vector3.BACK, RuinPieces.turn_of(part)), part[0]),
+						color.darkened(0.85) if RuinPieces.in_shadow(part) else color, uv)
 		_:
 			m.hexahedron(AABB(-h, size), p.at, color, uv)
 
