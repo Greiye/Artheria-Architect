@@ -21,7 +21,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
-			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
+			_castle, _crane_yard, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -104,7 +104,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "cranes",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -699,6 +699,54 @@ func _vault() -> void:
 	await _key(KEY_Z, true)
 	await _frames(5)
 	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
+
+
+func _crane_yard() -> void:
+	m.segment = 0
+	m.open_scene("cranes")
+	await _frames(5)
+	var levers: Array = m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == "logic_lever")
+	var crate := m.machines.cranes.crates[0]
+	var pull := func(i: int, frames: int) -> void:
+		m.machines.use(levers[i].id)
+		await _frames(frames)
+		m.machines.use(levers[i].id)
+		await _frames(10)
+	await _frames(60)
+	t.check(m.machines.turning.rpm.has(8.0), "cranes: the treadwheel turns with a worker in it")
+	await pull.call(0, 600)
+	await pull.call(1, 450)
+	await pull.call(2, 660)
+	await pull.call(0, 450)
+	t.check(m.machines.cranes.cranes[0].load == null and absf(crate.pos.y - 1) < 0.01, "cranes: a crate goes up onto the deck %s" % crate.pos)
+	t.check(m.picker.box_of_decor(crate.id).position.is_equal_approx(crate.box().position), "cranes: and is picked where it is now")
+	m.player.toggle()
+	await _frames(5)
+	t.check(crate.pos == crate.home, "cranes: Play starts with the crates where they were put")
+	m.player.position = crate.pos + Vector3(0, 1.05, 0)
+	await _frames(30)
+	t.check(absf(m.player.position.y - 1) < 0.02 and m.player.is_on_floor(), "cranes: a crate bears the player")
+	await _key(KEY_ESCAPE)
+
+	_empty({"pitch": 0.6, "yaw": 0.5, "dist": 14.0})
+	m.tools.pick(Kind.PART, "mech_crane")
+	await _click(Vector3(0.2, 0, 0.2))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_crane", "crane: placed on the ground")
+	m.tools.pick(Kind.PART, "mech_worker")
+	await _click(Vector3(1.0, 1.25, 0.25))
+	t.check(m.world.decor.size() == 2 and m.world.decor[1].type == "mech_worker", "worker: placed at the crane's axle")
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible, "worker: has a demo")
+	await _hold(KEY_H, false)
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(Vector3(0.25, 1.5, 0.25))
+	t.check(m.world.decor[0].get("boom") == 4.0, "crane: Adjust sets the boom")
+	m.tools.pick(Kind.PART, "mech_treadwheel")
+	await _click(Vector3(-4, 0, 0.2))
+	m.tools.pick(Kind.PART, "mech_worker")
+	await _click(DecorShape.bounds(m.world.decor[-1]).get_center() + Vector3(0, 1.25, 0))
+	t.check(m.world.decor[-1].type == "mech_walker", "worker: walks in a treadwheel clicked")
 
 
 func _castle() -> void:

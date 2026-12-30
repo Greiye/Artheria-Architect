@@ -43,7 +43,17 @@ func sync(world: BuildWorld) -> void:
 			_decor_ids.append(DecorShape.id_of(d))
 
 
+## A crate was carried off: it is picked where it is now.
+func move_decor(id: int, box: AABB) -> void:
+	var i := _decor_ids.find(id)
+	if i >= 0:
+		_decor[i] = box
+
+
 func box_of_decor(id: int) -> AABB:
+	var i := _decor_ids.find(id)
+	if i >= 0 and DecorShape.type_of(_world.decor_by_id(id)) == "mech_crate":
+		return _decor[i]
 	return DecorShape.bounds(_world.decor_by_id(id))
 
 

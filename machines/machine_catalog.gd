@@ -13,6 +13,7 @@ enum Kind {
 	TRAPDOOR,  # a floor that moves
 	TRAP,  # strikes on a signal: see Traps
 	ELECTRIC,  # joined by cables: see ElectricSim
+	LOAD,  # what a crane lifts: see Cranes
 }
 
 const TIME_STEPS: Array[float] = [0.25, 0.5, 1, 2, 5, 10]
@@ -54,11 +55,11 @@ static func _m(name: String, kind: Kind, w: float, h: float, d: float, price: in
 	m.hint = hint
 	m.time = time
 	m.travel = travel
-	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR, Kind.TRIPWIRE, Kind.CHEST]
+	m.has_input = not kind in [Kind.LEVER, Kind.BUTTON, Kind.PLATE, Kind.NIGHT_SENSOR, Kind.TRIPWIRE, Kind.CHEST, Kind.LOAD]
 	m.moves = kind in [Kind.DOOR, Kind.PORTCULLIS, Kind.TRAPDOOR]
-	m.has_output = not m.moves and not kind in [Kind.TRAP, Kind.ELECTRIC]
+	m.has_output = not m.moves and not kind in [Kind.TRAP, Kind.ELECTRIC, Kind.LOAD]
 	m.usable = kind in [Kind.LEVER, Kind.BUTTON, Kind.CHEST]
-	m.floor_only = m.moves or kind in [Kind.PLATE, Kind.CHEST]
+	m.floor_only = m.moves or kind in [Kind.PLATE, Kind.CHEST, Kind.LOAD]
 	m.stored = kind in [Kind.LEVER, Kind.CHEST, Kind.LATCH, Kind.TOGGLE]
 	m.timed = time > 0
 	return m
@@ -107,6 +108,7 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"trap_flame": _m("Flame jet", Kind.TRAP, 0.3, 0.3, 0.25, 80, "Breathes fire up to 3 m on a signal.", 5),
 		"trap_trapdoor": _m("Trapdoor", Kind.TRAPDOOR, 1, 0.1, 1, 60,
 				"Drops open while its input is on. Takes the place of the floor it is put on.", 0, 0.3),
+		"mech_crate": _m("Crate", Kind.LOAD, 1, 1, 1, 15, "A crane can lift, carry and stack it."),
 		"elec_battery": _m("Battery", Kind.ELECTRIC, 0.5, 0.6, 0.4, 80,
 				"Stores what a dynamo makes and nobody uses. Starts full."),
 		"elec_relay": _m("Relay", Kind.ELECTRIC, 0.35, 0.35, 0.15, 30,

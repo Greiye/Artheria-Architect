@@ -4,7 +4,7 @@
 ## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
 ## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|cranes|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -231,6 +231,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-7, 0, 5))
 	elif name == "castle":
 		pawn.put(Vector3(-7, 0, 8))
+	elif name == "cranes":
+		pawn.put(Vector3(-4, 0, 6.5))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
 		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
@@ -263,6 +265,13 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "cranes":
+		player.start = Vector3(0.25, 0.05, 6.5)
+		ui.tab = "Machines"
+		ui.group.Machines = "Moving"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Each lever sets one worker going. From the left: lower the rope, raise it, swing the boom left, swing it right.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
 		ui.tab = "Machines"

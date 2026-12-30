@@ -294,6 +294,28 @@ levers call a lift up the tower.
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 
+## Workers, cranes and crates
+
+Machines driven by people. Open **Examples > Crane yard**: four levers set four workers on a crane going,
+and a worker in a treadwheel grinds grain.
+
+| Part | What it does |
+|---|---|
+| Worker (**Rotation**) | Turns a crank without a break: 16 rpm, 24 power. Click the end of a shaft at crank height (1.25 m) or the floor. Click a treadwheel and they walk in it |
+| Crane (**Moving**) | One axle winds the rope, 1 m a turn; the axle across it swings the boom, 30 degrees a turn. **Adjust** sets the boom to 2 to 5 m |
+| Crate (**Moving**) | What a crane lifts, carries and stacks |
+
+- **Link** a lever or sensor to a worker and they work only while it is on. Two workers with a lever each, at
+  opposite ends of an axle, turn it both ways without a gearshift. **Adjust** reverses a worker, so two can
+  add up on a heavy load such as a lift.
+- The tongs grab a crate they come down on and let go where it lands. With a link they hold while the signal
+  is on; let go in the air, a crate falls.
+- A crane waits rather than touch the player or the pawn, or push a crate into a wall. It never lifts anyone.
+- Crates go back where you put them when Play starts and ends.
+- Saves: decor `mech_worker` (optional `inv`, `left`), `mech_walker`, `mech_crane` (optional `boom`), `mech_crate`.
+  They are in the exported `machines` table; a game needs this version of `machines/` to run them.
+- `machines/cranes.gd` moves cranes and crates, `machines/crane_view.gd` and `machines/worker_view.gd` draw.
+
 ## Slice status
 
 **Slice 1 — core + export proof.**
