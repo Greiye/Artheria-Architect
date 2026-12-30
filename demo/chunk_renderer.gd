@@ -31,7 +31,7 @@ func chunk_count() -> int:
 
 
 static func set_textures(on: bool) -> void:
-	material.set_shader_parameter("atlas_on", 1.0 if on else 0.0)
+	material.set_shader_parameter("textured", 1.0 if on else 0.0)
 
 
 ## Bring the meshes in line with the world. Nodes wholly above the cut are left out.

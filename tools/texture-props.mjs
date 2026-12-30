@@ -1,6 +1,6 @@
 // Gives the vertex-coloured models under assets/props their textures: texture
 // coordinates in metres with the grain along each part, and in the vertex colour's
-// alpha which tile of machines/surfaces.png the part wears (see machines/surfaces.gd),
+// alpha which tile of machines/surfaces.webp the part wears (see machines/surfaces.gd),
 // judged by its colour. Colours shrink from floats to bytes, which Godot does anyway,
 // so files stay the same size. Running it again changes nothing.
 // Run after tools/gen-furniture.mjs or after adding such a model: node tools/texture-props.mjs

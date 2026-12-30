@@ -1,8 +1,8 @@
-// Writes machines/surfaces.png: the textures of machine parts, furniture and ground, as
-// 5 x 4 tiles of 64 px that Godot imports as one texture array. A tile only changes the
+// Draws the tiles of machine parts and furniture that no scan is used for, 5 x 4 of 64 px.
+// gen-painted.py calls it and makes machines/surfaces.webp of them. A tile only changes the
 // brightness of the colour under it: mid grey (128) leaves it as it is.
 // The order is Surfaces.Tile in machines/surfaces.gd.
-// Run: node tools/gen-surfaces.mjs, then import the project.
+// Run: node tools/gen-surfaces.mjs <file.png>
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
@@ -153,5 +153,4 @@ const head = Buffer.alloc(13);
 head.writeUInt32BE(N * COLS); head.writeUInt32BE(N * ROWS, 4); head[8] = 8;  // 8-bit grey
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head),
   chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
-writeFileSync(new URL('../machines/surfaces.png', import.meta.url), png);
-console.log('machines/surfaces.png', png.length, 'bytes');
+writeFileSync(process.argv[2], png);

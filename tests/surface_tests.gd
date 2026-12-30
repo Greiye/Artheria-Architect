@@ -6,6 +6,7 @@ const Tile := Surfaces.Tile
 
 static func run(t: TestRun) -> void:
 	t.check(Surfaces.SHEET.get_layers() == Tile.size(), "surfaces: the sheet has a layer per tile")
+	t.check(preload("res://assets/textures/painted.webp").get_layers() == 9, "surfaces: a painted layer for each material, and grass")
 	_meshes(t)
 	_parts(t)
 	_models(t)

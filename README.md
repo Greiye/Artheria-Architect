@@ -68,14 +68,18 @@ red means it can't go there.
 
 ## Textures
 
-Blocks, pieces and roofs use the Delta atlas. Machine parts, furniture and ground use
-`machines/surfaces.png`: 20 grey 64 px tiles in 32 KB (wood, metal, stone, cloth, symbols
-for the gates and so on) that vary the colour under them.
+Painted, from Poly Haven scans (CC0) smoothed into brush strokes. Both sheets only vary the
+color under them, so a material or paint can have any color:
 
+- `assets/textures/painted.webp` (9 layers of 512 px): blocks, pieces, roofs, grass and
+  weathering, laid along each face by `demo/shaders/painted.gdshaderinc`.
+- `machines/surfaces.webp` (20 grey tiles of 256 px): machine parts and furniture; wood,
+  metal, stone, cloth, the gates' symbols and so on.
 - A mesh names its tile in its vertex colour's alpha, so all still machine blocks share
   one material, and equal blocks share a mesh. `MachineWorks._block` picks the tile from the
   colour (`Surfaces._made_of`) unless told otherwise: a new part gets its texture by itself.
-- `node tools/gen-surfaces.mjs` draws the sheet. `node tools/texture-props.mjs` gives furniture
+- `python3 tools/gen-painted.py <folder>` makes both sheets and fetches the scans; the tiles
+  without a scan are drawn by `tools/gen-surfaces.mjs`. `node tools/texture-props.mjs` gives furniture
   models their tiles; run it after making or changing one.
 - **Textures** in the top bar turns all of it off.
 
@@ -382,10 +386,9 @@ Known slice-1 simplifications vs the JS core:
 
 **Slice 2 — builder.**
 - Full builder UI above; seed house plot; decor placement; paint/replace/carve; walls-down; save/load/export.
-- Delta atlas texturing: one shared shader material, vertex colour +
-  atlas tile in UV, triplanar world-space sampling at 32 texels/m (same
-  method as JS `deltaAtlas.js`). The atlas PNG ships in-project at
-  `assets/textures/delta_atlas.png`. Textures toggle = flat-colour fallback.
+- One shared shader material: vertex color times a texture layer picked by the tile in UV
+  (the web version's Delta atlas numbers), sampled in world space. Textures toggle =
+  flat-color fallback.
 - Parkour kit includes square half-metre-grid tiles, landings, decks, walls,
   and corner modules. Adjacent same-material blocks cull internal faces and
   greedily merge coplanar faces; in Play each chunk has a static trimesh collider.
