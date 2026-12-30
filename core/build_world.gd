@@ -1296,6 +1296,9 @@ func serialize(include_extra := true) -> Dictionary:
 			if def.shape != "box":
 				meta["shape"] = def.shape
 				meta["size"] = [JsonText.r4(def.size.x), JsonText.r4(def.size.y), JsonText.r4(def.size.z)]
+			if def.shape == "compound":
+				meta["parts"] = def.parts.map(RuinPieces.row)
+				meta["solids"] = def.solids.map(RuinPieces.row)
 		if p.paint:
 			meta["paint"] = p.paint
 		if not meta.is_empty():
