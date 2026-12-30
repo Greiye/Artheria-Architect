@@ -18,7 +18,7 @@ through the shared building-file contract.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock: **Select** and **Delete** are always there, left of the tabs Build
-  (Structure/Blocks/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
+  (Structure/Roofs/Ruins/Blocks/Liquids/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
   Terrain, Power and Generate. Wall/room drag between grid points; Floor lays
   one slab per drag (flush on the ground, on top of walls, or extending the floor
   it starts on; red when part of it would fall); stamps,
@@ -641,6 +641,11 @@ it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`
 ## Blueprints, terrain, smooth roofs
 
 `-- --scene=features` shows all three.
+- **Ruins** (Build > Ruins): steps, paving, whole and broken columns, lintel, cornice,
+  pilasters, window and door, each made of several plain boxes (`core/ruin_pieces.gd`).
+  A saved ruin piece carries its boxes and its solid shape, so a game's reader needs no
+  table of its own. `--scene=temple` opens Artheria: Delver's first room, built from them;
+  `tools/export_scene.gd` writes it as the game's file.
 
 - **Blueprints tab.** Copy: click a building for all of it, or drag a
   rectangle for one room. Furniture, markers, smooth roofs and cellars come

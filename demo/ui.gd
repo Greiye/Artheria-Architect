@@ -10,7 +10,7 @@ const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
 const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const GROUPS := {
-	"Build": ["Structure", "Floors", "Roofs", "Blocks", "Liquids", "Parkour"],
+	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
 	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
@@ -481,6 +481,10 @@ func _tools() -> Array:
 				[Kind.RESKIN, "reskin", "Change liquid", "Click a pool to turn all of it into the liquid chosen here."],
 				[Kind.DRAIN, "drain", "Drain", "Click a pool to empty it. Delete takes one block."],
 			]
+		["Build", "Ruins"]:
+			for id in Catalog.pieces:
+				if Catalog.pieces[id].tags.has("ruin"):
+					tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
 		["Build", "Parkour"]:
 			tools = _stamps("parkour", func(id: String) -> String:
 				return "Square 0.5 m-grid module. Adjacent modules merge faces; static collision supports traversal. R rotates." \
