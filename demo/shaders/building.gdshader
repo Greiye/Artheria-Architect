@@ -9,7 +9,10 @@ uniform float atlas_on = 1.0;
 // wholly above it; this slices door frames and other tall pieces at the plane.
 global uniform float cut_y;
 
-#include "weather.gdshaderinc"
+#include "res://demo/shaders/weather.gdshaderinc"
+#ifdef CUTAWAY
+#include "res://demo/shaders/cutaway.gdshaderinc"
+#endif
 
 varying vec3 wp;
 varying vec3 wn;
@@ -25,6 +28,9 @@ void vertex() {
 
 void fragment() {
 	if (wp.y > cut_y) discard;
+#ifdef CUTAWAY
+	if (cut_away_or_unshadow(wp, IN_SHADOW_PASS)) discard;
+#endif
 	vec3 col = vcol;
 	if (atlas_on > 0.5) {
 		vec3 an = abs(normalize(wn));
@@ -35,8 +41,17 @@ void fragment() {
 		vec3 sampled = texture(atlas, uv).rgb;
 		// Clamp the ratio at 1: above it a tile's strongest channel (thatch gold,
 		// plaster cream) goes past white and sunny faces lose their texture.
-		col *= clamp(sampled / max(vtile.y, 0.05), vec3(0.0), vec3(1.0));
+		// Painted (negative): only its light and dark, or blue on wood would be black.
+		if (vtile.y < 0.0) sampled = vec3(dot(sampled, vec3(0.2126, 0.7152, 0.0722)));
+		col *= clamp(sampled / max(abs(vtile.y), 0.05), vec3(0.0), vec3(1.0));
 	}
 	ALBEDO = weather(col, wp, normalize(wn), atlas, atlas_on > 0.5 ? vtile.x : -1.0);
 	ROUGHNESS = 0.95;
+#ifdef CUTAWAY
+	// The back of a face shows only where a wall is cut open: fill the cut.
+	if (!FRONT_FACING) {
+		ALBEDO = vcol * 0.3;
+		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	}
+#endif
 }

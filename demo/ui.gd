@@ -26,6 +26,13 @@ const STRUCTURE: Array[String] = [
 ]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
 
+## Colours of the paint tool. None may equal a material's: BuilderCatalog.look reads
+## those as that material.
+const PAINTS := {
+	"White": "#f2efe6", "Grey": "#8a8d92", "Black": "#2b2b30", "Red": "#b8322a", "Orange": "#d9772b",
+	"Yellow": "#e3b93c", "Green": "#4f8f3e", "Teal": "#2f8f8a", "Blue": "#2f62b5", "Purple": "#7446a3",
+	"Pink": "#d77fa1", "Brown": "#7a4a2a",
+}
 const EXAMPLES := {
 	"seed": "Seed house",
 	"yard": "Parkour yard",
@@ -43,11 +50,13 @@ var m: Main
 var tab := "Build"
 var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals"}  ## chosen group per tab
 var hint: Label
+var use_button: Button  ## in Play: what E does here
 var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
 var room_panel: RoomPanel
 var rooms_button: Button
+var cutaway_button: Button
 var dock: PanelContainer
 
 var _cost: Label
@@ -62,6 +71,10 @@ var _tool_grid: HFlowContainer
 var _choices: Array = []  # [button, value, Callable that gives the current value]
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
+var _materials: Control
+var _look_title := label("Material")
+var _paints: Dictionary[String, Button] = {}  # by colour
+var _any_color := ColorPickerButton.new()
 var _rows: Dictionary[String, Control] = {}  # options that only some tools have
 var _files := FileDialog.new()
 var _on_file: Callable
@@ -84,6 +97,15 @@ func _ready() -> void:
 	_build_top(root)
 	_build_dock(root)
 	_build_export(root)
+	use_button = button("", m.player.use, "The E key does the same")
+	use_button.visible = false
+	use_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	use_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	use_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	use_button.offset_bottom = -212
+	use_button.add_theme_font_size_override("font_size", 20)
+	use_button.add_theme_stylebox_override("normal", _marked)
+	root.add_child(use_button)
 	var demo := m.machines.demo
 	demo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	demo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -179,11 +201,17 @@ func _build_top(root: Control) -> void:
 	_undo = button("Undo", m.undo, "Ctrl+Z")
 	_redo = button("Redo", m.redo, "Ctrl+Y")
 	_play = button("Play", m.player.toggle,
-			"WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build")
+			"WASD move, Shift sprint, Space jump, E open doors, use levers, pick up or drop, Esc return to build")
 	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
+	cutaway_button = toggle("Cutaway", false, func(on: bool) -> void: m.cutaway.on = on,
+			"See into the room you look at: hides its roof and the walls in front (C). Shift+PgUp/PgDn: next storey")
+	var walls := toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls")
+	var either := ButtonGroup.new()  # one or the other, or neither
+	either.allow_unpress = true
+	for b: Button in [walls, cutaway_button]:
+		b.button_group = either
 	for b: Button in [
-		_undo, _redo,
-		toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls"),
+		_undo, _redo, walls, cutaway_button,
 		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
 		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
 		rooms_button,
@@ -298,8 +326,9 @@ func _build_dock(root: Control) -> void:
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 300
 	halves.add_child(right)
-	right.add_child(label("Material"))
+	right.add_child(_look_title)
 	var swatches := _row(right, 5)
+	_materials = swatches
 	for mat in Catalog.MATERIAL_ORDER:
 		var b := button("", func() -> void:
 			m.tools.mat = mat
@@ -307,6 +336,23 @@ func _build_dock(root: Control) -> void:
 		b.custom_minimum_size = Vector2(32, 30)
 		_swatches[mat] = b
 		swatches.add_child(b)
+	var colors := HFlowContainer.new()
+	colors.add_theme_constant_override("h_separation", 5)
+	colors.add_theme_constant_override("v_separation", 5)
+	right.add_child(colors)
+	_rows["Color"] = colors
+	for name: String in PAINTS:
+		var b := button("", _choose_paint.bind(PAINTS[name]), name)
+		b.custom_minimum_size = Vector2(32, 26)
+		_paints[PAINTS[name]] = b
+		colors.add_child(b)
+	_any_color.custom_minimum_size = Vector2(69, 26)
+	_any_color.tooltip_text = "Any color"
+	_any_color.edit_alpha = false
+	_any_color.color = Color.html(m.tools.color)
+	_any_color.color_changed.connect(func(c: Color) -> void: _choose_paint("#" + c.to_html(false)))
+	colors.add_child(_any_color)
+	_choice(colors, "No paint", "", func() -> String: return m.tools.color, func(v: String) -> void: m.tools.color = v)
 	var t := m.tools
 	var s := m.sites
 	_options(right, "Height", {"1 m": 1, "2 m": 2, "3 m": 3, "4 m": 4}, t, "height")
@@ -324,6 +370,11 @@ func _build_dock(root: Control) -> void:
 	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
+
+
+func _choose_paint(css: String) -> void:
+	m.tools.color = css
+	refresh_buttons()
 
 
 ## A button that stays marked while its value is the current one.
@@ -382,8 +433,8 @@ func _tools() -> Array:
 				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
 		["Edit", _]:
 			tools = [
-				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
-				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
+				[Kind.PAINT, "paint", "Paint", "Click any block, piece, roof, furniture or machine part to color it. Its material stays."],
+				[Kind.REPLACE, "replace", "Replace", "Click to change the material, also a roof's covering. Paint stays."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
 				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
 				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
@@ -497,7 +548,10 @@ func refresh_buttons() -> void:
 	var brush := kind == Kind.TERRAIN
 	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
 	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
-			Kind.WEATHER]
+			Kind.WEATHER, Kind.PAINT]
+	_rows.Color.visible = kind == Kind.PAINT
+	_materials.visible = kind != Kind.PAINT
+	_look_title.text = "Material" if _materials.visible else "Color"
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush
@@ -512,6 +566,9 @@ func refresh_buttons() -> void:
 		var color := Color.html(Catalog.materials[mat].color)
 		_swatches[mat].add_theme_stylebox_override("normal", _box(color, 3 if mat == m.tools.mat else 0))
 		_swatches[mat].add_theme_stylebox_override("hover", _box(color, 1))
+	for css in _paints:
+		_paints[css].add_theme_stylebox_override("normal", _box(Color.html(css), 3 if css == m.tools.color else 0))
+		_paints[css].add_theme_stylebox_override("hover", _box(Color.html(css), 1))
 	_play.text = "Stop" if m.player.playing else "Play"
 
 

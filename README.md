@@ -24,7 +24,7 @@ through the shared building-file contract.
   it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
   swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
-  walls-down, textures toggle, cost, Save/Load (build-world v3 JSON),
+  walls-down, cutaway, textures toggle, cost, Save/Load (build-world v3 JSON),
   Export building (Delver / Iron Sparrow, name/front/district fields).
 - Tests, headless. Import once after a fresh clone and after adding a class:
   - `godot --headless --path . --import`
@@ -59,12 +59,41 @@ the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
 - `core/prop_models.gd` lists every model's size and is generated: after adding or
-  changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
+  changing a GLB run `node tools/texture-props.mjs && node tools/gen-prop-table.mjs`. A test compares the two.
 - `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
 - Licences: `assets/props/CREDITS.md`.
+
+## Textures
+
+Blocks, pieces and roofs use the Delta atlas. Machine parts, furniture and ground use
+`machines/surfaces.png`: 20 grey 64 px tiles in 32 KB (wood, metal, stone, cloth, symbols
+for the gates and so on) that vary the colour under them.
+
+- A mesh names its tile in its vertex colour's alpha, so all still machine blocks share
+  one material, and equal blocks share a mesh. `MachineWorks._block` picks the tile from the
+  colour (`Surfaces._made_of`) unless told otherwise: a new part gets its texture by itself.
+- `node tools/gen-surfaces.mjs` draws the sheet. `node tools/texture-props.mjs` gives furniture
+  models their tiles; run it after making or changing one.
+- **Textures** in the top bar turns all of it off.
+
+### Paint
+
+**Edit > Paint** gives a block, wall, piece, roof, furniture or machine part a colour of its own;
+its material, texture, strength and cost stay. *No paint* takes it off, and Replace changes the
+material under it.
+
+- It is a `paint: "#rrggbb"` field on the part (blocks and walls: as before), so undo,
+  saves, blueprints and exports carry it. `BuildTools.paint_at` is the one way in.
+- In the building mesh a negative brightness in `uv.y` marks painted faces: the shader then
+  takes only light and dark from the tile (`BuilderCatalog.look`). Paint in exactly a material's colour
+  still looks like that material, as saves from before expect.
+- `Surfaces.repaint` recolours a copy of a machine or furniture mesh, shared by all parts of the same
+  type and colour. Metal fittings, leaves, fire and symbols keep theirs, unless the part is mostly metal.
+  Unpainted parts cost nothing extra.
+- A slab that copies its floor (hidden plate, trapdoor) takes the floor's paint instead.
 
 ## Furniture stations + segment pawn
 
@@ -85,7 +114,7 @@ that a building works. A body is 0.56 m wide and 1.7 m tall and steps up one
 block. Machine doors and portcullises block while shut
 (the pawn waits or goes round, it doesn't work levers); plain door slabs count as
 open. It climbs ladders, but does not jump.
-Capture args: `--segment=N --walls-down --zoom=N
+Capture args: `--segment=N --walls-down --cutaway --zoom=N
 --capture-frames=N`.
 
 ## Rooms
@@ -138,6 +167,26 @@ or set light, fog and sound yourself. A room without a mood looks as before.
 The sun, moon, sky and distance haze follow the segment clock (`core/day_cycle.gd`,
 `demo/day_rig.gd`). **Keep daylight** beside the clock holds the sun at 10:00 for building.
 
+## Automatic cutaway
+
+**Cutaway** in the top bar (or C) opens the room the camera looks at: everything above
+its ceiling goes, and whatever stands between you and the room, down to a 35 cm stub.
+Turn the camera and the walls come and go; pan to another room and that one opens; look
+away from the building and it closes. In Play it follows the player. Off by default, and
+it rests while **Walls down** is on.
+
+- Shift+PgUp / PgDn goes a storey up or down. Picking a room in the **Rooms** list goes
+  to that room. Cellars open too, through the ground in front.
+- What is hidden can't be clicked: a click lands on what you see. Furniture goes or stays
+  whole, and what hangs on a wall goes with the wall. Roofs over the room stop casting
+  shadows into it; walls still do.
+- Needs a closed, roofed room (see Rooms). Trees, rotating parts and cables are not cut.
+- `core/cutaway.gd` has the rules, `demo/shaders/cutaway.gdshaderinc` the same ones per
+  pixel: change both. `demo/cut_view.gd` follows the camera. No mesh is rebuilt, and the
+  materials only get the longer shaders (`#ifdef CUTAWAY`) while it is on. On the tavern
+  turning the camera takes about 0.3 ms of script, opening another room about 10 ms once.
+- Capture arg: `--cutaway`.
+
 ## Machines: logic gates and moving doors
 
 The **Machines** tab places parts and links their on/off signals. Nothing
@@ -155,7 +204,8 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   one door, light, timer or latch count as OR. An unlinked torch stays lit.
 - **Adjust:** click a gate to invert it (AND becomes NAND), or a timed part to
   change its time; Shift+click inverts a timed part.
-- **Use:** click a lever or button. In Play, E works the nearest one.
+- **Use:** click a lever or button. In Play, E works the nearest one. A swing door with no
+  link opens by hand; a linked one only follows its signal.
 - Parts need a wall, floor or piece to hold on to and go when it goes. Doors
   never shut on the player or the pawn.
 - `machines/logic_sim.gd` runs 20 steps a second with one step of delay
@@ -341,7 +391,11 @@ Known slice-1 simplifications vs the JS core:
   greedily merge coplanar faces; in Play each chunk has a static trimesh collider.
 - Small surface props (candle, mug, books, plant) export `pickupable` metadata
   and retain it through saves. Click **Play** to enter the seed-house demo:
-  WASD moves, Shift sprints, Space jumps, and E picks up/drops a nearby prop.
+  WASD moves, Shift sprints, Space jumps, and E does what the button on screen says:
+  open or close a door, work a lever, pick up or drop a nearby prop.
+  Every door and open door of the Build tab swings (`demo/play_doors.gd`), away from
+  the player and never shut on them; the pawn still walks through shut ones.
+  The player is KORI (`demo/kori.gd`), the model Artheria: Delver uses.
   Pickups work within 2 m; drop while standing. Esc returns to the builder
   and restores the pre-play layout.
 - Performance design: one merged mesh per 32 m chunk, cell faces culled

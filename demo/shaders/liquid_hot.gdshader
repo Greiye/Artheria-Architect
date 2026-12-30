@@ -1,12 +1,18 @@
 shader_type spatial;
 // Lava: a dark crust drifting over a glowing melt. Opaque, so it costs no blending.
 render_mode diffuse_lambert, specular_disabled;
-#include "liquid.gdshaderinc"
+#include "res://demo/shaders/liquid.gdshaderinc"
+#ifdef CUTAWAY
+#include "res://demo/shaders/cutaway.gdshaderinc"
+#endif
 uniform float speed = 1.0;
 uniform float glow = 1.0;
 
 void fragment() {
 	if (wp.y > cut_y) discard;
+#ifdef CUTAWAY
+	if (cut_away(wp)) discard;
+#endif
 	vec2 flat_p = plane();
 	vec2 p = texel(flat_p);
 	float t = TIME * speed;

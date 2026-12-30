@@ -238,6 +238,23 @@ static func tile_for_color(css: String) -> int:
 	return tile_index(tile)
 
 
+## [colour, uv] of a block, wall or piece. Paint keeps the material's tile and says so with
+## a negative brightness, so the shader takes only light and dark from the tile. The paint
+## tool used to paint with material colours: those still look like that material.
+static func look(mat: String, paint: Variant) -> Array:
+	var css: String = Catalog.materials[mat].color
+	if paint is String and is_hex(paint):
+		var was: Variant = Catalog.materials.find_key(Catalog.materials.values().filter(
+				func(m: Catalog.MaterialDef) -> bool: return m.color == paint.to_lower()).pop_front())
+		if was == null:
+			var own := tile_for_material(mat)
+			return [color(paint), Vector2(own, -TILE_LUM[own])]
+		mat = was
+		css = paint
+	var tile := tile_for_material(mat)
+	return [color(css), Vector2(tile, TILE_LUM[tile])]
+
+
 static func is_hex(css: String) -> bool:
 	var digits := css.trim_prefix("#")
 	return digits.length() == 6 and digits.is_valid_hex_number()

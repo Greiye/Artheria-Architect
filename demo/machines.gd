@@ -17,6 +17,7 @@ var hits := 0
 var lost := 0.0  ## health lost in this round of Play
 
 var _link_points: Dictionary[int, Vector3] = {}  # every part and light: its middle
+var _anchors: Dictionary[int, Vector3] = {}  # of the same: Cutaway.anchor
 var _links := MultiMeshInstance3D.new()
 var _preview := MeshInstance3D.new()
 var _link_from := 0
@@ -59,10 +60,12 @@ static func _link_material() -> StandardMaterial3D:
 
 func sync() -> void:
 	_link_points.clear()
+	_anchors.clear()
 	for d: Variant in m.world.decor:
 		var box := DecorShape.bounds(d)
 		if DecorShape.has_bounds(box) and (MachineCatalog.def_of(d) != null or MachineCatalog.is_light(DecorShape.type_of(d))):
 			_link_points[DecorShape.id_of(d)] = box.get_center()
+			_anchors[DecorShape.id_of(d)] = Cutaway.anchor(d)
 	if not _link_points.has(_link_from):
 		_link_from = 0
 	_place_links()
@@ -72,7 +75,8 @@ func sync() -> void:
 
 func apply_cut() -> void:
 	for id in _nodes:
-		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id)
+		_nodes[id].visible = _nodes[id].position.y < m.cut() and not m.hidden.hides_part(id) \
+				and not m.cutaway.cut.hides(_anchors[id])
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
 	wiring.set_cut(m.cut())
@@ -84,13 +88,12 @@ func apply_cut() -> void:
 func like_floor(parent: Node3D, _id: int, box: AABB, around: AABB) -> void:
 	var color := Color(0.42, 0.52, 0.30)  # bare ground
 	var tile := BuilderCatalog.tile_for_material("plaster")
+	var look := [color, Vector2(tile, BuilderCatalog.TILE_LUM[tile])]
 	var cell := MachineTable.floor_cell(m.world, around)
 	if cell != null:
-		var css: String = cell.paint if cell.paint is String else Catalog.materials[cell.mat].color
-		tile = BuilderCatalog.tile_for_color(css) if cell.paint is String else BuilderCatalog.tile_for_material(cell.mat)
-		color = BuilderCatalog.color(css, Color.WHITE)
+		look = BuilderCatalog.look(cell.mat, cell.paint)
 	var data := MeshData.new()
-	data.box(box, color, Vector2(tile, BuilderCatalog.TILE_LUM[tile]))
+	data.box(box, look[0], look[1])
 	var node := MeshInstance3D.new()
 	node.mesh = data.to_mesh()
 	node.material_override = ChunkRenderer.material
@@ -114,7 +117,7 @@ func _signals_shown() -> void:
 		_links.multimesh.set_instance_color(i,
 				(Color(1, 0.55, 0.2) if reset else Color(0.25, 1, 0.9)) if sim.signal_of(l.from)
 				else (Color(0.45, 0.30, 0.18) if reset else Color(0.28, 0.36, 0.38)))
-	m.flames.light_up(m.segment, sim)
+	m.flames.light_up(m.segment, sim, m.cutaway.cut)
 
 
 # ---------- every frame ----------
@@ -336,8 +339,8 @@ func _misfit(part: Dictionary) -> String:
 	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other rotating part to hold on to."
 
 
-func use(id: int) -> bool:
-	if not super(id):
+func use(id: int, from := Vector3.INF) -> bool:
+	if not super(id, from):
 		return false
 	m.say("Used %s." % _name(id))
 	return true
@@ -447,13 +450,33 @@ func _adjust(id: int, shift: bool) -> void:
 	m.changed()
 
 
-## Play mode: work the nearest lever or button within reach of a point.
-func use_nearest(from: Vector3) -> bool:
+## Play mode: the nearest lever, button, chest, crank or free door within reach of a
+## point: [id, metres], id 0 when there is none.
+func nearest(from: Vector3, reach: float) -> Array:
 	var best := 0
-	var reach := 1.8
 	for id in _link_points:
 		var d := _link_points[id].distance_to(from)
-		if d < reach and _usable(id):
+		if d < reach and (_usable(id) or sim.swings_by_hand(id)):
 			reach = d
 			best = id
-	return best != 0 and use(best)
+	return [best, reach]
+
+
+## What using a part does, for the button in Play.
+func use_text(id: int) -> String:
+	var def := _def(id)
+	match def.kind:
+		Part.DOOR: return "Close door" if sim.opens(id) else "Open door"
+		Part.LEVER: return "Pull lever"
+		Part.BUTTON: return "Press button"
+		Part.CHEST: return "Close chest" if sim.signal_of(id) else "Open chest"
+	return "Turn %s" % def.name.to_lower()
+
+
+## Is a door that only a signal moves within reach?
+func signal_door_near(from: Vector3, reach: float) -> bool:
+	for id in _link_points:
+		if _link_points[id].distance_to(from) < reach and _def(id) != null and _def(id).kind == Part.DOOR \
+				and not sim.swings_by_hand(id):
+			return true
+	return false

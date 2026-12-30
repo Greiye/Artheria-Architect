@@ -78,7 +78,7 @@ static func _fire_material() -> StandardMaterial3D:
 
 static func _mesh(parent: Node3D, mesh: Mesh, color: Color) -> MeshInstance3D:
 	var node := MachineWorks._block(parent, Vector3.ONE, Vector3.ZERO, color)
-	node.mesh = mesh
+	node.mesh = Surfaces.paint(mesh, color, Surfaces.of(color))
 	return node
 
 
@@ -183,7 +183,7 @@ static func _jet(reach: float) -> CPUParticles3D:
 func finish() -> void:
 	var many := _boxes.multimesh
 	var mech := works.mech
-	_heads.rebuild(mech, true)
+	_heads.rebuild(mech, true, works.site)
 	var powered := []
 	for d: Variant in works.site.decor:
 		if Traps.ELECTRICAL.has(PartShape.type_of(d)):
