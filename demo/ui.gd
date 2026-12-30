@@ -26,6 +26,13 @@ const STRUCTURE: Array[String] = [
 ]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
 
+## Colours of the paint tool. None may equal a material's: BuilderCatalog.look reads
+## those as that material.
+const PAINTS := {
+	"White": "#f2efe6", "Grey": "#8a8d92", "Black": "#2b2b30", "Red": "#b8322a", "Orange": "#d9772b",
+	"Yellow": "#e3b93c", "Green": "#4f8f3e", "Teal": "#2f8f8a", "Blue": "#2f62b5", "Purple": "#7446a3",
+	"Pink": "#d77fa1", "Brown": "#7a4a2a",
+}
 const EXAMPLES := {
 	"seed": "Seed house",
 	"yard": "Parkour yard",
@@ -51,6 +58,7 @@ var room_panel: RoomPanel
 var rooms_button: Button
 var cutaway_button: Button
 var dock: PanelContainer
+var budget := BudgetMeter.new()
 
 var _cost: Label
 var _perf: Label
@@ -64,6 +72,10 @@ var _tool_grid: HFlowContainer
 var _choices: Array = []  # [button, value, Callable that gives the current value]
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
+var _materials: Control
+var _look_title := label("Material")
+var _paints: Dictionary[String, Button] = {}  # by colour
+var _any_color := ColorPickerButton.new()
 var _rows: Dictionary[String, Control] = {}  # options that only some tools have
 var _files := FileDialog.new()
 var _on_file: Callable
@@ -71,6 +83,7 @@ var _export: CenterContainer
 var _export_name: LineEdit
 var _export_front: OptionButton
 var _export_district: OptionButton
+var _export_heavy: Label
 # Shared style boxes.
 var _plain := _box(BUTTON)
 var _marked := _box(CHOSEN, 1)
@@ -228,6 +241,12 @@ func _build_top(root: Control) -> void:
 	_perf.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_perf.position = Vector2(-10, 50)
 	root.add_child(_perf)
+	budget.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	budget.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	root.add_child(budget)
+	budget.offset_right = -10
+	budget.offset_left = -10 - budget.custom_minimum_size.x
+	budget.offset_top = 74
 
 	var panel := PanelContainer.new()
 	panel.position = Vector2(10, 56)
@@ -315,8 +334,9 @@ func _build_dock(root: Control) -> void:
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 300
 	halves.add_child(right)
-	right.add_child(label("Material"))
+	right.add_child(_look_title)
 	var swatches := _row(right, 5)
+	_materials = swatches
 	for mat in Catalog.MATERIAL_ORDER:
 		var b := button("", func() -> void:
 			m.tools.mat = mat
@@ -324,6 +344,23 @@ func _build_dock(root: Control) -> void:
 		b.custom_minimum_size = Vector2(32, 30)
 		_swatches[mat] = b
 		swatches.add_child(b)
+	var colors := HFlowContainer.new()
+	colors.add_theme_constant_override("h_separation", 5)
+	colors.add_theme_constant_override("v_separation", 5)
+	right.add_child(colors)
+	_rows["Color"] = colors
+	for name: String in PAINTS:
+		var b := button("", _choose_paint.bind(PAINTS[name]), name)
+		b.custom_minimum_size = Vector2(32, 26)
+		_paints[PAINTS[name]] = b
+		colors.add_child(b)
+	_any_color.custom_minimum_size = Vector2(69, 26)
+	_any_color.tooltip_text = "Any color"
+	_any_color.edit_alpha = false
+	_any_color.color = Color.html(m.tools.color)
+	_any_color.color_changed.connect(func(c: Color) -> void: _choose_paint("#" + c.to_html(false)))
+	colors.add_child(_any_color)
+	_choice(colors, "No paint", "", func() -> String: return m.tools.color, func(v: String) -> void: m.tools.color = v)
 	var t := m.tools
 	var s := m.sites
 	_options(right, "Height", {"1 m": 1, "2 m": 2, "3 m": 3, "4 m": 4}, t, "height")
@@ -341,6 +378,11 @@ func _build_dock(root: Control) -> void:
 	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
+
+
+func _choose_paint(css: String) -> void:
+	m.tools.color = css
+	refresh_buttons()
 
 
 ## A button that stays marked while its value is the current one.
@@ -399,8 +441,8 @@ func _tools() -> Array:
 				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, PIECE_HINT])
 		["Edit", _]:
 			tools = [
-				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
-				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
+				[Kind.PAINT, "paint", "Paint", "Click any block, piece, roof, furniture or machine part to color it. Its material stays."],
+				[Kind.REPLACE, "replace", "Replace", "Click to change the material, also a roof's covering. Paint stays."],
 				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
 				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
 				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
@@ -462,6 +504,12 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 
 
+## What placing one adds to the build budget. Blocks join up, so they have no price each.
+static func _points(kind: Kind, id: String) -> String:
+	var n := Budget.of_piece(id) if kind == Kind.PIECE else Budget.of_decor(id) if kind in [Kind.DECOR, Kind.PART] else 0
+	return "" if n == 0 else "Build budget: %d point%s" % [n, "" if n == 1 else "s"]
+
+
 static func _stamps(of: String, hint_for: Callable) -> Array:
 	return BuilderCatalog.stamps.keys().filter(func(id: String) -> bool: return BuilderCatalog.stamps[id].group == of
 			).map(func(id: String) -> Array: return [Kind.STAMP, id, BuilderCatalog.stamps[id].name, hint_for.call(id)])
@@ -502,6 +550,7 @@ func rebuild_tools() -> void:
 			else:
 				refresh_buttons())
 		b.custom_minimum_size = Vector2(104, 36)
+		b.tooltip_text = _points(tool[0], tool[1])
 		_tool_buttons.append([b, tool[0], tool[1]])
 		_tool_grid.add_child(b)
 	refresh_buttons()
@@ -518,7 +567,10 @@ func refresh_buttons() -> void:
 	var brush := kind == Kind.TERRAIN
 	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
 	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
-			Kind.WEATHER]
+			Kind.WEATHER, Kind.PAINT]
+	_rows.Color.visible = kind == Kind.PAINT
+	_materials.visible = kind != Kind.PAINT
+	_look_title.text = "Material" if _materials.visible else "Color"
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush
@@ -533,6 +585,9 @@ func refresh_buttons() -> void:
 		var color := Color.html(Catalog.materials[mat].color)
 		_swatches[mat].add_theme_stylebox_override("normal", _box(color, 3 if mat == m.tools.mat else 0))
 		_swatches[mat].add_theme_stylebox_override("hover", _box(color, 1))
+	for css in _paints:
+		_paints[css].add_theme_stylebox_override("normal", _box(Color.html(css), 3 if css == m.tools.color else 0))
+		_paints[css].add_theme_stylebox_override("hover", _box(Color.html(css), 1))
 	_play.text = "Stop" if m.player.playing else "Play"
 
 
@@ -542,6 +597,7 @@ func refresh_stats() -> void:
 	_perf.text = "chunks %d · tris %s · rebuild %.1f ms · cells %s walls %s pieces %d decor %d" % [
 			m.blocks.chunk_count(), grouped(m.blocks.triangles), m.blocks.rebuild_ms, grouped(w.cells.size()),
 			grouped(w.walls.size()), w.pieces.size(), w.decor.size()]
+	budget.show_budget(m.budget)
 	_undo.disabled = not w.can_undo()
 	_redo.disabled = not w.can_redo()
 
@@ -554,7 +610,7 @@ func refresh_segment() -> void:
 
 ## Only the segment panel stays, for captures.
 func go_minimal() -> void:
-	for part: Control in [top_left, top_right, _perf, dock]:
+	for part: Control in [top_left, top_right, _perf, budget, dock]:
 		part.visible = false
 
 
@@ -589,6 +645,10 @@ func _build_export(root: Control) -> void:
 	for part: Control in [label("Export building", 18), label("Name"), _export_name, label("Front (door side)"),
 			_export_front, label("District (Iron Sparrow)"), _export_district]:
 		list.add_child(part)
+	_export_heavy = label("", 12)
+	_export_heavy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_export_heavy.add_theme_color_override("font_color", BudgetMeter.RED)
+	list.add_child(_export_heavy)
 	var row := _row(list)
 	for game: String in ["Delver", "Iron Sparrow"]:
 		row.add_child(button("Export: " + game, _start_export.bind(game)))
@@ -598,6 +658,9 @@ func _build_export(root: Control) -> void:
 func _show_export() -> void:
 	_export_name.text = m.file.name
 	_export_front.selected = maxi(0, BuildingExport.FRONTS.find(m.file.front))
+	_export_heavy.visible = m.budget.is_over()
+	_export_heavy.text = "Over the build budget (%s of %s points). You can export it, but it may run slowly in the games." % [
+			grouped(m.budget.total), grouped(Budget.CAP)]
 	_export.show()
 
 

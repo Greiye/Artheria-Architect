@@ -46,8 +46,8 @@ func clear() -> void:
 	_shown = -1
 
 
-static func _block(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
-	return MachineWorks._block(parent, size, at, color)
+static func _block(parent: Node3D, size: Vector3, at: Vector3, color: Color, tile := Surfaces.of(color)) -> MeshInstance3D:
+	return MachineWorks._block(parent, size, at, color, tile)
 
 
 func build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary) -> void:
@@ -65,7 +65,7 @@ func build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary)
 			_gauges[id] = _block(root, Vector3(0.08, 0.36, 0.02), Vector3(0, 0.25, s.z / 2 + 0.01), MachineWorks.ACCENT)
 		"elec_relay":
 			_block(root, s, Vector3(0, s.y / 2, 0), MachineWorks.SLATE)
-			_block(root, Vector3(0.2, 0.14, 0.05), Vector3(0, s.y * 0.4, s.z / 2), COPPER)
+			_block(root, Vector3(0.22, 0.22, 0.03), Vector3(0, s.y * 0.45, s.z / 2), COPPER.lightened(0.4), Surfaces.Tile.BOLT)
 		"elec_insulator":
 			_block(root, Vector3(0.05, s.y, 0.05), Vector3(0, s.y / 2, 0), MachineWorks.IRON)
 			for y: float in [0.08, 0.15]:
@@ -85,11 +85,11 @@ func build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary)
 			_zones[id] = Traps.electric_zone(d)
 			lamp = Vector3(0, s.y, s.z * 0.48)
 		"trap_turret":
-			_block(root, Vector3(s.x, 0.12, s.z), Vector3(0, 0.06, 0), MachineWorks.SLATE)
+			_block(root, Vector3(s.x, 0.12, s.z), Vector3(0, 0.06, 0), MachineWorks.SLATE, Surfaces.Tile.METAL)
 			_block(root, Vector3(0.16, 0.25, 0.16), Vector3(0, 0.24, 0), MachineWorks.IRON)
 			var head := Node3D.new()
 			head.position.y = Turret.MUZZLE
-			_block(head, Vector3(0.3, 0.24, 0.34), Vector3.ZERO, MachineWorks.SLATE)
+			_block(head, Vector3(0.3, 0.24, 0.34), Vector3.ZERO, MachineWorks.SLATE, Surfaces.Tile.METAL)
 			_block(head, Vector3(0.09, 0.09, 0.4), Vector3(0, 0, 0.3), MachineWorks.IRON)
 			_block(head, Vector3(0.1, 0.05, 0.02), Vector3(0, 0.08, 0.175), COPPER)
 			root.add_child(head)
@@ -158,6 +158,7 @@ func refresh(delta: float) -> void:
 			_lamps[id].material_override = works._lamp_on if sim.live(id) else works._lamp_off
 		for id in _sparks:
 			_sparks[id].visible = sim.live(id)
+			works.drone(id, "shock", sim.live(id), _sparks[id])
 	for id in _gauges:
 		var full := maxf(0.01, sim.fullness(id))
 		if absf(_gauges[id].scale.y - full) > 0.005:
@@ -192,6 +193,7 @@ func _aim(id: int, delta: float, awake: bool) -> void:
 	_heads[id].basis = Basis.from_euler(Vector3(-gun.pitch, gun.yaw - _heads[id].get_parent().rotation.y, 0))
 	if not fired:
 		return
+	works.say(id, "shot", gun.at)
 	works.traps.hurt(id, works.bodies[victim], gun.shots, delta)
 	var bolt := MeshInstance3D.new()
 	bolt.mesh = BoxMesh.new()
