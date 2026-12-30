@@ -8,8 +8,8 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const FLAT = 0, WOOD = 1, METAL = 2, STONE = 3, CLOTH = 4, LEAF = 6, GRIT = 7, LEATHER = 8;
 const root = new URL('../assets/props/', import.meta.url);
-const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props'];  // the dungeon kit has a texture of its own
-const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall/;  // whose strong colours are cloth
+const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props', 'smithy', 'temple'];  // the dungeon kit has a texture of its own
+const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall|temple-altar/;  // whose strong colours are cloth
 const GLASS = /stainedGlass|gems|potions|crystalBall|bottles|ritualCircle|alchemyTable/;  // strong colours there are glass or paint
 const STRAW = /bread|cheese|hay|herbs|beehive|basket|scarecrow|archeryTarget|trainingDummy|treasureMap|sack/;  // yellow there is not brass
 const GREEN = /fern|^pot$|vine|moss|cave|^plants\//, ROCK = /stone|cave/;  // brown there is rock
@@ -28,7 +28,7 @@ function madeOf(name, rgb) {
   if (hi > 0.78 && sat < 0.35) return CLOTH;  // linen, paper, wax
   if (r > b * 1.9 && g > r * 0.7 && hi > 0.62) return SOFT.test(name) ? CLOTH : METAL;  // brass
   if (r >= g && g >= b && g > r * 0.52 && sat > 0.2 || ROCK.test(name)) return ROCK.test(name) ? STONE : WOOD;
-  return SOFT.test(name) ? CLOTH : /armory/.test(name) ? LEATHER : GRIT;
+  return SOFT.test(name) ? CLOTH : /armory|bellows/.test(name) ? LEATHER : GRIT;
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

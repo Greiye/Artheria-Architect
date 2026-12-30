@@ -91,10 +91,10 @@ furniture, so it can be changed like anything else.
 
 ## Furniture models
 
-Furnish has eleven groups: House and Stations (24 models made here by
+Furnish has thirteen groups: House and Stations (24 models made here by
 `tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models from the web
-version, same ids and sizes, so web saves load with their props), Armory and
-Market (13 models made in Marmor: `tools/marmor/*.marmor`, put together by
+version, same ids and sizes, so web saves load with their props), Armory, Smithy, Temple and
+Market (32 models made in Marmor: `tools/marmor/*.marmor`, put together by
 `tools/gen-marmor-props.mjs`), and Plants, Props, Loot and Yard (see "Plants,
 props and stations"). Floor pieces
 snap to the half-metre grid, wall pieces hang flat on the wall you click and face

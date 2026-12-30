@@ -1,0 +1,7 @@
+# Wooden tankard. Handle toward +X.
+cup = pipe(0.05,0.042,0.13,segs=10) | move(0,0,0.065) | mat("wood",color=(0.5,0.35,0.2))
+base = cyl(0.05,0.012,segs=10) | move(0,0,0.006) | mat("oak",color=(0.36,0.25,0.15))
+ale = cyl(0.043,0.006,segs=10) | move(0,0,0.11) | mat("foam",color=(0.9,0.86,0.72))
+_hoop = pipe(0.053,0.049,0.012,segs=10) | mat("iron",color=(0.29,0.305,0.335))
+inst(_hoop, at=[(0,0,0.025),(0,0,0.11)], name="hoop")
+handle = tube([(0.05,0,0.105),(0.09,0,0.1),(0.095,0,0.045),(0.05,0,0.03)],r=0.008,segs=5) | mat("oak",color=(0.36,0.25,0.15))
