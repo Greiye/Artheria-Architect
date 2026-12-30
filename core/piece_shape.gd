@@ -29,16 +29,21 @@ static func parts(def_id: String) -> Array:
 	return _parts[def_id]
 
 
+## Those of a placed piece, which may have been stretched.
+static func of(p: SupportGraph.PieceNode) -> Array:
+	return _make(Catalog.pieces[p.def_id], p.size) if p.stretched() else _parts[p.def_id]
+
+
 static func _make_all() -> Dictionary[String, Array]:
 	var all: Dictionary[String, Array] = {}
 	for id in Catalog.pieces:
-		all[id] = _make(Catalog.pieces[id])
+		all[id] = _make(Catalog.pieces[id], Catalog.pieces[id].size)
 	return all
 
 
-static func _make(d: Catalog.PieceDef) -> Array:
-	var h := d.size / 2
-	var box := AABB(-h, d.size)
+static func _make(d: Catalog.PieceDef, size: Vector3) -> Array:
+	var h := size / 2
+	var box := AABB(-h, size)
 	match d.shape:
 		"gable":
 			return [Part.new(box, [[Vector3(2 * h.y, h.x, 0), h.x * h.y], [Vector3(-2 * h.y, h.x, 0), h.x * h.y]])]
@@ -49,12 +54,12 @@ static func _make(d: Catalog.PieceDef) -> Array:
 		"door", "doorOpen":
 			const JAMB := 0.1  # as MeshBuilder draws it
 			var frame := [
-				Part.new(AABB(-h, Vector3(JAMB, d.size.y, d.size.z))),
-				Part.new(AABB(Vector3(h.x - JAMB, -h.y, -h.z), Vector3(JAMB, d.size.y, d.size.z))),
-				Part.new(AABB(Vector3(-h.x, h.y - JAMB, -h.z), Vector3(d.size.x, JAMB, d.size.z))),
+				Part.new(AABB(-h, Vector3(JAMB, size.y, size.z))),
+				Part.new(AABB(Vector3(h.x - JAMB, -h.y, -h.z), Vector3(JAMB, size.y, size.z))),
+				Part.new(AABB(Vector3(-h.x, h.y - JAMB, -h.z), Vector3(size.x, JAMB, size.z))),
 			]
 			if d.shape == "doorOpen":
-				for leaf in open_leaves(d.size):
+				for leaf in open_leaves(size):
 					frame.append(Part.new(leaf))
 			return frame
 	return [Part.new(box)]

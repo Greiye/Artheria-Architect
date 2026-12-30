@@ -57,6 +57,7 @@ func rebuild(sim: RotationSim, decor: Array) -> void:
 			var limb := CraneView.part(_limb(walks, id % TUNICS.size()))
 			w.limbs.append(limb)
 			w.node.add_child(limb)
+		Surfaces.paint_over(w.node, Surfaces.paint_of(d))  # their clothes
 		add_child(w.node)
 		_who.append(w)
 	refresh()
@@ -117,22 +118,22 @@ static func body_mesh(walks: bool, tunic := 0) -> ArrayMesh:
 	if not _meshes.has(key):
 		var m := RotationView.Maker.new()
 		var color := TUNICS[tunic]
-		m.box(Vector3(0.36, 0.62, 0.22), Vector3(0, 1.12, 0), color)
-		m.box(Vector3(0.40, 0.24, 0.26), Vector3(0, 0.74, 0), color.darkened(0.12))
-		m.box(Vector3(0.42, 0.06, 0.28), Vector3(0, 0.88, 0), HAIR)
-		m.box(Vector3(0.10, 0.08, 0.10), Vector3(0, 1.46, 0), SKIN)
-		m.box(Vector3(0.21, 0.23, 0.22), Vector3(0, 1.61, 0.01), SKIN)
-		m.box(Vector3(0.05, 0.05, 0.05), Vector3(0, 1.60, 0.14), SKIN)
-		m.box(Vector3(0.25, 0.09, 0.26), Vector3(0, 1.74, -0.01), HAIR)
-		m.box(Vector3(0.25, 0.18, 0.06), Vector3(0, 1.64, -0.12), HAIR)
+		m.box(Vector3(0.36, 0.62, 0.22), Vector3(0, 1.12, 0), color, false, 0.0, Surfaces.Tile.CLOTH)
+		m.box(Vector3(0.40, 0.24, 0.26), Vector3(0, 0.74, 0), color.darkened(0.12), false, 0.0, Surfaces.Tile.CLOTH)
+		m.box(Vector3(0.42, 0.06, 0.28), Vector3(0, 0.88, 0), HAIR, false, 0.0, Surfaces.Tile.FLAT)
+		m.box(Vector3(0.10, 0.08, 0.10), Vector3(0, 1.46, 0), SKIN, false, 0.0, Surfaces.Tile.FLAT)
+		m.box(Vector3(0.21, 0.23, 0.22), Vector3(0, 1.61, 0.01), SKIN, false, 0.0, Surfaces.Tile.FLAT)
+		m.box(Vector3(0.05, 0.05, 0.05), Vector3(0, 1.60, 0.14), SKIN, false, 0.0, Surfaces.Tile.FLAT)
+		m.box(Vector3(0.25, 0.09, 0.26), Vector3(0, 1.74, -0.01), HAIR, false, 0.0, Surfaces.Tile.FLAT)
+		m.box(Vector3(0.25, 0.18, 0.06), Vector3(0, 1.64, -0.12), HAIR, false, 0.0, Surfaces.Tile.FLAT)
 		if walks:  # hands on the hips
 			for x: float in [-0.24, 0.24]:
-				m.box(Vector3(0.1, 0.34, 0.12), Vector3(x, 1.2, -0.04), color.darkened(0.2))
-				m.box(Vector3(0.09, 0.09, 0.22), Vector3(x, 1.0, 0.03), SKIN)
+				m.box(Vector3(0.1, 0.34, 0.12), Vector3(x, 1.2, -0.04), color.darkened(0.2), false, 0.0, Surfaces.Tile.CLOTH)
+				m.box(Vector3(0.09, 0.09, 0.22), Vector3(x, 1.0, 0.03), SKIN, false, 0.0, Surfaces.Tile.FLAT)
 		else:
 			for x: float in [-0.1, 0.1]:
-				m.box(Vector3(0.14, 0.7, 0.15), Vector3(x, 0.4, 0), HOSE)
-				m.box(Vector3(0.15, 0.09, 0.26), Vector3(x, 0.045, 0.04), HAIR)
+				m.box(Vector3(0.14, 0.7, 0.15), Vector3(x, 0.4, 0), HOSE, false, 0.0, Surfaces.Tile.FLAT)
+				m.box(Vector3(0.15, 0.09, 0.26), Vector3(x, 0.045, 0.04), HAIR, false, 0.0, Surfaces.Tile.FLAT)
 		_meshes[key] = m.done()
 	return _meshes[key]
 
@@ -143,10 +144,10 @@ static func _limb(leg: bool, tunic: int) -> ArrayMesh:
 	if not _meshes.has(key):
 		var m := RotationView.Maker.new()
 		if leg:
-			m.box(Vector3(0.14, 0.9, 0.15), Vector3(0, -0.05, 0), HOSE)
-			m.box(Vector3(0.15, 0.12, 0.2), Vector3(0, 0.44, 0), HAIR)
+			m.box(Vector3(0.14, 0.9, 0.15), Vector3(0, -0.05, 0), HOSE, false, 0.0, Surfaces.Tile.FLAT)
+			m.box(Vector3(0.15, 0.12, 0.2), Vector3(0, 0.44, 0), HAIR, false, 0.0, Surfaces.Tile.FLAT)
 		else:
-			m.box(Vector3(0.1, 0.62, 0.11), Vector3(0, -0.19, 0), TUNICS[tunic].darkened(0.2))
-			m.box(Vector3(0.08, 0.38, 0.09), Vector3(0, 0.31, 0), SKIN)
+			m.box(Vector3(0.1, 0.62, 0.11), Vector3(0, -0.19, 0), TUNICS[tunic].darkened(0.2), false, 0.0, Surfaces.Tile.CLOTH)
+			m.box(Vector3(0.08, 0.38, 0.09), Vector3(0, 0.31, 0), SKIN, false, 0.0, Surfaces.Tile.FLAT)
 		_meshes[key] = m.done()
 	return _meshes[key]

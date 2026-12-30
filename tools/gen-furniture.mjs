@@ -3,7 +3,7 @@
 // centre, +Z front. Wall pieces sit at the wall face (z = 0) and reach into the room;
 // ceiling pieces hang below y = 0. Every face winds outward (checked below), so the
 // models draw single-sided.
-// Run: node tools/gen-furniture.mjs && node tools/gen-prop-table.mjs
+// Run: node tools/gen-furniture.mjs && node tools/texture-props.mjs && node tools/gen-prop-table.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 let seed = 1;

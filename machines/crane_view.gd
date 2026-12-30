@@ -9,7 +9,6 @@ const IRON := RotationView.IRON
 const ROPE := MoverView.ROPE
 
 static var _meshes := {}
-static var _material: StandardMaterial3D
 
 var _cranes: Cranes
 var _heads: Array[Node3D] = []
@@ -20,9 +19,12 @@ var _shown := []
 var _crates_shown := -1
 
 
-## solid: people can stand on the crates.
-func rebuild(cranes: Cranes, solid := false) -> void:
+## solid: people can stand on the crates. decor: where their paint is read from.
+func rebuild(cranes: Cranes, solid := false, decor := []) -> void:
 	_cranes = cranes
+	var paints := {}
+	for d: Variant in decor:
+		paints[PartShape.id_of(d)] = Surfaces.paint_of(d)
 	for child in get_children():
 		child.queue_free()
 	for list: Array in [_heads, _ropes, _tongs, _crates]:
@@ -33,6 +35,7 @@ func rebuild(cranes: Cranes, solid := false) -> void:
 	for c in cranes.cranes:
 		var head := part(boom_mesh(c.boom))
 		head.position = c.foot
+		Surfaces.paint_over(head, paints.get(c.id, Color.TRANSPARENT))
 		add_child(head)
 		_heads.append(head)
 		_ropes.append(MachineWorks._block(self, Vector3(0.035, 1, 0.035), Vector3.ZERO, ROPE))
@@ -46,6 +49,7 @@ func rebuild(cranes: Cranes, solid := false) -> void:
 	for crate in cranes.crates:
 		var node: Node3D = MachineWorks._leaf(Vector3.ONE * Cranes.SIZE, Vector3(0, Cranes.SIZE / 2, 0)) if solid else Node3D.new()
 		node.add_child(part(_mesh("crate")))
+		Surfaces.paint_over(node, paints.get(crate.id, Color.TRANSPARENT))
 		add_child(node)
 		_crates.append(node)
 	refresh()
@@ -87,20 +91,10 @@ func refresh() -> void:
 
 
 # ---------- meshes ----------
-## Coloured by its vertices.
-static func material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 0.85
-	return _material
-
-
 static func part(mesh: Mesh) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
-	node.material_override = material()
+	node.material_override = Surfaces.material
 	return node
 
 

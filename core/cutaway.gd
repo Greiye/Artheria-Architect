@@ -159,6 +159,9 @@ static func anchor(d: Dictionary) -> Vector3:
 	var def := DecorShape.def_of(d)
 	var pos := DecorShape.pos_of(d)
 	var yaw := DecorShape.yaw_of(d)
+	var face := DecorShape.face_of(d)
+	if face == "floor" or face == "ceiling":  # stands or hangs in the room, whatever it was made for
+		return DecorShape.bounds(d).get_center()
 	if def == null:
 		var part := MachineCatalog.def_of(d)
 		var box := DecorShape.bounds(d)
@@ -166,9 +169,9 @@ static func anchor(d: Dictionary) -> Vector3:
 			pos = box.get_center()
 		if part == null or part.moves:
 			return pos
-	elif def.rule == "ceiling":
+	elif def.rule == "ceiling" and face != "wall":
 		return pos + Vector3.DOWN * 0.2
-	elif def.rule != "wall":
+	elif def.rule != "wall" and face != "wall":
 		return pos + Vector3.UP * 0.5
 	return pos - Vector3(sin(yaw), 0, cos(yaw)) * FAR
 
