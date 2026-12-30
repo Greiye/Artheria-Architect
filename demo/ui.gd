@@ -58,6 +58,7 @@ var room_panel: RoomPanel
 var rooms_button: Button
 var cutaway_button: Button
 var dock: PanelContainer
+var budget := BudgetMeter.new()
 
 var _cost: Label
 var _perf: Label
@@ -82,6 +83,7 @@ var _export: CenterContainer
 var _export_name: LineEdit
 var _export_front: OptionButton
 var _export_district: OptionButton
+var _export_heavy: Label
 # Shared style boxes.
 var _plain := _box(BUTTON)
 var _marked := _box(CHOSEN, 1)
@@ -239,6 +241,12 @@ func _build_top(root: Control) -> void:
 	_perf.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_perf.position = Vector2(-10, 50)
 	root.add_child(_perf)
+	budget.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	budget.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	root.add_child(budget)
+	budget.offset_right = -10
+	budget.offset_left = -10 - budget.custom_minimum_size.x
+	budget.offset_top = 74
 
 	var panel := PanelContainer.new()
 	panel.position = Vector2(10, 56)
@@ -496,6 +504,12 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 
 
+## What placing one adds to the build budget. Blocks join up, so they have no price each.
+static func _points(kind: Kind, id: String) -> String:
+	var n := Budget.of_piece(id) if kind == Kind.PIECE else Budget.of_decor(id) if kind in [Kind.DECOR, Kind.PART] else 0
+	return "" if n == 0 else "Build budget: %d point%s" % [n, "" if n == 1 else "s"]
+
+
 static func _stamps(of: String, hint_for: Callable) -> Array:
 	return BuilderCatalog.stamps.keys().filter(func(id: String) -> bool: return BuilderCatalog.stamps[id].group == of
 			).map(func(id: String) -> Array: return [Kind.STAMP, id, BuilderCatalog.stamps[id].name, hint_for.call(id)])
@@ -536,6 +550,7 @@ func rebuild_tools() -> void:
 			else:
 				refresh_buttons())
 		b.custom_minimum_size = Vector2(104, 36)
+		b.tooltip_text = _points(tool[0], tool[1])
 		_tool_buttons.append([b, tool[0], tool[1]])
 		_tool_grid.add_child(b)
 	refresh_buttons()
@@ -582,6 +597,7 @@ func refresh_stats() -> void:
 	_perf.text = "chunks %d · tris %s · rebuild %.1f ms · cells %s walls %s pieces %d decor %d" % [
 			m.blocks.chunk_count(), grouped(m.blocks.triangles), m.blocks.rebuild_ms, grouped(w.cells.size()),
 			grouped(w.walls.size()), w.pieces.size(), w.decor.size()]
+	budget.show_budget(m.budget)
 	_undo.disabled = not w.can_undo()
 	_redo.disabled = not w.can_redo()
 
@@ -594,7 +610,7 @@ func refresh_segment() -> void:
 
 ## Only the segment panel stays, for captures.
 func go_minimal() -> void:
-	for part: Control in [top_left, top_right, _perf, dock]:
+	for part: Control in [top_left, top_right, _perf, budget, dock]:
 		part.visible = false
 
 
@@ -629,6 +645,10 @@ func _build_export(root: Control) -> void:
 	for part: Control in [label("Export building", 18), label("Name"), _export_name, label("Front (door side)"),
 			_export_front, label("District (Iron Sparrow)"), _export_district]:
 		list.add_child(part)
+	_export_heavy = label("", 12)
+	_export_heavy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_export_heavy.add_theme_color_override("font_color", BudgetMeter.RED)
+	list.add_child(_export_heavy)
 	var row := _row(list)
 	for game: String in ["Delver", "Iron Sparrow"]:
 		row.add_child(button("Export: " + game, _start_export.bind(game)))
@@ -638,6 +658,9 @@ func _build_export(root: Control) -> void:
 func _show_export() -> void:
 	_export_name.text = m.file.name
 	_export_front.selected = maxi(0, BuildingExport.FRONTS.find(m.file.front))
+	_export_heavy.visible = m.budget.is_over()
+	_export_heavy.text = "Over the build budget (%s of %s points). You can export it, but it may run slowly in the games." % [
+			grouped(m.budget.total), grouped(Budget.CAP)]
 	_export.show()
 
 

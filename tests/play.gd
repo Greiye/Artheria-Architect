@@ -21,7 +21,8 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
-			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
+			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget,
+			_saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -134,6 +135,7 @@ func _fits_the_window() -> void:
 				wide.append([tab, group])
 	t.check(wide.is_empty(), "panels: every tab fits a 1280 px window %s" % [wide])
 	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
+	t.check(root.get_visible_rect().encloses(ui.budget.get_global_rect()), "panels: the budget meter is on screen")
 	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
 	ui.tab = "Build"
 	ui.rebuild_tools()
@@ -1149,6 +1151,31 @@ func _climbs() -> void:
 	var ladders: Array = m.world.pieces.values()
 	t.check(ladders.size() == 2 and ladders.all(func(p: BuildWorld.PieceNode) -> bool:
 		return absf(p.pos.z - 0.125) < 1e-3 and absf(p.pos.y - 1) < 1e-3), "ladder: leans on the wall clicked, or beside the floor clicked")
+
+
+func _budget() -> void:
+	_empty()
+	t.check(m.budget.total == 0 and m.ui.budget.text.text == "Build budget 0 / 1,000", "budget: an empty plot is free")
+	m.tools.pick(Kind.DECOR, "chair")
+	await _click(Vector3(1, 0, 1))
+	t.check(m.budget.total == Budget.of_decor("chair"), "budget: placing a chair counts at once (%d)" % m.budget.total)
+	m.undo()
+	t.check(m.budget.total == 0, "budget: undo takes it off")
+	m.ui._show_export()
+	t.check(not m.ui._export_heavy.visible, "budget: no warning at export under the cap")
+	m.world.place(TestRun.block(0, 0, 0, 4, 1, 4), "wood")
+	for i in 100:
+		m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(i % 10, 0.5, i / 10), 0))
+	m.changed()
+	m.ui._show_export()
+	t.check(m.budget.total > Budget.CAP, "budget: many machines go over (%d)" % m.budget.total)
+	t.check(m.ui._export_heavy.visible and m.ui.budget.text.text.contains("slowly"), "budget: over it warns, also at export")
+	await _frames(2)
+	t.check(root.get_visible_rect().encloses(m.ui.budget.get_global_rect()), "budget: the longer warning stays on screen")
+	const PATH := "user://test-heavy.json"
+	t.check(m.export_building(PATH, "Delver"), "budget: over it still exports")
+	DirAccess.remove_absolute(PATH)
+	m.ui._export.hide()
 
 
 func _saves() -> void:

@@ -27,6 +27,7 @@ const SUITES := {
 	"ruins": preload("ruin_tests.gd"),
 	"hidden": preload("hidden_room_tests.gd"),
 	"cutaway": preload("cutaway_tests.gd"),
+	"budget": preload("budget_tests.gd"),
 }
 
 

@@ -31,6 +31,7 @@ var flames := Flames.new()
 var day := DayRig.new()
 var rooms := RoomView.new()
 var picker := Picker.new()
+var budget := Budget.new()
 var machines := Machines.new(self)
 var pawn := Pawn.new(self)
 var doors := PlayDoors.new()
@@ -106,6 +107,7 @@ func _ready() -> void:
 ## Bring everything drawn or worked out in line with the world. Each part only
 ## redoes what changed. Call after every edit, undo and load.
 func changed() -> void:
+	budget.sync(world)  # before blocks: that clears the list of changed chunks
 	liquids.sync(world)
 	blocks.sync(world, cut())
 	roofs.sync(world, walls_down)
