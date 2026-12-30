@@ -20,7 +20,8 @@ SCANS = sys.argv[1]
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # Scan and how strong its marks stay.
 BUILT = [('weathered_brown_planks', 0.65), ('dark_wooden_planks', 1), ('stone_wall_04', 0.8), ('brick_4', 1),
-         ('medieval_wall_01', 0.4), ('thatch_roof_angled', 1), ('marble_01', 1), ('metal_plate_02', 1), ('leafy_grass', 0.8)]
+         ('medieval_wall_01', 0.4), ('thatch_roof_angled', 1), ('marble_01', 1), ('metal_plate_02', 1), ('leafy_grass', 0.8),
+         ('roof_slates_02', 1), ('clay_roof_tiles_02', 1)]
 PARTS = {1: 'rough_wood', 2: 'metal_plate_02', 3: 'medieval_wall_01', 4: 'rough_linen', 8: 'brown_leather'}
 
 
