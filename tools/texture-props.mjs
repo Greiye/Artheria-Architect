@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const FLAT = 0, WOOD = 1, METAL = 2, STONE = 3, CLOTH = 4, LEAF = 6, GRIT = 7, LEATHER = 8;
 const root = new URL('../assets/props/', import.meta.url);
 const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props', 'smithy', 'temple'];  // the dungeon kit has a texture of its own
-const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall|altar/;  // whose strong colours are cloth
+const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall|temple-altar/;  // whose strong colours are cloth
 const GLASS = /stainedGlass|gems|potions|crystalBall|bottles|ritualCircle|alchemyTable/;  // strong colours there are glass or paint
 const STRAW = /bread|cheese|hay|herbs|beehive|basket|scarecrow|archeryTarget|trainingDummy|treasureMap|sack/;  // yellow there is not brass
 const GREEN = /fern|^pot$|vine|moss|cave|^plants\//, ROCK = /stone|cave/;  // brown there is rock
