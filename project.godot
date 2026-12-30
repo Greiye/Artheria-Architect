@@ -20,3 +20,19 @@ cut_y={
 "type": "float",
 "value": 1000000.0
 }
+cutaway_map={
+"type": "sampler2D",
+"value": ""
+}
+cutaway_box={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cutaway_height={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+cutaway_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
