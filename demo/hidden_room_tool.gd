@@ -100,7 +100,7 @@ func check_doors() -> void:
 	if _sim == null:
 		return
 	for id: int in _hidden.doors:
-		if not _sim.signal_of(id):  # shut, or still closing from the last time
+		if not _sim.signal_of(id) and not _sim.is_by_hand(id):  # shut, or still closing from the last time
 			continue
 		for room in _hidden.door_at(id, _sim.openness(id)):
 			_covers.reveal(room)
