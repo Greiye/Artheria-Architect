@@ -63,8 +63,10 @@ var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
 var room_panel: RoomPanel
+var trade_panel: TradePanel
 var part_panel: PartPanel
 var rooms_button: Button
+var trades_button: Button
 var cutaway_button: Button
 var dock: PanelContainer
 var budget := BudgetMeter.new()
@@ -281,14 +283,27 @@ func _build_top(root: Control) -> void:
 			"8 s idle: pawn seeks the current segment's station"))
 	row.add_child(toggle("Keep daylight", false, func(on: bool) -> void: m.day.keep_daylight = on,
 			"Build in daylight at any time. The clock goes on."))
+	trades_button = toggle("Trades", false, _show_trades, "What the building makes, needs and lacks in a day")
+	row.add_child(trades_button)
 	room_panel = RoomPanel.new(m.rooms)
 	room_panel.visible = false
 	segment_panel.add_child(room_panel)
+	trade_panel = TradePanel.new(m)
+	segment_panel.add_child(trade_panel)
 
 
 func _show_rooms(on: bool) -> void:
 	m.rooms.shown = on
 	room_panel.visible = on
+	if on:
+		trades_button.button_pressed = false
+
+
+## One list at a time, or they run into the dock.
+func _show_trades(on: bool) -> void:
+	trade_panel.visible = on
+	if on:
+		rooms_button.button_pressed = false
 
 
 ## The built-in scenes, in the order of their keys.

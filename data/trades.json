@@ -1,0 +1,29 @@
+{
+	"format": "artheria-trades", "version": 1,
+	"batches_a_day": 4,
+	"person": {"bread": 1, "firewood": 0.5},
+	"goods": {
+		"grain": {"name": "Grain", "price": 1},
+		"timber": {"name": "Timber", "price": 2},
+		"ore": {"name": "Ore", "price": 3},
+		"flour": {"name": "Flour", "price": 2},
+		"plank": {"name": "Planks", "price": 2},
+		"firewood": {"name": "Firewood", "price": 1},
+		"charcoal": {"name": "Charcoal", "price": 3},
+		"iron": {"name": "Iron", "price": 12},
+		"bread": {"name": "Bread", "price": 2},
+		"ironware": {"name": "Ironware", "price": 40}
+	},
+	"stations": {
+		"farm": {"name": "Field", "takes": {}, "burns": {}, "makes": {"grain": 4}},
+		"fell": {"name": "Woodcutter", "takes": {}, "burns": {}, "makes": {"timber": 3}},
+		"dig": {"name": "Mine", "takes": {}, "burns": {}, "makes": {"ore": 2}},
+		"mech_millstone": {"name": "Millstone", "power": true, "takes": {"grain": 4}, "burns": {}, "makes": {"flour": 4}},
+		"mech_sawmill": {"name": "Saw bench", "power": true, "takes": {"timber": 1}, "burns": {}, "makes": {"plank": 2}},
+		"chop": {"name": "Chopping block", "takes": {"timber": 1}, "burns": {}, "makes": {"firewood": 4}},
+		"char": {"name": "Charcoal kiln", "takes": {"timber": 2}, "burns": {}, "makes": {"charcoal": 2}},
+		"smelt": {"name": "Smelter", "takes": {"ore": 2}, "burns": {"charcoal": 1}, "makes": {"iron": 1}},
+		"bake": {"name": "Bread oven", "takes": {"flour": 3}, "burns": {"firewood": 1}, "makes": {"bread": 6}},
+		"blacksmith": {"name": "Forge", "takes": {"iron": 1, "plank": 0.5}, "burns": {"charcoal": 1}, "makes": {"ironware": 1}}
+	}
+}

@@ -22,7 +22,7 @@ func _initialize() -> void:
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
-			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods,
+			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
 		await part.call()
 	m.free()
@@ -1359,6 +1359,30 @@ func _rooms_found() -> void:
 			return
 		OS.delay_msec(1)
 		await _frames()
+
+
+func _trades() -> void:
+	m.open_scene("seed")
+	m.ui.rooms_button.button_pressed = true
+	var at := m.ui.trades_button.get_global_rect().get_center()
+	await _button(at, true)
+	await _button(at, false)
+	t.check(m.ui.trade_panel.visible and not m.ui.room_panel.visible, "trades: the button swaps the room list for the trades")
+	var beds := m.ui.trade_panel.day.beds
+	t.check(beds > 0 and m.ui.trade_panel.day.works.all(func(w: Trades.Work) -> bool: return w.tag != "bake"), "trades: a house with a bed and no oven")
+	for i in 8:
+		m.world.place_decor(BuilderOps.decor_json(["bakeOven", "forge", "loom", "potteryWheel"][i % 4], Vector3(9 + i * 3, 0, 9), 0.0))
+	m.changed()
+	await _frames(2)
+	t.check(m.ui.trade_panel.day.spare().any(func(l: Trades.Line) -> bool: return l.good == "bread"), "trades: an oven bakes bread to spare")
+	var panel := m.ui.segment_panel.get_global_rect()
+	t.check(panel.end.y < m.ui.dock.get_global_rect().position.y, "trades: the list ends above the dock (%s)" % panel.end.y)
+	m.open_scene("mill")
+	await _frames(2)
+	t.check(m.ui.trade_panel.day.works.any(func(w: Trades.Work) -> bool: return w.tag == "mech_millstone" and w.idle < w.count),
+			"trades: the millstones of the mill have power")
+	m.ui.trades_button.button_pressed = false
+	t.check(not m.ui.trade_panel.visible, "trades: the button hides it again")
 
 
 func _rooms() -> void:

@@ -321,6 +321,14 @@ func is_on(id: int) -> bool:
 	return _index.has(id) and _on[_index[id]] == 1
 
 
+## Is there anything among the parts it could be connected to that can turn it?
+func has_source(id: int) -> bool:
+	if not _index.has(id): return false
+	for rotor in _groups[_group[first[_index[id]]]]:
+		if RotationParts.is_source(shapes[part_of[rotor]].kind): return true
+	return false
+
+
 func _set_speed(rotor: int, speed: float, net: Net) -> void:
 	var old := nets[rotor]
 	nets[rotor] = net

@@ -233,6 +233,19 @@ what the next star takes. Below the list: why a station is not in a room.
   worker thread (about 0.1 s), 0.3 s after the last edit.
 - Other per-room tools add their controls to `RoomPanel.rows`. Capture arg: `--rooms`.
 
+### Trades: what a building makes, needs and lacks
+
+**Trades**, beside the clock, lists the work stations and what a day of them makes, uses and leaves,
+with one worker at each, and which stations would make what is lacking.
+
+- `data/trades.json` has the goods, prices and recipes: what a batch `takes`, `burns` (fuel) and `makes`,
+  and what a `person` with a bed uses a day. A new trade is new rows. It is meant for Artheria: Delver too.
+  A station goes by its tag, a machine by its decor type. All numbers are first guesses.
+- `"power": true` (millstone, saw bench): it makes nothing until its shaft leads to a source.
+- Field, woodcutter, mine, chopping block, kiln and smelter have recipes but no furniture yet, so the
+  list says to bring their goods in.
+- `core/trades.gd` does the sums, `demo/trade_panel.gd` shows them. Capture arg: `--trades`.
+
 ### Hidden rooms
 
 Select a room and switch on **Hidden until a door opens**. While you build it looks
