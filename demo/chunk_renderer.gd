@@ -4,6 +4,7 @@ class_name ChunkRenderer
 extends Node3D
 
 static var material: ShaderMaterial = preload("building_material.tres")
+static var glass := _glass()
 
 var trims := true:
 	set(on):
@@ -28,6 +29,20 @@ var _solid_faces: Dictionary[int, PackedVector3Array] = {}  # of chunks with sta
 
 func chunk_count() -> int:
 	return _nodes.size()
+
+
+static func _glass() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("shaders/glass.gdshader")
+	return m
+
+
+## Give a node with a mesh of MeshData.to_mesh its materials: the building's, and glass
+## where there is any. A chunk without glass stays one draw call.
+static func dress(node: MeshInstance3D) -> void:
+	node.material_override = null
+	for i in node.mesh.get_surface_count():
+		node.mesh.surface_set_material(i, glass if node.mesh.surface_get_name(i) == "glass" else material)
 
 
 static func set_textures(on: bool) -> void:
@@ -63,10 +78,10 @@ func _show(chunk: int, data: MeshData) -> void:
 		return
 	if node == null:
 		node = MeshInstance3D.new()
-		node.material_override = material
 		_nodes[chunk] = node
 		add_child(node)
 	node.mesh = data.to_mesh()
+	dress(node)
 	node.set_meta("triangles", data.triangles())
 	triangles += data.triangles()
 	_no_collider[chunk] = true

@@ -38,6 +38,7 @@ const EXAMPLES := {
 	"yard": "Parkour yard",
 	"tavern": "Tavern",
 	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"glasshouse": "Glasshouse: slate, clay tile, copper and glass",
 	"mill": "Mill: a windmill and a treadwheel grind grain",
 	"traps": "Trap hall: a corridor to walk in Play",
 	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
@@ -357,7 +358,10 @@ func _build_dock(root: Control) -> void:
 	right.custom_minimum_size.x = 300
 	halves.add_child(right)
 	right.add_child(_look_title)
-	var swatches := _row(right, 5)
+	var swatches := HFlowContainer.new()
+	swatches.add_theme_constant_override("h_separation", 5)
+	swatches.add_theme_constant_override("v_separation", 5)
+	right.add_child(swatches)
 	_materials = swatches
 	for mat in Catalog.MATERIAL_ORDER:
 		var b := button("", func() -> void:

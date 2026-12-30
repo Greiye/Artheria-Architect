@@ -1,0 +1,16 @@
+# Copper still, boxes only: a pot over a firebox, an arm across to a worm tub, a cup under its spout.
+# Floor at z = 0, front toward -Y.
+firebox = box(0.5,0.5,0.3) | move(-0.2,0,0.15) | mat("stone",color=(0.2,0.2,0.19))
+door = box(0.2,0.02,0.15) | move(-0.2,-0.255,0.13) | mat("iron",color=(0.07,0.075,0.085))
+pot = box(0.42,0.42,0.4) | move(-0.2,0,0.5) | mat("copper",color=(0.5,0.22,0.08))
+shoulder = box(0.3,0.3,0.12) | move(-0.2,0,0.76) | mat("copper",color=(0.5,0.22,0.08))
+neck = box(0.14,0.14,0.26) | move(-0.2,0,0.95) | mat("copper",color=(0.5,0.22,0.08))
+cap = box(0.2,0.2,0.08) | move(-0.2,0,1.12) | mat("copper",color=(0.5,0.22,0.08))
+arm = box(0.5,0.06,0.06) | move(0.08,0,1.1) | mat("copper",color=(0.5,0.22,0.08))
+drop = box(0.06,0.06,0.5) | move(0.3,0,0.85) | mat("copper",color=(0.5,0.22,0.08))
+stand = box(0.36,0.36,0.14) | move(0.3,0,0.07) | mat("oak",color=(0.36,0.25,0.15))
+tub = box(0.32,0.32,0.48) | move(0.3,0,0.38) | mat("wood",color=(0.5,0.35,0.2))
+band = box(0.34,0.34,0.03) | move(0.3,0,0.26) | mat("iron",color=(0.29,0.305,0.335))
+bandb = box(0.34,0.34,0.03) | move(0.3,0,0.52) | mat("iron",color=(0.29,0.305,0.335))
+spout = box(0.05,0.14,0.05) | move(0.3,-0.21,0.22) | mat("copper",color=(0.5,0.22,0.08))
+cup = box(0.1,0.1,0.1) | move(0.3,-0.3,0.05) | mat("copper",color=(0.5,0.22,0.08))

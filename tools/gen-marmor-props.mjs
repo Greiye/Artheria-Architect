@@ -1,7 +1,7 @@
 // The Armory, Smithy, Temple and Market furniture, modelled in Marmor (https://github.com/AndreaDev3D/Marmor, GPL-3.0; a tool
 // run here, none of it is in the game). tools/marmor/*.marmor are the models, each a set of named parts; this puts
 // them together into furniture: vertex colours from their materials, one mesh, origin at the floor centre or the
-// wall face, +Z front.
+// wall face, +Z front. New models are plain boxes only, at most 20 of them (MOST).
 // Run: node tools/gen-marmor-props.mjs && node tools/texture-props.mjs && node tools/gen-prop-table.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -48,7 +48,11 @@ const PROPS = {
   'market/market-fire-basket': [['fire-basket', [0, 0, 0]]],
   'market/market-sign': [['armaments-sign', [0, 0, 0]]],
   'market/market-stall': [['market-stall', [0, 0, 0]]],
+  'market/market-hourglass': [['hourglass', [0, 0, 0]]],
+  'market/market-copper-still': [['copper-still', [0, 0, 0]]],
 };
+// Like Valheim's pieces: a prop is a few plain boxes of 12 triangles. Those made before the rule may stay.
+const MOST = 240, BEFORE = /armory-|smithy-(anvil|bellows|grinder)|temple-(altar|brazier|chest|statue)|market-(bottles|fire-basket|sign|stall|tankard)$/;
 
 const work = mkdtempSync(tmpdir() + '/marmor-'), models = new Map();
 const add = (a, b) => a.map((v, i) => v + b[i]);
@@ -116,5 +120,6 @@ for (const [path, parts] of Object.entries(PROPS)) {
   }
   mkdirSync(new URL(`../assets/props/${path.split('/')[0]}/`, import.meta.url), { recursive: true });
   writeGlb(new URL(`../assets/props/${path}.glb`, import.meta.url), mesh, path.split('/')[1]);
+  if (mesh.idx.length / 3 > MOST && !BEFORE.test(path)) throw new Error(`${path}: ${mesh.idx.length / 3} triangles, at most ${MOST} (20 boxes)`);
   console.log(path.padEnd(28), mesh.idx.length / 3, 'tris');
 }

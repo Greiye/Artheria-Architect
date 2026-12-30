@@ -143,13 +143,14 @@ static func node_of(s: Structure, thin: float) -> Node3D:
 		var data := MeshBuilder.build_chunk(w, chunk)
 		if data.is_empty():
 			continue
-		for i in data.vertices.size():
-			data.vertices[i] -= data.normals[i] * SHRINK
-			data.colors[i].a = 0  # the texture moves along, see building.gdshader
+		for part: MeshData in [data, data.glass] if data.glass != null else [data]:
+			for i in part.vertices.size():
+				part.vertices[i] -= part.normals[i] * SHRINK
+				part.colors[i].a = 0  # the texture moves along, see building.gdshader
 		data.to_mesh(mesh)
 	var drawn := MeshInstance3D.new()
 	drawn.mesh = mesh
-	drawn.material_override = ChunkRenderer.material
+	ChunkRenderer.dress(drawn)
 	node.add_child(drawn)
 	for d: Dictionary in s.decor:
 		var prop := Node3D.new()

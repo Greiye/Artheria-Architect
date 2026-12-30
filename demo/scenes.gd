@@ -29,6 +29,7 @@ const VIEWS := {
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 	"garden": {target = Vector3(0, 1, 2.5), dist = 23.0, yaw = 0.45, pitch = 0.5},
 	"gallery": {target = Vector3(0, 1, 1), dist = 33.0, yaw = 0.0, pitch = 0.7},
+	"glasshouse": {target = Vector3(0, 2.2, 0), dist = 25.0, yaw = 0.4, pitch = 0.42},
 }
 
 
@@ -38,7 +39,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "fourstory": ["Four-story house", _four_story],
-		"gatehouse": ["Gatehouse", _gatehouse],
+		"gatehouse": ["Gatehouse", _gatehouse], "glasshouse": ["Glasshouse", _glasshouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
@@ -89,6 +90,54 @@ static func _seed(w: BuildWorld) -> void:
 
 
 ## The roof kit, gables and openings on a stone platform.
+## The seed house's shell with glazed windows, x metres along.
+static func _cottage(w: BuildWorld, x0: float, wall: String, roof: String) -> void:
+	var c := roundi(x0 * 2)
+	w.place(BuilderOps.room_keys(c - 8, -8, c + 8, 8, 1, 6, true), wall)
+	w.carve(BuilderOps.wall_run_keys(c - 1, 8, c + 1, 8, 1, 4, true))
+	for z: int in [-8, 8]:
+		for x: int in [-6, 4]:
+			var hole := BuilderOps.wall_run_keys(c + x, z, c + x + 2, z, 3, 2, true)
+			w.carve(hole)
+			w.place(hole, "glass")
+	for x: float in [-3, -1, 1, 3]:
+		w.place_piece("roof45", roof, Vector3(x0 + x, 4.5, 3), PI)
+		w.place_piece("roof45", roof, Vector3(x0 + x, 4.5, -3))
+		w.place_piece("roof45", roof, Vector3(x0 + x, 6.5, 1), PI)
+		w.place_piece("roof45", roof, Vector3(x0 + x, 6.5, -1))
+		w.place_piece("ridge45", "copper", Vector3(x0 + x, 7, 0))
+	for x: float in [-4, 4]:
+		w.place_piece("gable45Wide", wall, Vector3(x0 + x, 5.5, 0), PI / 2)
+	w.place_piece("doorFrame", "wood", Vector3(x0, 1.5, 4))
+	for z: float in [-4, 4]:
+		for x: float in [-2.5, 2.5]:
+			w.place_piece("windowFrame", "wood", Vector3(x0 + x, 2, z), 0.0 if z > 0 else PI)
+
+
+## The four later materials: a slate roof and a clay tile roof with copper ridges and
+## glazed windows, and between them a glasshouse on a brick footing with a copper frame.
+static func _glasshouse(w: BuildWorld) -> void:
+	_cottage(w, -11, "stone", "slate")
+	_cottage(w, 11, "marble", "tile")
+	w.place(BuilderOps.room_keys(-6, -4, 6, 4, 1, 2, true), "brick")
+	w.place(BuilderOps.room_keys(-6, -4, 6, 4, 3, 4, true), "glass")
+	w.carve(BuilderOps.wall_run_keys(-1, 4, 1, 4, 1, 4, true))
+	for x: float in [-3, 3]:
+		for z: float in [-2, 2]:
+			w.place_piece("pole", "copper", Vector3(x, 1.5, z))
+			w.place_piece("poleS", "copper", Vector3(x, 3, z))
+	for x: float in [-2, 0, 2]:
+		w.place_piece("roof30", "glass", Vector3(x, 4.08, 1), PI)
+		w.place_piece("roof30", "glass", Vector3(x, 4.08, -1))
+	for x: float in [-3, 3]:
+		w.place_piece("gable30", "glass", Vector3(x, 4.08, 0), PI / 2)
+	w.place_piece("doorFrame", "wood", Vector3(0, 1.5, 2))
+	w.place_decor(BuilderOps.decor_json("fern", Vector3(-1.5, 0.5, -1), 0))
+	w.place_decor(BuilderOps.decor_json("copperStill", Vector3(-2, 0.5, 3.5), 0))
+	w.place_decor(BuilderOps.decor_json("table", Vector3(2, 0.5, 3.5), 0))
+	w.place_decor(BuilderOps.decor_json("hourglass", Vector3(2, 1.28, 3.5), 0))
+
+
 static func _roof_kit(w: BuildWorld) -> void:
 	w.place(BuilderOps.room_keys(-16, -10, 16, 10, 0, 1, false), "stone")
 	var rest := func(id: String, mat: String, x: float, z: float, yaw := 0.0) -> void:
