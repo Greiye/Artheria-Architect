@@ -82,6 +82,8 @@ func _ready() -> void:
 		ui.cutaway_button.button_pressed = true
 	if args.has("--rooms"):
 		ui.rooms_button.button_pressed = true
+	if args.has("--look"):
+		Looks.wear(args["--look"], self)
 	if args.has("--tab"):
 		ui.tab = args["--tab"]
 		ui.rebuild_tools()
