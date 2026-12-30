@@ -21,6 +21,7 @@ var pitch := 45.0
 var overhang := DEFAULT_OVERHANG
 var color := COLOR_DEFAULT
 var wall_color := WALL_DEFAULT
+var paint := ""  ## a colour over the covering
 ## Asked-for ridge direction, "x" or "z"; "" follows the longer side.
 var ridge := ""
 
@@ -112,6 +113,7 @@ static func from_json(o: Variant) -> RoofDef:
 	r.overhang = JsonText.num(o.get("overhang"), DEFAULT_OVERHANG)
 	r.color = JsonText.text(o.get("color"), COLOR_DEFAULT)
 	r.wall_color = JsonText.text(o.get("wallColor"), WALL_DEFAULT)
+	r.paint = JsonText.text(o.get("paint"))
 	var way := JsonText.text(o.get("ridge"))
 	r.ridge = way if way == "x" or way == "z" else ""
 	return r if r.b > r.a and r.d > r.c and r.pitch > 0 and r.pitch < 85 else null
@@ -122,6 +124,8 @@ func to_json() -> Dictionary:
 			"pitch": pitch, "overhang": overhang, "color": color, "wallColor": wall_color}
 	if ridge != "":
 		o["ridge"] = ridge
+	if paint != "":
+		o["paint"] = paint
 	return o
 
 
@@ -168,11 +172,15 @@ func _add_to(m: MeshData) -> void:
 	var r0: Vector3 = p.call(u0 + inset, top, mid)
 	var r1: Vector3 = p.call(u1 - inset, top, mid)
 	var tile := _uv_for(color)
+	var css := color
+	if paint != "":  # see BuilderCatalog.look
+		css = paint
+		tile.y = -tile.y
 	var slope_face := func(outward: Vector3, e0: Vector3, e1: Vector3, t1: Vector3, t0: Vector3) -> void:
 		for i in BANDS:
 			var from := i / float(BANDS)
 			var to := (i + 1) / float(BANDS)
-			_face(m, outward, color, 1.0 if i % 2 == 0 else 0.85, tile,
+			_face(m, outward, css, 1.0 if i % 2 == 0 else 0.85, tile,
 					[e0.lerp(t0, from), e1.lerp(t1, from), e1.lerp(t1, to), e0.lerp(t0, to)])
 
 	slope_face.call(p.call(0, 1, -s), p.call(u0, y, v0), p.call(u1, y, v0), r1, r0)

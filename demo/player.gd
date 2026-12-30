@@ -71,6 +71,7 @@ func play() -> void:
 	m.camera.target = position + Vector3.UP
 	m.camera.look()
 	m.hidden.playing = true
+	m.pools.start()
 	m.moods.playing = true
 	m.tools.cancel()
 	m.ui.refresh_buttons()
@@ -88,6 +89,7 @@ func stop(restore := true) -> void:
 	m.machines.sim.let_go()
 	m.ui.use_button.visible = false
 	m.hidden.playing = false
+	m.pools.stop()
 	m.moods.playing = false
 	_jump = false
 	_hold("")
@@ -111,6 +113,7 @@ func take(e: InputEventKey) -> void:
 		KEY_E: use()
 		KEY_SPACE: _jump = true
 		KEY_ESCAPE: stop()
+		_: m.machines.press_key(e.keycode)
 
 
 ## E, or a click on the button: work what the button names.
@@ -189,7 +192,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var move := m.camera.walk_direction()
 	var speed := 7.5 if Input.is_key_pressed(KEY_SHIFT) else 4.5
-	var wet := m.world.liquids.touching(position, 1.7)
+	var wet := m.pools.touching(position, 1.7)
 	if not wet.is_empty():
 		speed *= Liquids.SKINS[wet.skin].slow
 	velocity = Vector3(move.x * speed, velocity.y - 18 * delta, move.z * speed)

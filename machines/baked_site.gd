@@ -39,6 +39,13 @@ static func read(table: Variant) -> BakedSite:
 	return site if not site.decor.is_empty() else null
 
 
+## A crate that hangs or stands starts inside its own body, which the ray ignores.
+func fall(from: Vector3, reach: float) -> float:
+	if works == null or not works.is_inside_tree():
+		return super(from, reach)
+	return clear_way(from, Vector3.DOWN, reach)
+
+
 ## What a turret sees past, at this moment: shut doors block it too, bodies don't.
 func clear_way(from: Vector3, dir: Vector3, reach: float) -> float:
 	if works == null or not works.is_inside_tree():

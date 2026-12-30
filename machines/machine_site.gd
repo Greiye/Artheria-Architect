@@ -63,5 +63,10 @@ func clear_way(from: Vector3, dir: Vector3, reach: float) -> float:
 	return minf(free, reach)
 
 
+## The same straight down, to the last millimetre, ground included: how far something falls.
+func fall(from: Vector3, reach: float) -> float:
+	return clampf(from.y - ground_at(from.x, from.z), 0, reach)
+
+
 func _hits(from: Vector3, dir: Vector3, at: float, length: float) -> bool:
 	return touches_anything(AABB(from + dir * at, dir * length).abs().grow(0.01))
