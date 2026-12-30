@@ -405,7 +405,7 @@ func demos() -> void:
 		var logic := FakeLogic.new()
 		var still := 0
 		var clashes := 0
-		s.use(1)
+		for d: Dictionary in scene.parts: s.use(d.id)
 		s.set_worked(1, true)
 		s.update(0.05, logic)
 		for r in s.rpm.size(): if s.rpm[r] == 0: still += 1

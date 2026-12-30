@@ -734,6 +734,17 @@ func _rotating() -> void:
 			"mill: the pawn works the treadwheel")
 	m.segment = 0
 
+	m.open_scene("workshop")
+	await _frames(5)
+	var jobs := m.machines.workshop.jobs
+	t.check(jobs.size() == 3 and jobs.all(func(j: Workshop.Job) -> bool: return m.machines.turning.speed_of(j.id) != 0),
+			"workshop: one windmill runs all three machines")
+	var levers := m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == "logic_lever")
+	await _click(DecorShape.bounds(levers[1]).get_center())
+	await _frames(30)
+	t.check(jobs.filter(func(j: Workshop.Job) -> bool: return m.machines.turning.speed_of(j.id) != 0).size() == 2,
+			"workshop: a lever stops one of them")
+
 	_empty({"pitch": 0.45, "yaw": 0.6, "dist": 9.0, "target": Vector3(0, 0.5, 0)})
 	var place := func(type: String, at: Vector3) -> Dictionary:
 		var before := m.world.decor.size()

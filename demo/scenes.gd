@@ -15,6 +15,7 @@ const VIEWS := {
 	"traps": {target = Vector3(0, 2, 0), dist = 17.0, yaw = 0.25, pitch = 0.75},
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
+	"workshop": {target = Vector3(0, 1.8, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
 	"cranes": {target = Vector3(0.5, 1.8, 0.5), dist = 17.0, yaw = 0.35, pitch = 0.42},
 	"fourstory": {target = Vector3(0, 5.5, 0), dist = 27.0, yaw = 0.55, pitch = 0.45},
@@ -35,7 +36,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes],
-		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern],
+		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -234,6 +235,35 @@ static func _mill(w: BuildWorld) -> void:
 	var torch := w.place_decor(BuilderOps.decor_json("torch", Vector3(3.075, 2, -2.5), PI / 2))
 	w.cycle_link(lever, clutch)
 	w.cycle_link(sensor, torch)
+
+
+## One windmill turns a mixer, a press and, geared up to twice the speed, a saw bench.
+## That takes all of its power. A lever on the wall stops each of them.
+static func _workshop(w: BuildWorld) -> void:
+	w.place(BuilderOps.wall_run_keys(-10, -4, 11, -4, 0, 8, true), "stone")
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, z: int, dir: Vector3) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25, dir))
+	put.call("windmill", -11, 6, 0, -X)
+	for x in range(-9, 5):
+		put.call("gearbox" if x in [-5, 0] else "shaft", x, 6, 0, Z if x in [-5, 0] else X)
+	put.call("large_cog", 5, 6, 0, X)
+	put.call("cog", 5, 5, 1, X)
+	put.call("gearbox", 6, 5, 1, Z)
+	put.call("shaft", 6, 2, 1, Y)
+	put.call("shaft", 6, 3, 1, Y)
+	put.call("gearbox", 6, 1, 1, Z)
+	put.call("shaft", 0, 4, 0, Y)
+	put.call("shaft", -5, 3, 0, Y)
+	put.call("shaft", -5, 4, 0, Y)
+	w.place_decor(RotationParts.json("mech_mixer", Vector3(-2.25, 0.75, 0.25), Y))
+	w.place_decor(RotationParts.json("mech_press", Vector3(0.25, 1, 0.25), Y))
+	w.place_decor(RotationParts.json("mech_sawmill", Vector3(4, 0.75, 0.75), X))
+	for row: Array in [[put.call("clutch", -5, 5, 0, Y), -4.5], [put.call("clutch", 0, 5, 0, Y), -2.0],
+			[put.call("clutch", 6, 4, 1, Y), 1.5]]:
+		w.cycle_link(w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(row[1], 1, -1.925), 0, true)), row[0])
 
 
 ## A corridor one storey up, to be walked from -x to +x: a portcullis falls behind you,

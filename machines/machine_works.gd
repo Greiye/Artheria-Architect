@@ -10,6 +10,8 @@ extends Node3D
 signal harmed(id: int, body: int, harm: String, amount: float, first: bool)
 ## A trapdoor starts to open under a body.
 signal dropped(id: int, body: int)
+## A saw bench, press or mixer finished a job: its done-th.
+signal worked(id: int, done: int)
 ## Something made a noise at a place in this node's space. what: click (a plate or tripwire), lever, chest, warn (a trap about
 ## to strike), spikes, darts, flame, blade, crush, boulder (it ran into something), shot, door, door_shut, gate, gate_shut or lid.
 signal heard(id: int, what: String, at: Vector3)
@@ -41,6 +43,8 @@ var site := MachineSite.new()
 var sim := LogicSim.new(site)
 var turning := RotationSim.new([])
 var mech := MechTraps.new(turning)
+var workshop := Workshop.new(turning)
+var working := WorkView.new()
 var power := ElectricSim.new([])
 var movers := Movers.new(turning)
 var cranes := Cranes.new(turning)
@@ -125,6 +129,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	sim = LogicSim.new(site, night, sim, wires.links)
 	turning = RotationSim.new(site.decor, wires.links, turning if same else null)
 	mech = MechTraps.new(turning, site, mech if same else null)
+	workshop = Workshop.new(turning)
 	power = ElectricSim.new(site.decor, wires.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
 	cranes = Cranes.new(turning, site.decor, wires.links, site, cranes if same else null)
@@ -139,6 +144,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 		known.clear()
 	traps.clear()
 	wiring.clear()
+	working.clear()
 	piping.clear()
 	for d: Variant in site.decor:
 		var def := MachineCatalog.def_of(d)
@@ -162,6 +168,9 @@ func set_up(new_site: MachineSite, night := false) -> void:
 			_triggers[id] = "chest"
 		_build(node, id, def, d, box)
 		Surfaces.paint_over(node, Surfaces.paint_of(d))
+	for job in workshop.jobs:
+		if _nodes.has(job.id):
+			working.build(_nodes[job.id], job)
 	traps.finish()
 	wiring.finish()
 	wire_view.rebuild(wires, site)
@@ -337,6 +346,9 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 		turning.update(delta, sim)
 		view.refresh()
 		mech.update(delta)
+		for job in workshop.update():
+			worked.emit(job.id, job.done)
+		working.refresh()
 		_lift(delta)
 		crew.refresh()
 		if not cranes.cranes.is_empty():

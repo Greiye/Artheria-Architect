@@ -11,7 +11,8 @@ extends RefCounted
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
-		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE, PUMP, HOSE, CONVEYOR }
+		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE, PUMP, HOSE, CONVEYOR,
+		SAWMILL, PRESS, MIXER }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -48,6 +49,12 @@ const PARTS := {
 		"hint": "Sends a signal while its shaft turns. Adjust sets the lowest speed."},
 	"mech_millstone": {"kind": Kind.MILLSTONE, "name": "Millstone", "w": 1.5, "d": 1.0, "price": 60,
 		"load": 4.0, "hint": "Grinds grain. Drive it from above."},
+	"mech_sawmill": {"kind": Kind.SAWMILL, "name": "Saw bench", "w": 1.5, "d": 1.0, "price": 90,
+		"load": 1.5, "hint": "Saws timber in two. Its shaft runs through, level, so benches can stand in a row."},
+	"mech_press": {"kind": Kind.PRESS, "name": "Press", "w": 1.5, "d": 2.0, "price": 110,
+		"load": 3.0, "hint": "Hammers hot metal flat, one blow a turn. Drive it from above."},
+	"mech_mixer": {"kind": Kind.MIXER, "name": "Mixer", "w": 1.5, "d": 1.5, "price": 80,
+		"load": 2.0, "hint": "Stirs what is in its vat. Drive it from above."},
 	"mech_saw": {"kind": Kind.SAW, "name": "Saw", "w": 1.0, "d": 0.5, "price": 60,
 		"load": 0.4, "hint": "Cuts whoever touches it while it turns."},
 	"mech_blade": {"kind": Kind.BLADE, "name": "Swinging blade", "w": 0.5, "d": 0.5, "price": 80,
@@ -160,7 +167,10 @@ static func shape_of(decor: Dictionary) -> Shape:
 		Kind.WINDMILL: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
 		Kind.RAM, Kind.DYNAMO: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
-		Kind.MILLSTONE, Kind.CRUSHER: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
+		Kind.MILLSTONE, Kind.CRUSHER, Kind.PRESS, Kind.MIXER:
+			s.ends = [[s.centre + s.dir * def.d / 2, s.axis, 0, 1.0]]
+		Kind.SAWMILL:
+			s.ends = [[s.centre - a * 0.5, s.axis, 0, 1.0], [s.centre + a * 0.5, s.axis, 0, 1.0]]
 		Kind.WORKER:
 			s.face = s.dir.cross(UP) * (-1.0 if decor.get("left", false) else 1.0)
 			s.ends = [[axle(s) - s.dir * 0.25, s.axis, 0, 1.0]]
@@ -231,7 +241,10 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		if end != null: point = end
 	if stands(type): return _stand(type, point, n, turn, target, end)
 	match kind:
-		Kind.MILLSTONE, Kind.CRUSHER: dir = Vector3.UP
+		Kind.MILLSTONE, Kind.CRUSHER, Kind.PRESS, Kind.MIXER: dir = Vector3.UP
+		Kind.SAWMILL:  # always level
+			if end != null: dir = n
+			else: dir = Vector3.RIGHT if turn % 2 == 0 else Vector3.BACK
 		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK, Kind.RAM, Kind.BOULDER, Kind.DYNAMO:
 			if n.y == 0 or (kind == Kind.CRANK and target and n.y > 0): dir = n
 			elif kind == Kind.WINDMILL or (n.y < 0 and not kind in [Kind.CRANK, Kind.DYNAMO]): return {}
@@ -248,7 +261,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind) or kind == Kind.CONVEYOR and target.kind == kind:
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR] and dir.y != 0: return {}
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR, Kind.SAWMILL] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre
@@ -303,9 +316,15 @@ static func reach(kind: Kind, axis: int) -> Vector3:
 		Kind.TREADWHEEL:
 			across = 1.25
 			along = 0.5
-		Kind.MILLSTONE, Kind.CRUSHER:
+		Kind.MILLSTONE, Kind.CRUSHER, Kind.SAWMILL:
 			across = 0.75
 			along = 0.5
+		Kind.PRESS:
+			across = 0.75
+			along = 1.0
+		Kind.MIXER:
+			across = 0.75
+			along = 0.75
 	var r := Vector3.ONE * across
 	r[axis] = along
 	return r

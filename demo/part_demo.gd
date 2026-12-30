@@ -14,6 +14,9 @@ var _sim: RotationSim
 var _view: RotationView
 var _mech: MechTraps
 var _heads := TrapHeads.new()
+var _workshop: Workshop
+var _working := WorkView.new()
+var _benches := Node3D.new()
 var _movers: Movers
 var _moved := MoverView.new()
 var _cranes: Cranes
@@ -68,6 +71,7 @@ func _ready() -> void:
 	_viewport.add_child(_moved)
 	_viewport.add_child(_hoisted)
 	_viewport.add_child(_crew)
+	_viewport.add_child(_benches)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.7, 0.9, 0)
 	sun.light_energy = 1.5
@@ -104,6 +108,15 @@ func open(type: String) -> bool:
 		t.reach = scene.get("reach", t.reach)
 		box = box.merge(MechTraps.swept(t))
 	_heads.rebuild(_mech)
+	for child in _benches.get_children():
+		child.queue_free()
+	_working.clear()
+	_workshop = Workshop.new(_sim)
+	for job in _workshop.jobs:
+		var bench := Node3D.new()
+		bench.position = job.shape.centre + Vector3.DOWN * job.shape.size.y / 2
+		_benches.add_child(bench)
+		_working.build(bench, job)
 	_movers = Movers.new(_sim, decor, scene.get("links", []))
 	for mover in _movers.movers:
 		if mover.shape.kind == RotationParts.Kind.WINCH:
@@ -150,6 +163,8 @@ func _process(delta: float) -> void:
 	_view.refresh()
 	_mech.update(delta)
 	_heads.refresh()
+	_workshop.update()
+	_working.refresh()
 	_movers.update(delta)
 	_moved.refresh()
 	_cranes.update(delta)
@@ -176,6 +191,13 @@ static func scene_of(type: String) -> Dictionary:
 	var there_and_back := func(sim: RotationSim, s: Signals, i: int) -> void:
 		s.put(2, i == 2)
 		sim.use(1)
+	# Two cranks that help each other, for machines that one can't turn.
+	var both := func(sim: RotationSim, _s: Signals, _i: int) -> void:
+		sim.use(1)
+		sim.use(2)
+	var from_above := [_part(1, "mech_crank", Vector3(1, 3.5, 1), Y), _part(2, "mech_crank", Vector3(-1, 3.5, -1), Y),
+			_part(3, "mech_cog", Vector3(1, 2.5, 1), Y), _part(4, "mech_large_cog", Vector3(0, 2.5, 0), Y),
+			_part(5, "mech_shaft", Vector3(0, 1.5, 0), Y), _part(6, "mech_cog", Vector3(-1, 2.5, -1), Y)]
 	match RotationParts.PARTS[type].kind:
 		RotationParts.Kind.CRANK:
 			return {"parts": [crank, _part(2, "mech_shaft", X, X), _part(3, "mech_cog", X * 2, X)],
@@ -287,6 +309,18 @@ static func scene_of(type: String) -> Dictionary:
 						_part(5, type, X + Vector3.FORWARD, X)],
 				"lines": ["Belts in a row turn as one. Any of them can take the shaft.", "They carry grain and ore from a cask behind to one in front, two metres a turn.",
 					"Turn the shaft the other way and they run back."], "act": wind}
+		RotationParts.Kind.SAWMILL:
+			return {"parts": [crank, _part(2, "mech_crank", X * 3, X, {"inv": true}), _part(3, type, X * 1.5, X)],
+				"lines": ["A saw bench cuts a timber in two every %d turns." % int(Workshop.TURNS[RotationParts.Kind.SAWMILL]),
+					"One crank is too weak for it. Two will do.", "Its shaft runs through, so benches can stand in a row."], "act": both}
+		RotationParts.Kind.PRESS:
+			return {"parts": from_above + [_part(9, type, Vector3(0, -1, 0), Y)],
+				"lines": ["Drive a press from above. The hammer falls once a turn.",
+					"Three blows make a plate.", "It needs a lot of power: a windmill turns two."], "act": both}
+		RotationParts.Kind.MIXER:
+			return {"parts": from_above + [_part(9, type, Vector3(0, -0.5, 0), Y)],
+				"lines": ["Drive a mixer from above.", "The paddles break up the lumps. %d turns make a batch."
+					% int(Workshop.TURNS[RotationParts.Kind.MIXER])], "act": both}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
 				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}
