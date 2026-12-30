@@ -48,6 +48,7 @@ const EXAMPLES := {
 	"cistern": "Cistern: a windmill pumps a well dry, and a lever floods a pit",
 	"workshop": "Workshop: a mixer, a press and a saw bench on one windmill",
 	"bakery": "Bakery: belts carry grain to a millstone, flour to a mixer and dough to a cask",
+	"steam": "Engine house: steam runs a saw bench, its own water pump and its timber belt",
 	"watermill": "Water mill: a fall, a stream, a windmill to add sails to, and gauges",
 	"hideout": "Hideout: a sliding bookcase, a turning floor and a drawbridge, built from blocks",
 }
@@ -552,7 +553,7 @@ func _machine_tools() -> Array:
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope. Gates join a wire this way: gate to wire, or wire to gate."],
-		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, how far a lift, bearing or piston goes, what a cask holds and when a trap is ready again, and holds a door open until its signal."],
+		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, how far a lift, bearing or piston goes, what a cask holds, whether a boiler or firebox starts full, and when a trap is ready again, and holds a door open until its signal."],
 	]
 	if group[tab] == "Moving":
 		tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
@@ -566,7 +567,7 @@ func _machine_tools() -> Array:
 ## Where a part is listed: one group of Machines, and maybe one of Power.
 static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[String]:
 	const POWER := {
-		"mech_dynamo": "Supply", "elec_battery": "Supply", "mech_windmill": "Supply", "mech_hub": "Supply", "mech_sail": "Supply", "mech_water_wheel": "Supply", "mech_large_water_wheel": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply", "mech_worker": "Supply",
+		"mech_dynamo": "Supply", "elec_battery": "Supply", "mech_windmill": "Supply", "mech_hub": "Supply", "mech_sail": "Supply", "mech_water_wheel": "Supply", "mech_large_water_wheel": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply", "mech_worker": "Supply", "mech_engine": "Supply", "steam_boiler": "Supply", "steam_firebox": "Supply",
 		"elec_relay": "Switches", "logic_lever": "Switches", "logic_button": "Switches", "logic_night": "Switches", "logic_plate": "Switches",
 		"trap_shock": "Devices", "trap_turret": "Devices", "elec_insulator": "Wiring",
 	}
@@ -577,6 +578,8 @@ static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[Stri
 
 
 static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
+	if id.begins_with("steam_"):
+		return "Sources"
 	if id in [FlowParts.PUMP, FlowParts.HOSE, "mech_conveyor"] or kind == MachineCatalog.Kind.FLOW:
 		return "Pipes"
 	if id.begins_with("elec_"):

@@ -334,7 +334,7 @@ a windmill and a treadwheel that grind grain.
 
 | Group | Parts |
 |---|---|
-| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub), windmill hub and sails, small and large water wheel |
+| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub), windmill hub and sails, small and large water wheel, steam engine (see Steam) |
 | Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
 | Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
 | Use power | Millstone, saw bench, press, mixer |
@@ -489,6 +489,26 @@ cistern, a lever floods a pit from it, and a hand crank moves grain between two 
   (`Conveyors.PARCEL`); 450 moving loads take about 0.1 ms a frame.
 - Saves: decor `flow_*` (cask `holds`, valve `inv`) `mech_pump`, `mech_hose` (`inv`) and `mech_conveyor`. The games do not run
   pipes yet: they need the basins in the export.
+
+## Steam
+
+**Machines > Sources**. Open **Examples > Engine house** and press Play: two boilers run a saw bench, the
+pump that brings their water and the belt that brings their timber. A third has no pump, and bursts.
+
+| Part | What it does |
+|---|---|
+| Boiler | Holds 600 litres of water, from a pipe or pump. Stack up to 3: they share their water, and each makes steam for one engine |
+| Firebox | Heats the boiler on top of it. Holds 200 litres of timber, from a belt or pipe. Lava under a boiler does the same for nothing |
+| Steam engine | Click the side of a boiler. 16 rpm, 256 power. More engines than boilers share the steam: slower and weaker. With a link it runs only while that is on |
+
+- In the editor a boiler runs on what it starts with. In Play an engine uses 5 litres of water and 2.5 litres
+  of timber a second, so a boiler lasts two minutes and a firebox 80 seconds. **Adjust** makes either start empty.
+- A boiler that runs dry over a fire whistles for 10 seconds, then bursts: 60 fire damage within 2.5 m, unless
+  something solid is between. Water in time saves it, and so does a fire that goes out. Leaving Play mends it.
+- `machines/steam.gd` has the rules and the numbers. It looks at each stack four times a second.
+  `steam_view.gd` and `engine_view.gd` draw it.
+- Saves: decor `steam_boiler` and `steam_firebox` (`holds`) and `mech_engine` (`inv`, `rpm`, `power`). The export adds
+  `hot` to a boiler over lava. The games do not run pools yet, so there a boiler never runs dry.
 
 ## Workers, cranes and crates
 

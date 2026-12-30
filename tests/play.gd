@@ -22,7 +22,7 @@ func _initialize() -> void:
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
-			_hideout, _attaches, _flow, _crane_yard, _ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods,
+			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
 		await part.call()
 	m.free()
@@ -106,7 +106,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "cranes", "cistern", "hideout",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "cranes", "cistern", "steam", "hideout",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -1199,6 +1199,43 @@ func _castle() -> void:
 	m.tools.pick(Kind.ADJUST, "adjust")
 	await _click(DecorShape.bounds(m.world.decor[0]).get_center())
 	t.check(m.world.decor[0].get("rise") == 4.0, "lift: Adjust sets how high")
+
+
+func _steam() -> void:
+	_empty({"pitch": 0.6, "yaw": 0.5, "dist": 10.0})
+	m.tools.pick(Kind.PART, "steam_firebox")
+	await _click(Vector3(0.1, 0, 0.1))
+	m.tools.pick(Kind.PART, "steam_boiler")
+	await _click(Vector3(0.3, 0.5, 0.3))  # off centre
+	var boxes := m.world.decor.map(func(d: Variant) -> AABB: return DecorShape.bounds(d))
+	t.check(boxes.size() == 2 and boxes[1].position.is_equal_approx(boxes[0].position + Vector3.UP * 0.5), "steam: a boiler lands square on its firebox")
+	var side: Vector3 = boxes[1].get_center() + Vector3(0, -0.45, 0.5)  # low on its front
+	m.tools.pick(Kind.PART, "mech_engine")
+	await _click(side)
+	t.check(m.world.decor.size() == 3 and DecorShape.bounds(m.world.decor[2]).position.y == 0, "steam: an engine on its side stands on the ground")
+	var engine: int = m.world.decor[2].id
+	t.check(m.machines.turning.speed_of(engine) != 0, "steam: and runs")
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(boxes[1].get_center() + Vector3.UP * 0.5)
+	t.check(m.machines.turning.speed_of(engine) == 0, "steam: Adjust empties the boiler")
+	await _click(boxes[1].get_center() + Vector3.UP * 0.5)
+	t.check(m.machines.turning.speed_of(engine) != 0, "steam: and fills it again")
+
+	m.open_scene("steam")
+	var before := TestRun.canon(m.world.serialize())
+	m.player.toggle()
+	await _frames(2)
+	m.player.position = Vector3(3.2, 0.1, -0.5)  # beside the boiler nobody fills
+	var lone: Steam.Boiler = m.machines.steam.boilers[1]
+	lone.water.take(lone.water.volume - 0.01)
+	await _frames(60 * 8)
+	t.check(lone.state == Steam.State.DRY and m.machines.lost == 0, "steam: it whistles first")
+	await _frames(60 * 6)
+	t.check(lone.state == Steam.State.BURST and m.machines.lost == Steam.HIT and m.machines.hits == 1, "steam: then hurts the player beside it (%d)" % m.machines.lost)
+	m.player.toggle()
+	await _frames(20)
+	t.check(m.machines.steam.boilers[1].state == Steam.State.RUNNING and TestRun.canon(m.world.serialize()) == before, "steam: leaving Play mends it")
+	m.player.start = Player.START
 
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no
