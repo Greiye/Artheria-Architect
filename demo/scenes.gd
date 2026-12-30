@@ -13,6 +13,7 @@ const VIEWS := {
 	"features": {target = Vector3(0, 1.5, -1), dist = 34.0, yaw = 0.35, pitch = 0.7},
 	"mill": {target = Vector3(2, 2.4, 0), dist = 15.0, yaw = 0.95, pitch = 0.3},
 	"traps": {target = Vector3(0, 2, 0), dist = 17.0, yaw = 0.25, pitch = 0.75},
+	"watermill": {target = Vector3(-0.5, 2.8, 0), dist = 20.0, yaw = 0.25, pitch = 0.3},
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
@@ -31,6 +32,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
+		"watermill": ["Water mill", _watermill],
 		"pools": ["Pools", _pools],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
@@ -230,6 +232,54 @@ static func _mill(w: BuildWorld) -> void:
 	var torch := w.place_decor(BuilderOps.decor_json("torch", Vector3(3.075, 2, -2.5), PI / 2))
 	w.cycle_link(lever, clutch)
 	w.cycle_link(sensor, torch)
+
+
+## A fall from a trough turns a large wheel with two millstones, a stream turns a small one
+## with a saw, and a windmill on the wall waits for more sails.
+static func _watermill(w: BuildWorld) -> void:
+	var fill := func(x0: int, x1: int, y0: int, y1: int, z0: int, z1: int) -> Array:
+		var keys := []
+		for x in range(x0, x1):
+			for y in range(y0, y1):
+				for z in range(z0, z1):
+					keys.append(NodeKey.cell(x, y, z))
+		return keys
+	w.place(fill.call(-21, 20, 0, 14, -1, 0), "stone")
+	w.place(fill.call(-20, -13, 9, 10, 0, 2) + fill.call(-20, -13, 9, 11, 2, 3) + fill.call(-21, -20, 0, 11, 0, 3), "wood")
+	for basin: Array in [[-15, -4], [8, 17]]:  # under the fall, and for the stream
+		w.place(fill.call(basin[0], basin[1], 0, 1, 2, 3) + fill.call(basin[0], basin[0] + 1, 0, 1, 0, 2)
+				+ fill.call(basin[1] - 1, basin[1], 0, 1, 0, 2), "stone")
+		w.pour_liquid(fill.call(basin[0] + 1, basin[1] - 1, 0, 1, 0, 2), 0)
+	w.pour_liquid(fill.call(-20, -12, 10, 11, 0, 2) + fill.call(-13, -12, 1, 10, 0, 2), 0)
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, z: int, dir := X) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25, dir))
+	w.place_decor(RotationParts.json("mech_large_water_wheel", Vector3(-4.75, 2.25, 0.5), Z))
+	put.call("gearbox", -10, 4, 2, Y)
+	var line := {-7: "load_gauge", -5: "speed_gauge", -2: "gearbox", 4: "gearbox"}
+	for x in range(-9, 5):
+		var type: String = line.get(x, "shaft")
+		put.call(type, x, 4, 2, Z if type == "gearbox" else X)
+	for x: int in [-2, 4]:
+		for y: int in [3, 2]:
+			put.call("shaft", x, y, 2, Y)
+		w.place_decor(RotationParts.json("mech_millstone", Vector3(x * 0.5 + 0.25, 0.5, 1.25), Y))
+	w.place_decor(RotationParts.json("mech_water_wheel", Vector3(6.25, 0.75, 0.25), Z))
+	put.call("shaft", 12, 1, 1, Z)
+	put.call("gearbox", 12, 1, 2, Y)
+	for x: int in [13, 14, 16]:
+		put.call("shaft", x, 1, 2)
+	put.call("speed_gauge", 15, 1, 2)
+	put.call("saw", 17, 1, 2)
+	var hub := RotationParts.json("mech_hub", Vector3(2.75, 5.75, 0.25), Z)
+	for i in 6:
+		hub = RotationParts.with_sail(hub, i > 3)
+	w.place_decor(hub)
+	put.call("shaft", 5, 11, -2, Z)
+	put.call("load_gauge", 5, 11, -3, Z)
+	put.call("dynamo", 5, 11, -4, -Z)
 
 
 ## A corridor one storey up, to be walked from -x to +x: a portcullis falls behind you,

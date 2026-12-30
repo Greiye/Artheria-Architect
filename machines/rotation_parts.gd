@@ -11,11 +11,17 @@ extends RefCounted
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
-		WINCH, BRIDGE, LIFT }
+		WINCH, BRIDGE, LIFT,
+		HUB, SAIL, WATER_WHEEL, LARGE_WATER_WHEEL, SPEED_GAUGE, LOAD_GAUGE }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
 const CRANK_SECONDS := 4.0
+const MAX_ARMS := 8
+const MAX_LENGTH := 4  # sails on one arm
+const HUB_RADIUS := 0.5  # where the first sail on an arm starts; each is 1 m long
+## Which of the eight directions, clockwise from the top, each new arm takes.
+const ARM_ORDER: Array[int] = [0, 4, 2, 6, 1, 5, 3, 7]
 const SENSOR_STEPS: Array[float] = [0.0, 8.0, 16.0, 32.0, 64.0]
 
 ## w: size across the axle, d: size along it, in metres.
@@ -27,7 +33,7 @@ const PARTS := {
 	"mech_treadwheel": {"kind": Kind.TREADWHEEL, "name": "Treadwheel", "w": 2.5, "d": 1.0, "price": 120,
 		"rpm": 8.0, "power": 48.0, "hint": "Turns while someone walks inside it."},
 	"mech_windmill": {"kind": Kind.WINDMILL, "name": "Windmill", "w": 5.0, "d": 0.5, "price": 200,
-		"rpm": 12.0, "power": 96.0, "hint": "Always turns. Its axle goes through the wall behind it."},
+		"rpm": 12.0, "power": 96.0, "hint": "Turns faster higher up and with nothing in front. Its axle goes through the wall behind it."},
 	"mech_shaft": {"kind": Kind.SHAFT, "name": "Shaft", "w": 0.5, "d": 0.5, "price": 4,
 		"hint": "Carries rotation in a straight line."},
 	"mech_cog": {"kind": Kind.COG, "name": "Small cog", "w": 0.5, "d": 0.5, "price": 8,
@@ -64,6 +70,19 @@ const PARTS := {
 		"load": 2.0, "hint": "A 2.5 x 4 m deck. Click the side of a bank, just under its top. Turning its shaft raises or lowers it."},
 	"mech_lift": {"kind": Kind.LIFT, "name": "Lift", "w": 0.5, "d": 0.5, "price": 150,
 		"load": 2.0, "hint": "A 2.5 x 2 m platform that carries you up or down as its shaft turns. Adjust sets how high."},
+	# A hub's power is per sail, so eight sails match the ready-made windmill.
+	"mech_hub": {"kind": Kind.HUB, "name": "Windmill hub", "w": 0.5, "d": 0.5, "price": 40,
+		"rpm": 12.0, "power": 12.0, "hint": "The start of your own windmill. Put it high on a wall, then add sails."},
+	"mech_sail": {"kind": Kind.SAIL, "name": "Sail", "w": 0.5, "d": 0.5, "price": 20,
+		"hint": "Click a windmill hub to add an arm, up to 8. Click its sails to make the arms longer, up to 4 sails. Shift+click takes one off. Each sail adds 12 power."},
+	"mech_water_wheel": {"kind": Kind.WATER_WHEEL, "name": "Small water wheel", "w": 1.5, "d": 0.5, "price": 60,
+		"rpm": 12.0, "power": 48.0, "hint": "Dip its lowest paddles in liquid, but not its axle. Liquid falling on one side gives twice the speed and power."},
+	"mech_large_water_wheel": {"kind": Kind.LARGE_WATER_WHEEL, "name": "Large water wheel", "w": 3.5, "d": 1.0, "price": 160,
+		"rpm": 8.0, "power": 128.0, "hint": "Slower and much stronger. Dip its lowest paddles in liquid, but not its axle. Liquid falling on one side gives twice the speed and power."},
+	"mech_speed_gauge": {"kind": Kind.SPEED_GAUGE, "name": "Speed gauge", "w": 0.5, "d": 0.5, "price": 20,
+		"hint": "Shows how fast its shaft turns."},
+	"mech_load_gauge": {"kind": Kind.LOAD_GAUGE, "name": "Load gauge", "w": 0.5, "d": 0.5, "price": 20,
+		"hint": "Shows how much of its network's power is in use. In the red, the network is overloaded."},
 }
 
 
@@ -75,6 +94,7 @@ class Shape:
 	var dir: Vector3       # the front, along the axle
 	var axis: int          # 0 x, 1 y, 2 z
 	var size: Vector3
+	var sails: Array[int] = []  # of a hub: how many on each arm, in ARM_ORDER
 	var ends: Array = []   # [point, axis, side, factor]: end speed = factor * speed of that side
 
 
@@ -87,7 +107,7 @@ static func takes_signal(kind: int) -> bool:
 
 
 static func is_source(kind: int) -> bool:
-	return kind == Kind.CRANK or kind == Kind.TREADWHEEL or kind == Kind.WINDMILL
+	return kind == Kind.CRANK or kind == Kind.TREADWHEEL or NaturalPower.is_natural(kind)
 
 
 static func is_cog(kind: int) -> bool:
@@ -126,6 +146,12 @@ static func shape_of(decor: Dictionary) -> Shape:
 		Kind.CRANK: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.TREADWHEEL: s.ends = [[s.centre - s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.WINDMILL: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
+		Kind.HUB:
+			s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
+			s.sails = sails_of(decor)
+		Kind.SAIL: pass
+		Kind.LARGE_WATER_WHEEL:
+			s.ends = [[s.centre - a * 0.5, s.axis, 0, 1.0], [s.centre + a * 0.5, s.axis, 0, 1.0]]
 		Kind.RAM, Kind.DYNAMO: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
 		Kind.MILLSTONE, Kind.CRUSHER: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
@@ -144,10 +170,11 @@ static func shape_of(decor: Dictionary) -> Shape:
 
 
 # ---------- placing ----------
-static func json(type: String, centre: Vector3, dir: Vector3) -> Dictionary:
+## wide: size across the axle, when it isn't the one in the table.
+static func json(type: String, centre: Vector3, dir: Vector3, wide := 0.0) -> Dictionary:
 	var def: Dictionary = PARTS[type]
 	var up := dir.y != 0
-	var half: Vector3 = Vector3.ONE * def.w / 2.0
+	var half: Vector3 = Vector3.ONE * (wide if wide > 0.0 else def.w) / 2.0
 	half[1 if up else 0 if dir.x != 0 else 2] = def.d / 2.0
 	var d := {
 		"type": type, "r": 0,
@@ -182,9 +209,13 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		if end != null: point = end
 	match kind:
 		Kind.MILLSTONE, Kind.CRUSHER: dir = Vector3.UP
-		Kind.TREADWHEEL, Kind.WINDMILL, Kind.CRANK, Kind.RAM, Kind.BOULDER, Kind.DYNAMO:
+		Kind.SAIL: return {}  # goes on a hub: with_sail
+		Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL:
+			if end != null or n.y == 0: dir = n
+			else: dir = [Vector3.BACK, Vector3.RIGHT][posmod(turn, 2)]
+		Kind.TREADWHEEL, Kind.WINDMILL, Kind.HUB, Kind.CRANK, Kind.RAM, Kind.BOULDER, Kind.DYNAMO:
 			if n.y == 0 or (kind == Kind.CRANK and target and n.y > 0): dir = n
-			elif kind == Kind.WINDMILL or n.y < 0: return {}
+			elif kind in [Kind.WINDMILL, Kind.HUB] or n.y < 0: return {}
 			else: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
 		Kind.BRIDGE, Kind.LIFT:  # away from the wall clicked, else by R
 			if end != null: dir = n * (1.0 if turn % 2 == 0 else -1.0)
@@ -198,7 +229,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind):
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT] and dir.y != 0: return {}
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre
@@ -216,7 +247,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		elif n[i] < 0: centre[i] = (cell + 1) * CELL - half[i]
 		elif int(roundf(half[i] * 4)) % 2 == 1: centre[i] = (cell + 0.5) * CELL
 		else: centre[i] = roundf(p / CELL) * CELL
-	if kind == Kind.WINDMILL: centre += Vector3.ZERO if target == null else n * CELL
+	if kind in [Kind.WINDMILL, Kind.HUB]: centre += Vector3.ZERO if target == null else n * CELL
 	return json(type, centre, dir)
 
 
@@ -227,6 +258,10 @@ static func reach(kind: Kind, axis: int) -> Vector3:
 	match kind:
 		Kind.LARGE_COG, Kind.SAW: across = 0.75
 		Kind.RAM: across = 1.25
+		Kind.WATER_WHEEL: across = 0.75
+		Kind.LARGE_WATER_WHEEL:
+			across = 1.75
+			along = 0.5
 		Kind.BOULDER:
 			across = 0.75
 			along = 0.75
@@ -246,7 +281,7 @@ static func hold_box(decor: Dictionary) -> AABB:
 	var s := shape_of(decor)
 	var r := reach(s.kind, s.axis)
 	var box := AABB(s.centre - r, r * 2)
-	if s.kind == Kind.WINDMILL: box = box.merge(AABB(s.centre - s.dir * 0.5 - r, r * 2))
+	if s.kind in [Kind.WINDMILL, Kind.HUB]: box = box.merge(AABB(s.centre - s.dir * 0.5 - r, r * 2))
 	return box
 
 
@@ -262,6 +297,11 @@ static func _solids(s: Shape) -> Array[AABB]:
 	match s.kind:
 		Kind.SHAFT: return [at.call(s.centre, thin)]
 		Kind.WINDMILL: return [at.call(s.centre, s.size / 2), at.call(s.centre - s.dir * 0.5, thin)]
+		Kind.HUB:
+			var all := sweep(s)
+			all.append(at.call(s.centre - s.dir * 0.5, thin))
+			return all
+		Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL: return sweep(s)
 		Kind.LARGE_COG: # a cross: the corners of its box are free for small cogs
 			var boxes: Array[AABB] = []
 			for k in 2:
@@ -270,6 +310,64 @@ static func _solids(s: Shape) -> Array[AABB]:
 				boxes.append(at.call(s.centre, half))
 			return boxes
 	return [at.call(s.centre, s.size / 2)]
+
+
+## The round space a wheel or set of sails turns in, as three boxes.
+static func sweep(s: Shape) -> Array[AABB]:
+	var out: Array[AABB] = []
+	for part: Vector2 in [Vector2(1, 0.38), Vector2(0.71, 0.71), Vector2(0.38, 1)]:
+		var half := s.size / 2
+		half.y *= part.y
+		half[2 - s.axis] *= part.x
+		out.append(AABB(s.centre - half, half * 2))
+	return out
+
+
+# ---------- sails ----------
+## How many sails each arm of a hub has, in ARM_ORDER. Never more than fit.
+static func sails_of(decor: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	for n: Variant in JsonText.list(decor.get("sails")):
+		if out.size() < MAX_ARMS and JsonText.is_num(n) and int(n) > 0: out.append(mini(int(n), MAX_LENGTH))
+	return out
+
+
+static func sail_count(decor: Dictionary) -> int:
+	return sails_of(decor).reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+
+
+## The hub with one sail more: on a new arm, or on the end of its shortest arm.
+## Empty when there is no room for it.
+static func with_sail(hub: Dictionary, longer: bool) -> Dictionary:
+	var sails := sails_of(hub)
+	if longer and not sails.is_empty():
+		var shortest := sails.find(sails.min())
+		if sails[shortest] >= MAX_LENGTH: return {}
+		sails[shortest] += 1
+	elif sails.size() >= MAX_ARMS: return {}
+	else: sails.append(1)
+	return _rigged(hub, sails)
+
+
+## The hub without the outermost sail of its longest arm. Empty when it has none.
+static func without_sail(hub: Dictionary) -> Dictionary:
+	var sails := sails_of(hub)
+	if sails.is_empty(): return {}
+	var longest := sails.rfind(sails.max())
+	sails[longest] -= 1
+	if sails[longest] == 0: sails.remove_at(longest)
+	return _rigged(hub, sails)
+
+
+static func _rigged(hub: Dictionary, sails: Array[int]) -> Dictionary:
+	var s := shape_of(hub)
+	var out: Dictionary = hub.duplicate(true)
+	var sized := json(hub.type, s.centre, s.dir, 0.0 if sails.is_empty() else (HUB_RADIUS + sails.max()) * 2)
+	out.pos = sized.pos
+	out.bounds = sized.bounds
+	out.sails = Array(sails)
+	if sails.is_empty(): out.erase("sails")
+	return out
 
 
 ## At least one of the two is a rotating part.

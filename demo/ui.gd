@@ -13,7 +13,7 @@ const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
-	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
+	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Electric"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, carve a 1 x 1 m hole above it. Ladders stack."
@@ -37,6 +37,7 @@ const EXAMPLES := {
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
+	"watermill": "Water mill: a fall, a stream, a windmill to add sails to, and gauges",
 }
 
 var m: Main
@@ -261,10 +262,10 @@ func _examples() -> MenuButton:
 	b.text = "Examples"
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (EXAMPLES.size() - 1)
+	b.tooltip_text = "Built-in scenes. The first ten are also on keys 0 to 9"
 	var names := EXAMPLES.keys()
 	for i in names.size():
-		b.get_popup().add_item("%d  %s" % [i, EXAMPLES[names[i]]])
+		b.get_popup().add_item("%s  %s" % [i if i < 10 else "–", EXAMPLES[names[i]]])
 	b.get_popup().index_pressed.connect(func(i: int) -> void: m.open_scene(names[i]))
 	return b
 
@@ -415,13 +416,13 @@ func _tools() -> Array:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
 				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel, windmill or water wheel, sets when a trap is ready again, and holds a door open until its signal."],
 			]
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
 				if _machine_group(id, def.kind) != group.Machines:
 					continue
-				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
+				tools.append([Kind.PART, id, def.name, def.hint + (" Hold H for a demo." if id == "mech_sail" else " Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
 						if def.floor_only else " Click a wall or floor to place.")])
 		["Blueprints", _]:
@@ -455,6 +456,8 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 		return "Traps"
 	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift"]:
 		return "Moving"
+	if id == "mech_sail" or RotationParts.is_part(id) and RotationParts.is_source(RotationParts.PARTS[id].kind):
+		return "Sources"
 	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 
 

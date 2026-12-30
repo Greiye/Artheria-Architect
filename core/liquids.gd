@@ -32,13 +32,13 @@ const UP := 4
 const DOWN := 5
 
 ## Adding a skin is one row here. `harm` and `damage` (health a second) go into
-## exports for the games to use; `slow` is the walking speed inside it.
+## exports for the games to use; `push` is how well it turns a water wheel; `slow` is the walking speed inside it.
 const SKINS: Array[Dictionary] = [
-	{id = "water", name = "Water", harm = "", damage = 0.0, slow = 0.55, light = 0.0,
+	{id = "water", name = "Water", harm = "", damage = 0.0, push = 1.0, slow = 0.55, light = 0.0,
 		color = Color("2f86b8"), deep = Color("123f66"), alpha = 0.72},
-	{id = "lava", name = "Lava", harm = "fire", damage = 40.0, slow = 0.3, light = 1.0,
+	{id = "lava", name = "Lava", harm = "fire", damage = 40.0, push = 0.75, slow = 0.3, light = 1.0,
 		color = Color("ff7a1c"), deep = Color("3a1510"), alpha = 1.0},
-	{id = "acid", name = "Acid", harm = "acid", damage = 15.0, slow = 0.5, light = 0.25,
+	{id = "acid", name = "Acid", harm = "acid", damage = 15.0, push = 1.0, slow = 0.5, light = 0.25,
 		color = Color("7fbf2a"), deep = Color("1f4a12"), alpha = 0.85},
 ]
 

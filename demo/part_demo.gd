@@ -16,6 +16,7 @@ var _mech: MechTraps
 var _heads := TrapHeads.new()
 var _movers: Movers
 var _moved := MoverView.new()
+var _water := MeshInstance3D.new()
 var _signals := Signals.new()
 var _lines: Array = []
 var _step := -1
@@ -62,6 +63,12 @@ func _ready() -> void:
 	_viewport.add_child(_camera)
 	_viewport.add_child(_heads)
 	_viewport.add_child(_moved)
+	var blue := StandardMaterial3D.new()
+	blue.albedo_color = Color(Liquids.SKINS[0].color, 0.6)
+	blue.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_water.material_override = blue
+	_water.mesh = BoxMesh.new()
+	_viewport.add_child(_water)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.7, 0.9, 0)
 	sun.light_energy = 1.5
@@ -93,6 +100,10 @@ func open(type: String) -> bool:
 	_act = scene.get("act", Callable())
 	var box := RotationParts.bounds_of(decor[0])
 	for d: Dictionary in decor: box = box.merge(RotationParts.bounds_of(d))
+	var water: AABB = scene.get("water", AABB())
+	_water.visible = water.has_volume()
+	_water.mesh.size = water.size
+	_water.position = water.get_center()
 	_mech = MechTraps.new(_sim)
 	for t in _mech.traps:
 		t.reach = scene.get("reach", t.reach)
@@ -173,7 +184,30 @@ static func scene_of(type: String) -> Dictionary:
 		RotationParts.Kind.WINDMILL:
 			return {"parts": [_part(1, type, Vector3.ZERO, -X), _part(2, "mech_shaft", X * 2, X), _part(3, "mech_shaft", X * 3, X)],
 				"lines": ["Put it on an outside wall. Its axle comes out on the inside.",
-					"It always turns, and drives two millstones."]}
+					"Eight more metres up it turns half as fast again. A wall in front takes the wind away.",
+					"In a normal wind it drives two millstones."]}
+		RotationParts.Kind.HUB, RotationParts.Kind.SAIL:
+			var hub := _part(1, "mech_hub", Vector3.ZERO, -X)
+			for i in 12: hub = RotationParts.with_sail(hub, i >= 8)
+			return {"parts": [hub, _part(2, "mech_shaft", X * 2, X), _part(3, "mech_shaft", X * 3, X)],
+				"lines": ["Put a hub on an outside wall, then pick Sail.", "Click the hub for another arm, up to eight.",
+					"Click a sail to make the arms longer, up to four sails.", "Each sail adds 12 power."]}
+		RotationParts.Kind.WATER_WHEEL, RotationParts.Kind.LARGE_WATER_WHEEL:
+			var large := type == "mech_large_water_wheel"
+			var r := 1.75 if large else 0.75
+			var deep := 1.0 if large else 0.5
+			return {"parts": [_part(1, type, Vector3.ZERO, Z), _part(2, "mech_shaft", Z * (1.5 if large else 1.0), Z)],
+				"water": AABB(Vector3(-r - 0.5, -r, -deep / 2), Vector3(r * 2 + 1, 0.42, deep)),
+				"lines": ["Liquid under the wheel turns it at half power. Keep the axle dry.",
+					"Liquid falling on one side gives full power and decides which way it turns.",
+					"As high on both sides, it stands still. Lava pushes a little less."]}
+		RotationParts.Kind.SPEED_GAUGE, RotationParts.Kind.LOAD_GAUGE:
+			return {"parts": [crank, _part(2, "mech_shaft", X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X),
+					_part(5, "mech_saw", X * 4, X)],
+				"lines": ["It sits on a shaft like any other piece and passes rotation on."]
+					+ (["The needle shows how fast the shaft turns."] if type == "mech_speed_gauge"
+					else ["The needle shows how much of the power is in use.", "In the red the network is overloaded and stops."]),
+				"act": wind}
 		RotationParts.Kind.SHAFT:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, type, X * 3, X)],
 				"lines": ["Shafts pass rotation along a straight line.", "Click the end of one to carry it on."], "act": wind}

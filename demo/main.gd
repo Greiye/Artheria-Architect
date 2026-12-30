@@ -119,6 +119,8 @@ func changed() -> void:
 		picker.sync(world)
 		flames.sync(world)
 		machines.sync()
+	else:
+		machines.turning.feel(world)  # wind and water may have changed
 	picker.use(world)
 	reactions.sync()
 	if player.playing:
@@ -254,6 +256,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-8, 0, 5))
 	elif name == "works":
 		pawn.put(Vector3(-3, 0, 6))
+	elif name == "watermill":
+		pawn.put(Vector3(2, 0, 5))
 	elif name == "vault":
 		pawn.put(Vector3(-7, 0, 5))
 	elif name == "castle":
@@ -290,6 +294,13 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "watermill":
+		player.start = Vector3(0, 0.1, 5)
+		ui.tab = "Machines"
+		ui.group.Machines = "Sources"
+		tools.pick(BuildTools.Kind.PART, "mech_sail")
+		ui.rebuild_tools()
+		say("Click the windmill's hub to add an arm, or its sails to make the arms longer. Shift+click takes a sail off.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
 		ui.tab = "Machines"

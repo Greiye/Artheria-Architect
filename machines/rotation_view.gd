@@ -73,6 +73,8 @@ var _belt_material := _shader(BELT_SHADER)
 var _batches := {}       # piece name -> MultiMeshInstance3D
 var _slots: Array = []   # rotor -> [[MultiMesh, index, factor]]
 var _belts: Array = []   # [MultiMesh, index, rotor, sign, length]
+var _dials: Array = []   # [MultiMesh, index, rotor, shows load, Label3D]
+var _cut := INF
 var _shown := -1
 
 
@@ -86,6 +88,8 @@ static func _shader(code: String) -> ShaderMaterial:
 func set_cut(y: float) -> void:
 	_material.set_shader_parameter("cut_y", y)
 	_belt_material.set_shader_parameter("cut_y", y)
+	_cut = y
+	for dial: Array in _dials: dial[4].visible = dial[4].position.y <= y
 
 
 ## Lay out every piece again, after an edit.
@@ -94,6 +98,8 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 	for b: MultiMeshInstance3D in _batches.values(): b.queue_free()
 	_batches.clear()
 	_belts.clear()
+	for dial: Array in _dials: dial[4].queue_free()
+	_dials.clear()
 	_slots.clear()
 	_slots.resize(sim.rpm.size())
 	for r in _slots.size(): _slots[r] = []
@@ -113,7 +119,10 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 		var mm := _batch(piece, mesh_of(piece), _material, list.size())
 		for i in list.size():
 			mm.set_instance_transform(i, list[i][0])
-			_slots[list[i][1]].append([mm, i, list[i][2]])
+			if piece in ["speed_needle", "load_needle"]:
+				_dials.append([mm, i, list[i][1], piece == "load_needle", _number(list[i][0])])
+			else:
+				_slots[list[i][1]].append([mm, i, list[i][2]])
 	if not belts.is_empty():
 		var box := BoxMesh.new()
 		var mm := _batch("belt", box, _belt_material, belts.size() * 2)
@@ -121,6 +130,20 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 			for side in 2: _lay_belt(mm, i * 2 + side, belts[i], -1.0 if side else 1.0)
 	_shown = -1
 	refresh(true)
+
+
+## The figure under a needle.
+func _number(at: Transform3D) -> Label3D:
+	var label := Label3D.new()
+	label.font_size = 32
+	label.pixel_size = 0.0017
+	label.outline_size = 0
+	label.modulate = Color(0.12, 0.09, 0.07)
+	label.double_sided = false
+	label.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, -0.09, 0.016))
+	label.visible = at.origin.y <= _cut
+	add_child(label)
+	return label
 
 
 func _batch(piece: String, mesh: Mesh, material: Material, count: int) -> MultiMesh:
@@ -175,6 +198,24 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.CRANK: put.call("crank", here, rotor, facing)
 		K.TREADWHEEL: put.call("treadwheel", here, rotor, facing)
 		K.WINDMILL: put.call("windmill", here, rotor, facing)
+		K.HUB:
+			put.call("hub", here, rotor, facing)
+			# Arms count from the top, however the hub is turned.
+			var top := Vector3.UP * here.basis
+			for i in s.sails.size():
+				var arm := Basis(Vector3.BACK, atan2(-top.x, top.y) - RotationParts.ARM_ORDER[i] * TAU / 8)
+				for k in s.sails[i]: put.call("sail%d" % k, here * Transform3D(arm, Vector3.ZERO), rotor, facing)
+		K.SAIL: put.call("sail0", here, rotor, 1.0)
+		K.WATER_WHEEL: put.call("water_wheel", here, rotor, facing)
+		K.LARGE_WATER_WHEEL: put.call("large_water_wheel", here, rotor, facing)
+		K.SPEED_GAUGE, K.LOAD_GAUGE:
+			var what := "speed" if s.kind == K.SPEED_GAUGE else "load"
+			put.call("gauge", here, rotor, 1.0)
+			for out: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+				if out[s.axis] != 0: continue
+				var face := Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), s.centre + out * 0.23)
+				put.call(what + "_dial", face, rotor, 0.0)
+				put.call(what + "_needle", face, rotor, 0.0)
 		K.MILLSTONE: put.call("millstone", here, rotor, 1.0)
 		K.SAW: put.call("saw", here, rotor, 1.0)
 		K.BLADE: put.call("blade", here, rotor, 1.0)
@@ -227,6 +268,27 @@ func refresh(all := false) -> void:
 		b[0].set_instance_custom_data(b[1],
 			Color(sim.rpm[r] * RotationSim.RATE * b[3], sim.phase[r] * b[3], b[4], 0))
 	sim.changed.clear()
+	for dial: Array in _dials:
+		var net := sim.nets[dial[2]]
+		var speed := absf(sim.rpm[dial[2]])
+		dial[0].set_instance_custom_data(dial[1], Color(0, needle(load_share(net) if dial[3] else speed_share(speed)), 0, 0))
+		dial[4].text = "%d / %d" % [ceili(net.load), int(net.power)] if dial[3] else "%s rpm" % String.num(speed, 1).trim_suffix(".0")
+
+
+## Where a needle points, as an angle from straight up: 0 far left, 1 far right.
+static func needle(share: float) -> float:
+	return lerpf(0.75, -0.75, clampf(share, 0, 1)) * PI
+
+
+## Slow speeds take up more of the dial than fast ones: 64 rpm is half-way.
+static func speed_share(speed: float) -> float:
+	return sqrt(speed / RotationSim.MAX_RPM)
+
+
+## The red starts at 0.8, where all the power is in use.
+static func load_share(net: RotationSim.Net) -> float:
+	if net.power <= 0: return 0.0
+	return minf(net.load / net.power, 1.25) * 0.8
 
 
 # ---------- meshes ----------
@@ -324,6 +386,31 @@ static func _build(piece: String) -> ArrayMesh:
 				m.box(Vector3(0.1, 2.35, 0.08), Vector3(0, 1.3, 0.1), DARK, true, spin)
 				m.box(Vector3(0.6, 1.75, 0.02), Vector3(0.33, 1.55, 0.12), CLOTH, true, spin)
 				for k in 5: m.box(Vector3(0.68, 0.04, 0.05), Vector3(0.3, 0.7 + k * 0.43, 0.09), DARK, true, spin)
+		"hub":
+			m.box(Vector3(0.16, 0.16, 1.0), Vector3(0, 0, -0.25), WOOD)
+			m.rod(0.24, 0.3, 0.05, DARK, true, 16)
+			m.rod(0.12, 0.42, 0.05, IRON, true, 10)
+		"sail0", "sail1", "sail2", "sail3": # points up; each starts where the one before ends
+			var from := RotationParts.HUB_RADIUS + int(piece[-1])
+			var spar := from if from > RotationParts.HUB_RADIUS else 0.2
+			m.box(Vector3(0.08, from + 1 - spar, 0.07), Vector3(0, (from + 1 + spar) / 2, 0.1), DARK)
+			m.box(Vector3(0.42, 0.94, 0.02), Vector3(0.23, from + 0.5, 0.12), CLOTH)
+			for y: float in [0.05, 0.5, 0.95]: m.box(Vector3(0.5, 0.04, 0.05), Vector3(0.21, from + y, 0.09), DARK)
+		"water_wheel": _water_wheel(m, 0.75, 0.5, 8)
+		"large_water_wheel": _water_wheel(m, 1.75, 1.0, 16)
+		"gauge":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.box(Vector3(0.44, 0.44, 0.4), Vector3.ZERO, DARK, false)
+		"speed_dial", "load_dial": # faces +z
+			m.rod(0.21, 0.02, 0, BRASS, false, 24)
+			m.rod(0.185, 0.024, 0, Color(0.88, 0.84, 0.73), false, 24)
+			for i in 11:
+				var red := piece == "load_dial" and i >= 8
+				m.box(Vector3(0.02 if red else 0.01, 0.045 if i % 5 == 0 else 0.03, 0.004), Vector3(0, 0.158, 0.013),
+						Color(0.75, 0.12, 0.08) if red else IRON, false, needle(i / 10.0))
+		"speed_needle", "load_needle":
+			m.box(Vector3(0.016, 0.15, 0.006), Vector3(0, 0.055, 0.018), Color(0.6, 0.1, 0.07))
+			m.rod(0.022, 0.012, 0.018, IRON, true, 10)
 		"treadwheel":
 			m.box(Vector3(0.14, 0.14, 0.3), Vector3(0, 0, -0.38), WOOD)
 			var n := 20
@@ -380,6 +467,19 @@ static func _build(piece: String) -> ArrayMesh:
 			for x in [-0.7, 0.7]: m.box(Vector3(0.08, 0.5, 1.4), Vector3(x, -0.45, 0), DARK, false)
 			m.box(Vector3(0.12, 0.12, 0.12), Vector3(0, 0, -0.7), WOOD)
 	return m.done()
+
+
+## Paddles stand out a little from two rims, on spokes from the axle.
+static func _water_wheel(m: Maker, radius: float, wide: float, paddles: int) -> void:
+	m.box(Vector3(0.14, 0.14, wide), Vector3.ZERO, WOOD)
+	m.rod(radius * 0.16, wide * 0.7, 0, IRON, true, 12)
+	var rim := radius * 0.78
+	for i in paddles:
+		var spin := TAU * i / paddles
+		m.box(Vector3(radius * 0.34, 0.05, wide * 0.84), Vector3(radius * 0.82, 0, 0), WOOD, true, spin)
+		for z: float in [-wide * 0.38, wide * 0.38]:
+			m.box(Vector3(0.09, TAU * rim / paddles * 1.04, 0.05), Vector3(rim * 0.98, 0, z), DARK, true, spin + PI / paddles)
+			if i % 2 == 0: m.box(Vector3(rim, 0.07, 0.05), Vector3(rim / 2, 0, z), DARK, true, spin)
 
 
 static func _bar(radius: float, length: float) -> CylinderMesh:

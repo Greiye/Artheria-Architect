@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _wind_and_water, _traps, _works, _vault,
 			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
 		await part.call()
 	m.free()
@@ -493,6 +493,46 @@ func _liquids() -> void:
 	t.check(wet.size() == 6, "liquid block: a drag places a rectangle")
 	await _key(KEY_Z, true)
 	t.check(wet.is_empty(), "liquid block: one undo step")
+
+
+func _wind_and_water() -> void:
+	_empty({"pitch": 0.1, "yaw": 0.0, "dist": 16.0, "target": Vector3(0, 4, 0)})
+	m.world.place(BuilderOps.wall_run_keys(-12, -1, 12, -1, 0, 18, false), "stone")
+	m.changed()
+	m.tools.pick(Kind.PART, "mech_hub")
+	await _click(Vector3(0.25, 5.25, 0))
+	t.check(m.world.decor.size() == 1, "sails: a hub goes on a wall")
+	if m.world.decor.is_empty():
+		return
+	var id: int = m.world.decor[0].id
+	var middle := RotationParts.shape_of(m.world.decor[0]).centre + Vector3(0, 0, 0.25)
+	var sails := func() -> Array[int]: return RotationParts.sails_of(m.world.decor_by_id(id))
+	m.tools.pick(Kind.PART, "mech_sail")
+	await _click(Vector3(-4, 2.25, 0))
+	t.check(m.ui.hint.text == "Sails go on a windmill hub.", "sails: a click beside the hub says where they go")
+	await _click(middle)
+	await _click(middle)
+	t.check(sails.call() == [1, 1], "sails: a click on the hub adds an arm")
+	await _click(middle + Vector3(0, 1, 0))
+	t.check(sails.call() == [2, 1], "sails: a click on a sail makes an arm longer")
+	t.check(m.machines.turning.net_of(id).power == 36, "sails: three give 36 power")
+	await _hold(KEY_SHIFT, true)
+	await _click(middle)
+	await _hold(KEY_SHIFT, false)
+	t.check(sails.call() == [1, 1], "sails: Shift+click takes one off")
+	await _key(KEY_Z, true)
+	t.check(sails.call() == [2, 1], "sails: Ctrl+Z puts it back")
+
+	var wheel := m.world.place_decor(RotationParts.json("mech_water_wheel", Vector3(3.25, 0.75, 0.25), Vector3.BACK))
+	m.changed()
+	var speed := func() -> float: return m.machines.turning.speed_of(wheel)
+	t.check(speed.call() == 0, "water wheel: still when dry")
+	m.world.pour_liquid([NodeKey.cell(6, 0, 0)], 0)
+	m.changed()
+	t.check(speed.call() == 6, "water wheel: water poured under it sets it going")
+	m.world.drain_liquid(NodeKey.cell(6, 0, 0))
+	m.changed()
+	t.check(speed.call() == 0, "water wheel: drained, it stops")
 
 
 func _rotating() -> void:

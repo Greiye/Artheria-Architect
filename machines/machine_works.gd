@@ -95,7 +95,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	var same := site == new_site
 	site = new_site
 	sim = LogicSim.new(site, night, sim)
-	turning = RotationSim.new(site.decor, site.links, turning if same else null)
+	turning = RotationSim.new(site.decor, site.links, turning if same else null, site)
 	mech = MechTraps.new(turning, site, mech if same else null)
 	power = ElectricSim.new(site.decor, site.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)

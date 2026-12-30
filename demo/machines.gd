@@ -200,11 +200,16 @@ func _name(id: int) -> String:
 ## A rotating part goes on the half-metre grid and snaps to the one it is clicked on.
 func _rotating_target(hit: Picker.Hit) -> Array:
 	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 else null
+	if m.tools.id == "mech_sail":
+		return _sail_target(hit, on)
 	var part := RotationParts.place(m.tools.id, hit.point, hit.normal, m.tools.quarter_turns(),
 			on if RotationParts.is_part(DecorShape.type_of(on)) else {})
 	if part.is_empty():
 		return [part, false]
 	var fits := m.world.mounted(part)
+	var shape: RotationParts.Shape = RotationParts.shape_of(part)
+	if NaturalPower.is_water(shape.kind):
+		fits = fits and _room_to_turn(shape)
 	if m.tools.id == "mech_windmill":  # the sails need room above the ground
 		var box := DecorShape.bounds(part)
 		fits = fits and box.position.y > m.world.terrain.highest_under(box)
@@ -212,6 +217,38 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 		if fits and MachineCatalog.def_of(d) != null and RotationParts.clash(part, d):
 			fits = false
 	return [part, fits]
+
+
+## The hub under the cursor with one sail more, or with Shift one less. [hub, fits]
+func _sail_target(hit: Picker.Hit, on: Variant) -> Array:
+	_why_not = "Sails go on a windmill hub."
+	if DecorShape.type_of(on) != "mech_hub":
+		return [{}, false]
+	if Input.is_key_pressed(KEY_SHIFT):
+		_why_not = "This hub has no sails."
+		var less := RotationParts.without_sail(on)
+		return [less, not less.is_empty()]
+	var shape := RotationParts.shape_of(on)
+	var out := hit.point - shape.centre
+	out[shape.axis] = 0
+	var longer := out.length() > 0.4 and not shape.sails.is_empty()
+	var part := RotationParts.with_sail(on, longer)
+	if part.is_empty():
+		_why_not = "The arms can't get longer. Click the hub for another arm." if longer \
+				else "This hub has all its arms. Click a sail to make them longer."
+		return [part, false]
+	_why_not = "The sails need more room to turn."
+	var fits := _room_to_turn(RotationParts.shape_of(part))
+	for d: Variant in m.world.decor:
+		if fits and not is_same(d, on) and MachineCatalog.def_of(d) != null and RotationParts.clash(part, d):
+			fits = false
+	return [part, fits]
+
+
+## Nothing built and no ground in the way of a wheel or sails.
+func _room_to_turn(shape: RotationParts.Shape) -> bool:
+	return RotationParts.sweep(shape).all(func(box: AABB) -> bool:
+		return box.position.y > m.world.terrain.highest_under(box) - 0.01 and not m.world.touches_anything(box.grow(-0.05)))
 
 
 ## A trapdoor replaces 1 x 1 m of floor.
@@ -316,12 +353,16 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 		if target[1]:
 			if m.tools.id == "trap_trapdoor":
 				m.world.place_trapdoor(target[0])
+			elif m.tools.id == "mech_sail":
+				m.world.replace_decor(id, target[0])
+				var sails := RotationParts.sail_count(target[0])
+				m.say("Windmill: %d sail%s, up to %d power in a normal wind." % [sails, "" if sails == 1 else "s", sails * 12])
 			else:
 				m.world.place_decor(target[0])
 			m.tools.nudge = Vector3.ZERO
 			m.changed()
 		else:
-			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else _why_not if m.tools.id == "trap_trapdoor" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
+			m.say(_why_not if m.tools.id == "mech_sail" else _misfit(target[0]) if RotationParts.is_part(m.tools.id) else _why_not if m.tools.id == "trap_trapdoor" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
 					else "This part needs a wall or floor behind it and free space.")
 	elif tool == Kind.USE:
 		use(id)
@@ -335,6 +376,10 @@ func _misfit(part: Dictionary) -> String:
 		return "A swinging blade needs a level axle. R turns it."
 	if m.tools.id == "mech_windmill" and (part.is_empty() or m.world.mounted(part)):
 		return "A windmill goes high on a wall or on the end of a shaft, with 2.5 m free around its hub."
+	if m.tools.id == "mech_hub" and part.is_empty():
+		return "A windmill hub goes on a wall or on the end of a shaft."
+	if m.tools.id in ["mech_water_wheel", "mech_large_water_wheel"] and not part.is_empty() and m.world.mounted(part):
+		return "A water wheel needs free space to turn in."
 	if part.is_empty():
 		return "This part can't go on that side."
 	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other rotating part to hold on to."
@@ -402,6 +447,9 @@ func _adjust(id: int, shift: bool) -> void:
 		var room := movers.find(id).reach
 		m.say("Lift: rises %d m%s. Shift+click turns it round." % [int(rise),
 				"" if room >= rise else ", but has room for only %s m" % String.num(room, 1)])
+		return
+	if NaturalPower.is_water(kind) and NaturalPower.falls(turning.drive_of(id)):
+		m.say("%s: the liquid falling on it decides which way it turns." % def.name)
 		return
 	if RotationParts.is_source(kind) or Movers.is_mover(kind):
 		m.world.set_decor_field(id, "inv", null if LogicSim._flag(m.world.decor_by_id(id), "inv") else true)
