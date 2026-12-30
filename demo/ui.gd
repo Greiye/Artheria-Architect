@@ -43,6 +43,7 @@ var m: Main
 var tab := "Build"
 var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals"}  ## chosen group per tab
 var hint: Label
+var use_button: Button  ## in Play: what E does here
 var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
@@ -85,6 +86,15 @@ func _ready() -> void:
 	_build_top(root)
 	_build_dock(root)
 	_build_export(root)
+	use_button = button("", m.player.use, "The E key does the same")
+	use_button.visible = false
+	use_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	use_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	use_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	use_button.offset_bottom = -212
+	use_button.add_theme_font_size_override("font_size", 20)
+	use_button.add_theme_stylebox_override("normal", _marked)
+	root.add_child(use_button)
 	var demo := m.machines.demo
 	demo.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	demo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -180,7 +190,7 @@ func _build_top(root: Control) -> void:
 	_undo = button("Undo", m.undo, "Ctrl+Z")
 	_redo = button("Redo", m.redo, "Ctrl+Y")
 	_play = button("Play", m.player.toggle,
-			"WASD move, Shift sprint, Space jump, E use lever/button or pick up/drop, Esc return to build")
+			"WASD move, Shift sprint, Space jump, E open doors, use levers, pick up or drop, Esc return to build")
 	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
 	cutaway_button = toggle("Cutaway", false, func(on: bool) -> void: m.cutaway.on = on,
 			"See into the room you look at: hides its roof and the walls in front (C). Shift+PgUp/PgDn: next storey")
