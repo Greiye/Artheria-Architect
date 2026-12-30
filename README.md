@@ -213,7 +213,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
   `time`), links are the optional world field `links`: `[from, to]` or
-  `[from, to, "reset"]`, by decor id. The games do not run machines yet.
+  `[from, to, "reset"]`, by decor id. 
 
 ## Liquids: water, lava, acid
 
@@ -298,7 +298,7 @@ a windmill and a treadwheel that grind grain.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
-  `[from, to, "belt"]`. The games do not run machines yet.
+  `[from, to, "belt"]`. 
 - `machines/rotation_parts.gd` has the part table and placement, `machines/rotation_sim.gd`
   solves a network only when something in it changes, and `machines/rotation_view.gd`
   spins everything on the GPU.
@@ -416,7 +416,7 @@ Support is updated only around an edit: on the tavern, placing and undoing an
 880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
 on a worker thread. Colliders are made when Play starts, not on every edit.
 
-**Next:** machines in exported files and the games, pawn builder; slice 4 walk mode.
+**Next:** pawn builder; slice 4 walk mode.
 
 ## Export contract
 
@@ -454,6 +454,8 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - Link ports: none = signal, `reset`, `belt`, `cable`, `rope`.
 - In Godot, `MachineWorks.load_table(table)` builds and `step` runs it; `harmed` says who
   a trap hurt and how much. What that does to them is up to the game.
+- `MachineWorks` says what can be heard: `heard` for single noises, `droned` for those
+  that run on. It plays nothing itself.
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
 
