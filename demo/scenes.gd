@@ -27,6 +27,8 @@ const VIEWS := {
 	"cistern": {target = Vector3(-0.5, 2, 0), dist = 19.0, yaw = 0.35, pitch = 0.5},
 	"temple": {target = Vector3(0, 6, 2), dist = 46.0, yaw = PI, pitch = 0.2},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
+	"garden": {target = Vector3(0, 1, 2.5), dist = 23.0, yaw = 0.45, pitch = 0.5},
+	"gallery": {target = Vector3(0, 1, 1), dist = 33.0, yaw = 0.0, pitch = 0.7},
 }
 
 
@@ -41,6 +43,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
 		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery], "steam": ["Engine house", _steam],
+		"garden": ["Cottage garden", _garden], "gallery": ["Plants, stations and props", _gallery],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -896,3 +899,85 @@ static func _temple(w: BuildWorld) -> void:
 		for x: float in [1.7, 4.9, 8.4]:
 			put.call("ruinPilasterS", side * x, 10.85, 8.7)
 	put.call("ruinWindow", 0, 10.9, 8.75)
+
+
+## The seed house in a hedged garden: every plant, the yard props and a few stations.
+static func _garden(w: BuildWorld) -> void:
+	_seed(w)
+	var put := func(id: String, x: float, z: float, yaw := 0.0, y := 0.0) -> void:
+		w.place_decor(BuilderOps.decor_json(id, Vector3(x, y, z), yaw))
+	for i in 10:  # the hedge, with an arch before the door
+		var x := -9.0 + i * 2
+		put.call("hedgeLong", x, -8)
+		if absf(x) > 1.5:
+			put.call("hedgeLong", x, 11)
+		if i < 9:
+			for side: float in [-10.25, 10.25]:
+				put.call("hedgeLong", side, -6.75 + i * 2, PI / 2)
+	for x: float in [-10.25, 10.25]:
+		put.call("hedgeCorner", x, -8)
+		put.call("hedgeCorner", x, 11)
+		put.call("hedge", x, 10.5, PI / 2)
+	for x: float in [-1.5, 1.5]:
+		put.call("hedge", x, 11)
+	put.call("hedgeArch", 0, 11)
+	put.call("streetLamp", 1.5, 11.75, PI)
+	put.call("signpost", -1.75, 12.25, 0.4)
+	for i in 6:  # the path
+		for side: float in [-1, 1]:
+			put.call("flowers" if i % 2 == 0 else "tallGrass", side, 4.75 + i * 1.1, i * 1.3)
+	for x: float in [-2.5, 2.5]:
+		put.call("planter", x, 4.35)
+	put.call("ivy", 3.5, 3.925 + 0.15, 0, 2.6)
+	for i in 4:  # the field
+		for j in 3:
+			put.call("wheat", -8.5 + i, 6 + j)
+	for i in 4:
+		put.call("cabbages", -8.5 + i, 9.25)
+	put.call("pumpkins", -4, 9.25, 0.6)
+	put.call("scarecrow", -7, 5.25, 0.3)
+	for d: Array in [
+		["flowerBed", 3.5, 6], ["flowerBed", 4.5, 6], ["bushFlower", 6, 5.25], ["bushRound", 3, 8.5], ["bushBerry", 7.25, 8.5],
+		["beehive", 8.75, 6.5, -PI / 2], ["beehive", 8.75, 5.25, -PI / 2], ["sapling", 5.25, 9.75], ["bushLarge", -9, 3],
+		["oak", 7.5, -4.5], ["cart", 7.5, 1, 0.3], ["hayBale", 9, -1, 0.2], ["hayBale", 9.1, -1.9, 1.4], ["hayStack", 6.25, -1.5],
+		["waterTrough", 5.25, 2.75, PI / 2], ["woodpile", 4.4, -2.5, PI / 2], ["basket", 5.4, 0.9], ["sackPile", 9.2, 2.5],
+		["grindstone", -6.25, 2.5, PI], ["coalPile", -7.5, -1.5], ["quenchBucket", -5.25, -1.75], ["tanningRack", -8.5, 0.75, PI / 2],
+		["carpenterBench", -6.5, -5.5, PI], ["stump", -8.75, -5.5], ["log", -7, -3.5, 0.5], ["mushrooms", -8.5, -4.5],
+		["trainingDummy", 2, -6.25], ["archeryTarget", 4.5, -6.75], ["birch", -3, -6.5], ["bushRound", 0.25, -6.5],
+		["willow", -13.5, 6], ["reeds", -12, 4.5], ["reeds", -12.5, 7.5, 1.0], ["pine", 12.5, -9], ["pine", 14, -6.5],
+		["pine", -12.5, -10], ["deadTree", 13, 8], ["birch", 12.5, 2], ["glowMushrooms", 12.5, 8.5], ["oak", -14, -3],
+	]:
+		put.call(d[0], d[1], d[2], d[3] if d.size() > 3 else 0.0)
+
+
+## Every plant, station and prop of tools/gen-kits.mjs in rows, to look them over.
+static func _gallery(w: BuildWorld) -> void:
+	var z := -9.0
+	for group: String in ["Plants", "Stations", "Yard", "Dungeon", "Props", "Loot"]:
+		var x := -15.0
+		var deep := 0.0
+		for id: String in BuilderCatalog.decor:
+			var def := BuilderCatalog.decor[id]
+			if def.group != group or not def.model.get_slice("/", 0) in ["plants", "stations", "props"]:
+				continue
+			var wide := maxf(def.fp_w * 0.5, 1.0)
+			if x + wide > 15:
+				x = -15.0
+				z += deep + 1.0
+				deep = 0.0
+			var at := Vector3(x + wide / 2, 0, z + def.fp_d * 0.25)
+			match def.rule:
+				"wall":  # on a wall of its own
+					var cell := Vector3i(roundi(x * 2), 0, roundi(z * 2))
+					w.place(BuilderOps.wall_run_keys(cell.x, cell.z, cell.x + roundi(wide * 2), cell.z, 0, 6, true), "plaster")
+					at = Vector3(x + wide / 2, 1.8, z + 0.075)
+				"ceiling":
+					at.y = 2.4
+				"surface":
+					w.place_decor(BuilderOps.decor_json("table", Vector3(at.x, 0, z + 0.5), 0))
+					at = Vector3(at.x, 0.78, z + 0.5)
+			w.place_decor(BuilderOps.decor_json(id, at, 0))
+			deep = maxf(deep, maxf(def.fp_d * 0.5, 1.0))
+			x += wide + 0.75
+		z += deep + 1.5
+

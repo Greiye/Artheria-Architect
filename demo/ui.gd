@@ -11,7 +11,7 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
-	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave", "Armory", "Smithy", "Temple", "Market"],
+	"Furnish": ["House", "Stations", "Props", "Loot", "Plants", "Yard", "Dungeon", "Tavern", "Cave", "Armory", "Smithy", "Temple", "Market"],
 	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
@@ -75,7 +75,7 @@ var _redo: Button
 var _play: Button
 var _segment: Label
 var _status: Label
-var _groups: HBoxContainer
+var _groups: HFlowContainer
 var _tool_grid: HFlowContainer
 var _choices: Array = []  # [button, value, Callable that gives the current value]
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
@@ -336,7 +336,10 @@ func _build_dock(root: Control) -> void:
 		_choice(tabs, t, t, func() -> String: return tab, func(v: String) -> void: tab = v, rebuild_tools)
 	for b in tabs.get_children():
 		b.add_theme_font_size_override("font_size", 14)
-	_groups = _row(left)
+	_groups = HFlowContainer.new()  # wraps: Furnish has more groups than fit one row
+	_groups.add_theme_constant_override("h_separation", 6)
+	_groups.add_theme_constant_override("v_separation", 4)
+	left.add_child(_groups)
 	for of: String in GROUPS:
 		for g: String in GROUPS[of]:
 			var b := _choice(_groups, g, g, func() -> String: return group[of],
