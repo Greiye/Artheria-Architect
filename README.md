@@ -60,6 +60,24 @@ through the shared building-file contract.
   any more falls. Every delete or move is one undo step. Esc goes back to Select.
 - `demo/select_tool.gd`; the edits are `remove_things` and `move_things` in `core/build_world.gd`.
 
+## Settings of a part
+
+Select a machine part and its settings show at the top right. With several of one kind
+selected a change goes to all of them, as one undo step.
+
+| Part | Settings, with the field in the save |
+|---|---|
+| Crank, treadwheel, windmill | Speed (`rpm`), strength (`power`), direction (`inv`) |
+| Traps, shock floor, turret | Strength: health a hit or a second (`hurt`) |
+| Spikes, darts, flame | When it is ready again (`time`) |
+| Doors, portcullis, trapdoor | Seconds to open (`travel`), what the signal does (`inv`) |
+| Gates and timers | Time (`time`), output (`inv`) |
+| Lift, speed sensor | Height (`rise`), lowest speed (`rpm`) |
+| Lever, button, chest, crank, door by hand | A key that works it in Play from anywhere (`key`) |
+
+- `demo/part_settings.gd` says what each part offers, `demo/part_panel.gd` shows it. A
+  setting at its standard is not saved. Exports carry the fields; the `key` is for the game to use or not.
+
 ## Generate: whole buildings
 
 **Generate** makes a furnished building from a seed: three styles, 6 x 5 to 10 x 8 m, one

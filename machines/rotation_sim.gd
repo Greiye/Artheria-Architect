@@ -51,6 +51,8 @@ var _turns := PackedFloat64Array()  # millstone turns up to _since
 var _since := PackedFloat64Array()
 var _signal := PackedByteArray()    # what each sensor last said
 var _least := PackedFloat64Array()  # sensor threshold
+var _speed := PackedFloat64Array()  # of a source
+var _power := PackedFloat64Array()  # of a source
 var _controls := PackedInt32Array()
 var _sensors := PackedInt32Array()
 var _logic_seen := -1
@@ -71,7 +73,9 @@ func _init(decor: Array, links: Array = [], previous: RotationSim = null) -> voi
 		part_of.append(part)
 		if RotationParts.takes_signal(s.kind): part_of.append(part)
 		_reverse.append(1 if d.get("inv", false) else 0)
-		_least.append(float(d.get("rpm", 0.0)))
+		_least.append(JsonText.num(d.get("rpm")))
+		_speed.append(RotationParts.drive_of(d, "rpm"))
+		_power.append(RotationParts.drive_of(d, "power"))
 		var on := s.kind == RotationParts.Kind.WINDMILL
 		var was: int = previous._index.get(id, -1) if previous else -1
 		if was >= 0 and previous.shapes[was].kind != s.kind: was = -1
@@ -240,7 +244,7 @@ func _solve(group: PackedInt32Array) -> void:
 			want /= ratio[r]
 			if drive != 0.0 and signf(want) != signf(drive): _jam(net, "fight", r)
 			if absf(want) > absf(drive): drive = want
-			net.power += RotationParts.PARTS[shapes[part_of[r]].type].power
+			net.power += _power[part_of[r]]
 		var fastest := members[0]
 		for r in members:
 			net.load += RotationParts.PARTS[shapes[part_of[r]].type].get("load", 0.0) * absf(drive * ratio[r])
@@ -263,8 +267,7 @@ func _asked(rotor: int) -> float:
 	var part := part_of[rotor]
 	var s := shapes[part]
 	if not (_on[part] and RotationParts.is_source(s.kind)): return 0.0
-	var speed: float = RotationParts.PARTS[s.type].rpm
-	return speed * s.dir[s.axis] * (-1.0 if _reverse[part] else 1.0)
+	return _speed[part] * s.dir[s.axis] * (-1.0 if _reverse[part] else 1.0)
 
 
 func _set_speed(rotor: int, speed: float, net: Net) -> void:

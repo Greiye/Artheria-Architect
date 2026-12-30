@@ -145,11 +145,11 @@ func _process(delta: float) -> void:
 
 
 func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> void:
-	var row := Traps.row_of(DecorShape.type_of(m.world.decor_by_id(id)))
+	var d: Dictionary = m.world.decor_by_id(id)
 	hits += int(first)
 	lost += amount
 	m.say("%s: %s. Hits: %d, health lost: %d." % [name_of(id),
-			"%d %s damage" % [row.hit, HARM_NAMES[harm]] if row.has("hit") else "%d %s damage a second" % [row.damage, HARM_NAMES[harm]],
+			("%d %s damage" if Traps.row_of(d.type).has("hit") else "%d %s damage a second") % [Traps.hurt_of(d), HARM_NAMES[harm]],
 			hits, roundi(lost)])
 
 
@@ -500,6 +500,15 @@ func nearest(from: Vector3, reach: float) -> Array:
 			reach = d
 			best = id
 	return [best, reach]
+
+
+## Play mode: work every part that has this key. False when none has.
+func press_key(key: Key) -> bool:
+	var any := false
+	for d: Variant in m.world.decor:
+		if d is Dictionary and d.has("key") and PartSettings.takes_key(d) and PartSettings.key_of(d) == key:
+			any = use(DecorShape.id_of(d), m.player.position) or any
+	return any
 
 
 ## What using a part does, for the button in Play.

@@ -11,6 +11,7 @@ const SUITES := {
 	"logic": preload("logic_tests.gd"),
 	"liquid": preload("liquid_tests.gd"),
 	"select": preload("select_tests.gd"),
+	"settings": preload("setting_tests.gd"),
 	"houses": preload("house_gen_tests.gd"),
 	"floors": preload("floor_drag_tests.gd"),
 	"weather": preload("weather_tests.gd"),
