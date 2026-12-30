@@ -9,7 +9,7 @@ const WOOD := RotationView.WOOD
 const DARK := RotationView.DARK
 const IRON := RotationView.IRON
 const STONE := RotationView.STONE
-const STEEL := Color(0.66, 0.68, 0.72)
+const STEEL := RotationView.STEEL
 
 var _mech: MechTraps
 var _heads: Array[Node3D] = []  # one a trap, or null for a saw
@@ -58,8 +58,8 @@ func rebuild(mech: MechTraps, solid := false) -> void:
 				head = Node3D.new()
 				head.basis = turned
 				var ball := MeshInstance3D.new()
-				ball.mesh = _ball()
-				ball.material_override = _part(self, Vector3.ONE * 0.01, t.shape.centre, STONE).material_override
+				ball.mesh = Surfaces.paint(_ball(), STONE, Surfaces.Tile.STONE)
+				ball.material_override = Surfaces.material
 				head.add_child(ball)
 		if head != null:
 			add_child(head)
