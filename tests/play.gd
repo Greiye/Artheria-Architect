@@ -21,7 +21,8 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
-			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _budget, _saves]:
+			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget,
+			_saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -821,6 +822,62 @@ func _rooms() -> void:
 	t.check(m.pawn.position.x < -2, "pawn: equal rooms, the nearest one")
 
 
+func _cutaway() -> void:
+	var ui := m.ui
+	m.camera.yaw = 0.7
+	m.camera.pitch = 0.62
+	m.open_scene("seed")
+	await _rooms_found()
+	var floor_cell := NodeKey.cell(2, 0, 2)
+	t.check(m.cutaway.cut.room == null and m.tools.hit_at(_at(Vector3(1.2, 0.5, 1.2))).key != floor_cell, "cutaway: off until asked")
+	var plain := ChunkRenderer.material.shader
+	var at := ui.cutaway_button.get_global_rect().get_center()
+	await _button(at, true)
+	await _button(at, false)
+	await _frames(2)
+	t.check(m.cutaway.cut.room != null and ChunkRenderer.material.shader != plain, "cutaway: the button opens the room looked at")
+	t.check(m.tools.hit_at(_at(Vector3(1.2, 0.5, 1.2))).key == floor_cell, "cutaway: its floor can be clicked")
+	t.check(m.world.dirty_chunks.is_empty() and m.blocks.triangles > 0, "cutaway: no mesh is built again")
+	m.world.place_decor(BuilderOps.decor_json("barrel", Vector3(0.5, 0.5, 0.5), 0))
+	m.changed()
+	await _rooms_found()
+	await _frames(2)
+	t.check(m.cutaway.cut.room != null and m.rooms.rooms.list.has(m.cutaway.cut.room), "cutaway: stays open through an edit")
+	m.camera.target = Vector3(20, 1, 0)
+	m.camera.look()
+	await _frames(2)
+	t.check(m.cutaway.cut.room == null, "cutaway: looking elsewhere closes the house")
+
+	m.set_walls_down(true)
+	m.open_scene("fourstory")
+	await _rooms_found()
+	await _frames(2)
+	t.check(m.cutaway.cut.room == null, "cutaway: rests while the walls are down")
+	m.set_walls_down(false)
+	m.camera.target = Vector3(0, 1.5, 0)
+	m.camera.look()
+	await _frames(2)
+	var floors := [m.cutaway.cut.floor_y]
+	for key: Key in [KEY_PAGEUP, KEY_PAGEUP, KEY_PAGEUP, KEY_PAGEUP, KEY_PAGEDOWN]:
+		var e := InputEventKey.new()
+		e.keycode = key
+		e.shift_pressed = true
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _frames(2)
+		floors.append(m.cutaway.cut.floor_y)
+	t.check(floors == [0.5, 3.5, 6.5, 9.5, 9.5, 6.5], "cutaway: Shift+PgUp and PgDn change storey %s" % [floors])
+	var lowest: Rooms.Room = m.rooms.rooms.list.filter(func(r: Rooms.Room) -> bool: return r.floor_y == 0.5)[0]
+	ui.room_panel.select(lowest)
+	await _frames(2)
+	t.check(m.cutaway.cut.room == lowest, "cutaway: a room picked in the list is opened")
+	ui.room_panel.select(null)
+	await _key(KEY_C)
+	await _frames()
+	t.check(m.cutaway.cut.room == null and not ui.cutaway_button.button_pressed and ChunkRenderer.material.shader == plain,
+			"cutaway: C closes everything")
+
+
 func _hidden_rooms() -> void:
 	_empty()
 	# Two rooms side by side, the right one behind a door with a lever.
@@ -960,6 +1017,75 @@ func _plays() -> void:
 	t.check(m.player.is_on_floor() and absf(m.player.position.y) < 0.05, "play: stands on the ground outside")
 	await _key(KEY_ESCAPE)
 	t.check(not m.player.playing and TestRun.canon(m.world.serialize()) == before, "play: leaving puts everything back")
+
+
+func _opens_doors() -> void:
+	m.open_scene("seed")
+	m.camera.yaw = PI  # looking along +z
+	m.camera.look()
+	await _frames(2)
+	var drawn := m.blocks.triangles
+	m.player.toggle()
+	m.player.position = Vector3(0, 0.55, 8)
+	await _frames(20)
+	t.check(not m.ui.use_button.visible and m.player._body.clip == "idle", "doors: nothing within reach, no button")
+	m.player.position = Vector3(0, 0.55, 3)
+	await _hold(KEY_W, true)
+	await _frames(5)
+	t.check(m.player._body.clip == "jog", "kori: runs")
+	await _frames(55)
+	await _hold(KEY_W, false)
+	await _frames(2)
+	t.check(m.ui.use_button.visible and m.ui.use_button.text.ends_with("Open door"), "doors: the button names the door")
+	await _key(KEY_E)
+	await _frames(40)
+	t.check(m.player.position.z < 4 and m.ui.use_button.text.ends_with("Close door"), "doors: E opens it, away from the player")
+	await _hold(KEY_W, true)
+	await _frames(35)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.z > 4.8, "doors: and the player walks out (%.1f m)" % m.player.position.z)
+	m.player.position = Vector3(0, 0.55, 5.2)
+	await _frames(2)
+	var at := m.ui.use_button.get_global_rect().get_center()
+	await _move(at)
+	await _button(at, true)
+	await _button(at, false)
+	await _frames(40)
+	t.check(m.ui.use_button.text.ends_with("Open door"), "doors: a click on the button shuts it")
+	await _hold(KEY_S, true)
+	await _frames(40)
+	await _hold(KEY_S, false)
+	t.check(m.player.position.z > 4, "doors: shut, it is solid again")
+	await _key(KEY_E)
+	await _frames(40)
+	m.player.position = Vector3(0, 0.55, 4)
+	await _frames(2)
+	await _key(KEY_E)
+	await _frames(40)
+	t.check(m.doors.doors.values()[0].open == 1, "doors: never shut on the player")
+	await _key(KEY_ESCAPE)
+	t.check(not m.ui.use_button.visible and m.doors.get_children().all(func(n: Node) -> bool: return n.is_queued_for_deletion())
+			and m.blocks.triangles == drawn, "doors: back in the walls after Play")
+
+	# A swing door of the Machines tab, not linked to anything.
+	_empty()
+	m.world.place(TestRun.block(-6, 0, -6, 6, 1, 6), "stone")
+	var door := m.world.place_decor(MachineCatalog.part_json("mech_door", Vector3(0, 0.5, 0), 0))
+	m.changed()
+	m.pawn.put(Vector3(-5, 0.5, -5))  # out of the door's way
+	m.player.start = Vector3(0, 0.6, 1.2)
+	m.player.toggle()
+	await _frames(20)
+	await _key(KEY_E)
+	await _frames(90)
+	t.check(m.machines.sim.openness(door) == 1 and absf(m.player.position.z - 1.2) < 0.05,
+			"doors: a swing door opens by hand, away from the player")
+	await _key(KEY_E)
+	m.player.position = Vector3(0, 0.6, 2.6)
+	await _frames(90)
+	t.check(m.machines.sim.openness(door) == 0, "doors: and shuts once they step clear")
+	await _key(KEY_ESCAPE)
+	m.player.start = Player.START
 
 
 func _climbs() -> void:
