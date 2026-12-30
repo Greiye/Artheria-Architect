@@ -1,0 +1,12 @@
+# Iron fire basket. The fire itself is Architect's.
+_leg = tube([(0.17,0,0.36),(0.19,0,0.15),(0.25,0,0.012)],r=0.014,segs=5) | mat("iron",color=(0.29,0.305,0.335))
+inst(_leg, at=[(0,0,0) for k in range(3)], rot=[(0,0,120*k+30) for k in range(3)], name="leg")
+_bar = tube([(0.16,0,0.3),(0.205,0,0.46),(0.255,0,0.68),(0.285,0,0.74)],r=0.012,segs=5) | mat("iron",color=(0.29,0.305,0.335))
+inst(_bar, at=[(0,0,0) for k in range(10)], rot=[(0,0,36*k) for k in range(10)], name="bar")
+low = pipe(0.185,0.155,0.03,segs=10) | move(0,0,0.33) | mat("iron",color=(0.29,0.305,0.335))
+mid = pipe(0.225,0.2,0.026,segs=10) | move(0,0,0.5) | mat("iron",color=(0.29,0.305,0.335))
+rim = pipe(0.262,0.236,0.03,segs=10) | move(0,0,0.66) | mat("iron",color=(0.29,0.305,0.335))
+pan = cyl(0.165,0.03,segs=10) | move(0,0,0.32) | mat("dark",color=(0.14,0.145,0.16))
+_log = cyl(0.036,0.32,segs=6,axis=x) | mat("oak",color=(0.36,0.25,0.15))
+inst(_log, at=[(0,-0.06,0.38),(0,0.06,0.38),(0,0,0.44)], rot=[(0,0,8),(0,0,-6),(0,0,84)], name="log")
+coals = icosphere(0.13,1) | scale(1,1,0.35) | move(0,0,0.36) | mat("coal",color=(1,0.36,0.1))

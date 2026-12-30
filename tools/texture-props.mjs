@@ -6,10 +6,10 @@
 // Run after tools/gen-furniture.mjs or after adding such a model: node tools/texture-props.mjs
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
-const FLAT = 0, WOOD = 1, METAL = 2, STONE = 3, CLOTH = 4, LEAF = 6, GRIT = 7;
+const FLAT = 0, WOOD = 1, METAL = 2, STONE = 3, CLOTH = 4, LEAF = 6, GRIT = 7, LEATHER = 8;
 const root = new URL('../assets/props/', import.meta.url);
-const KITS = ['furniture', 'tavern', 'cave', 'plants', 'stations', 'props'];  // the dungeon kit has a texture of its own
-const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack/;  // whose strong colours are cloth
+const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props'];  // the dungeon kit has a texture of its own
+const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall/;  // whose strong colours are cloth
 const GLASS = /stainedGlass|gems|potions|crystalBall|bottles|ritualCircle|alchemyTable/;  // strong colours there are glass or paint
 const STRAW = /bread|cheese|hay|herbs|beehive|basket|scarecrow|archeryTarget|trainingDummy|treasureMap|sack/;  // yellow there is not brass
 const GREEN = /fern|^pot$|vine|moss|cave|^plants\//, ROCK = /stone|cave/;  // brown there is rock
@@ -28,7 +28,7 @@ function madeOf(name, rgb) {
   if (hi > 0.78 && sat < 0.35) return CLOTH;  // linen, paper, wax
   if (r > b * 1.9 && g > r * 0.7 && hi > 0.62) return SOFT.test(name) ? CLOTH : METAL;  // brass
   if (r >= g && g >= b && g > r * 0.52 && sat > 0.2 || ROCK.test(name)) return ROCK.test(name) ? STONE : WOOD;
-  return SOFT.test(name) ? CLOTH : GRIT;
+  return SOFT.test(name) ? CLOTH : /armory/.test(name) ? LEATHER : GRIT;
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -108,7 +108,7 @@ function dress(name, gltf, bin) {
 
 for (const kit of KITS) for (const file of readdirSync(new URL(kit + '/', root)).filter(f => f.endsWith('.glb')).sort()) {
   const url = new URL(`${kit}/${file}`, root), b = readFileSync(url), n = b.readUInt32LE(12);
-  const gltf = JSON.parse(b.subarray(20, 20 + n)), bin = dress((KITS.indexOf(kit) > 2 ? kit + '/' : '') + file.replace('.glb', ''), gltf, b.subarray(28 + n));
+  const gltf = JSON.parse(b.subarray(20, 20 + n)), bin = dress((['plants', 'stations', 'props'].includes(kit) ? kit + '/' : '') + file.replace('.glb', ''), gltf, b.subarray(28 + n));
   let json = Buffer.from(JSON.stringify(gltf)); json = Buffer.concat([json, Buffer.alloc(-json.length & 3, ' ')]);
   const head = Buffer.alloc(20), mid = Buffer.alloc(8);
   head.writeUInt32LE(0x46546c67); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + json.length + bin.length, 8);

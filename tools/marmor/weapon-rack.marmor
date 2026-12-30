@@ -1,0 +1,11 @@
+# Free-standing rack; the weapons in it are the other files here. Front toward -Y.
+_foot = box(0.08,0.5,0.07) | bevel(all,0.01) | mat("oak",color=(0.36,0.25,0.15))
+inst(_foot, at=[(-0.72,0,0.035),(0.72,0,0.035)], name="foot")
+_post = box(0.07,0.07,1.25) | mat("oak",color=(0.36,0.25,0.15))
+inst(_post, at=[(-0.72,0.06,0.66),(0.72,0.06,0.66)], name="post")
+top = box(1.5,0.05,0.09) | move(0,0.06,1.2) | mat("wood",color=(0.5,0.35,0.2))
+mid = box(1.5,0.05,0.09) | move(0,0.06,0.62) | mat("wood",color=(0.5,0.35,0.2))
+tray = box(1.42,0.24,0.05) | move(0,-0.04,0.1) | mat("wood",color=(0.5,0.35,0.2))
+lip = box(1.42,0.03,0.1) | move(0,-0.16,0.13) | mat("oak",color=(0.36,0.25,0.15))
+_peg = cyl(0.012,0.13,segs=6,axis=y) | mat("iron",color=(0.29,0.305,0.335))
+inst(_peg, at=[(x+s*0.045,-0.025,1.2) for x in [-0.52,-0.26,0,0.26,0.52] for s in [-1,1]], name="peg")

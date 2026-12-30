@@ -4,6 +4,16 @@ class_name PropModels
 ## Path under assets/props without the extension: [min, max, triangles]
 ## (metres, unscaled, origin at the mount point).
 const ALL := {
+	"armory/armory-axe": [Vector3(-0.115, -0.435, 0), Vector3(0.178, 0.34, 0.092), 304],
+	"armory/armory-bow": [Vector3(-0.093, -0.683, 0), Vector3(0.075, 0.683, 0.092), 360],
+	"armory/armory-daggers": [Vector3(-0.188, -0.145, 0), Vector3(0.188, 0.15, 0.092), 380],
+	"armory/armory-longsword": [Vector3(-0.116, -0.57, 0), Vector3(0.116, 0.572, 0.092), 400],
+	"armory/armory-plate": [Vector3(-0.425, 0, -0.3), Vector3(0.425, 2.015, 0.26), 2166],
+	"armory/armory-rack": [Vector3(-0.76, 0, -0.25), Vector3(0.76, 2.15, 0.285), 1810],
+	"armory/armory-shield": [Vector3(-0.292, -0.447, 0), Vector3(0.292, 0.35, 0.133), 376],
+	"armory/armory-spear": [Vector3(-0.89, -0.045, 0), Vector3(1.13, 0.042, 0.092), 272],
+	"armory/armory-staff": [Vector3(-0.081, -0.905, 0), Vector3(0.101, 0.898, 0.092), 470],
+	"armory/armory-warhammer": [Vector3(-0.255, -0.912, 0), Vector3(0.255, 0.71, 0.235), 576],
 	"cave/cave-facade": [Vector3(-4.75, 0, -1.1), Vector3(4.75, 5.775, 1.36), 1088],
 	"cave/cave-tunnel": [Vector3(-2.299, 0, -3.5), Vector3(2.299, 4.807, 3.5), 187],
 	"cave/fern-cluster": [Vector3(-1.045, 0.03, -1.211), Vector3(1.083, 0.92, 1.064), 110],
@@ -45,6 +55,9 @@ const ALL := {
 	"furniture/torch": [Vector3(-0.06, -0.206, 0), Vector3(0.06, 0.236, 0.273), 108],
 	"furniture/wallshelf": [Vector3(-0.24, -0.14, 0), Vector3(0.24, 0.036, 0.22), 68],
 	"furniture/workbench": [Vector3(-0.724, 0, -0.46), Vector3(0.724, 1.05, 0.46), 236],
+	"market/market-fire-basket": [Vector3(-0.296, 0.006, -0.281), Vector3(0.296, 0.745, 0.281), 892],
+	"market/market-sign": [Vector3(-0.045, -0.4, 0), Vector3(0.045, 0.12, 1.194), 1056],
+	"market/market-stall": [Vector3(-1.799, 0, -0.927), Vector3(1.799, 2.912, 0.932), 504],
 	"plants/birch": [Vector3(-0.695, -0.005, -0.677), Vector3(1.014, 4.508, 0.798), 128],
 	"plants/bushBerry": [Vector3(-0.401, 0.053, -0.424), Vector3(0.393, 0.77, 0.421), 144],
 	"plants/bushFlower": [Vector3(-0.423, 0.056, -0.406), Vector3(0.363, 0.927, 0.46), 136],

@@ -17,6 +17,7 @@ const VIEWS := {
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"bakery": {target = Vector3(-1, 1.6, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
+	"steam": {target = Vector3(1.2, 1, -0.3), dist = 13.0, yaw = 0.4, pitch = 0.45},
 	"workshop": {target = Vector3(0, 1.8, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
 	"cranes": {target = Vector3(0.5, 1.8, 0.5), dist = 17.0, yaw = 0.35, pitch = 0.42},
@@ -41,7 +42,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
-		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery],
+		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery], "steam": ["Engine house", _steam],
 		"garden": ["Cottage garden", _garden], "gallery": ["Plants, stations and props", _gallery],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
@@ -736,6 +737,59 @@ static func _cistern(w: BuildWorld) -> void:
 	for z in range(9, 11):
 		turn.call("shaft", Vector3i(-8, 0, z), Vector3.BACK)
 	w.cycle_link(empty, torch)
+
+
+## Two boilers on a firebox run a saw bench and the belt that brings their timber on one
+## side, and the pump that brings their water on the other. A third, over lava, has no pump.
+static func _steam(w: BuildWorld) -> void:
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, z: int, dir: Vector3) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, FlowParts.middle(Vector3i(x, y, z)), dir))
+	var pipes := func(cells: Array) -> void:
+		for cell: Vector3i in cells:
+			w.place_decor(FlowParts.json("flow_pipe", FlowParts.middle(cell)))
+	var block := func(x0: int, y0: int, z0: int, x1: int, y1: int, z1: int) -> Array:
+		var keys := []
+		for x in range(x0, x1):
+			for y in range(y0, y1):
+				for z in range(z0, z1):
+					keys.append(NodeKey.cell(x, y, z))
+		return keys
+	w.place_decor(FlowParts.json("steam_firebox", Vector3(0, 0.25, 0)))
+	w.place_decor(FlowParts.json("steam_boiler", Vector3(0, 1, 0)))
+	w.place_decor(FlowParts.json("steam_boiler", Vector3(0, 2, 0)))
+	# Water, out of a trough at the back.
+	w.place(block.call(-8, 0, -11, 1, 3, -3), "stone")
+	w.carve(block.call(-7, 0, -10, 0, 3, -4))
+	w.pour_liquid(block.call(-7, 0, -10, 0, 2, -4), 0)
+	put.call("engine", -3, 1, -1, -Z)
+	put.call("pump", -3, 1, -2, Z)
+	pipes.call([Vector3i(-3, 0, -2), Vector3i(-3, 0, -3), Vector3i(-3, 0, -5), Vector3i(-3, 2, -2), Vector3i(-2, 2, -2), Vector3i(-1, 2, -2)])
+	# Timber, and the saw bench.
+	var engine: int = put.call("engine", 2, 1, 0, Z)
+	put.call("gearbox", 2, 1, 1, Y)
+	w.place_decor(RotationParts.json("mech_sawmill", Vector3(1.25, 0.75, 1.5), Z))
+	put.call("cog", 1, 1, 1, X)
+	put.call("cog", 1, 0, 1, X)
+	put.call("shaft", 0, 0, 1, X)
+	w.set_decor_field(engine, "inv", true)  # so that the belt runs to the fire
+	for z in range(1, 5):
+		put.call("conveyor", -1, 0, z, X)
+	var cask := w.place_decor(FlowParts.json("flow_cask", Vector3(-0.5, 0.5, 3)))
+	w.set_decor_field(cask, "holds", "timber")
+	w.place(block.call(5, 0, 4, 6, 3, 5), "wood")
+	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(2.75, 0.9, 2.5), 0, true))
+	w.set_decor_field(lever, "on", true)
+	w.cycle_link(lever, engine)
+	# Over lava, and nobody brings it water.
+	w.place(block.call(7, 0, -3, 13, 1, 2), "stone")
+	w.carve(block.call(8, 0, -2, 10, 1, 0))
+	w.pour_liquid(block.call(8, 0, -2, 10, 1, 0), 1)
+	w.place_decor(FlowParts.json("steam_boiler", Vector3(4.5, 1, -0.5)))
+	put.call("engine", 11, 2, -1, Z)
+	put.call("speed_gauge", 11, 2, 0, Z)
 
 
 ## The drowned temple of Artheria: Delver's first room, from its landing to its front.

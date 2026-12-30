@@ -16,6 +16,7 @@ var _mech: MechTraps
 var _heads := TrapHeads.new()
 var _workshop: Workshop
 var _working := WorkView.new()
+var _engines := EngineView.new()
 var _benches := Node3D.new()
 var _movers: Movers
 var _moved := MoverView.new()
@@ -122,6 +123,13 @@ func open(type: String) -> bool:
 	for child in _benches.get_children():
 		child.queue_free()
 	_working.clear()
+	_engines.clear()
+	for i in _sim.ids.size():
+		if _sim.shapes[i].kind == RotationParts.Kind.ENGINE:
+			var stand := Node3D.new()
+			stand.position = _sim.shapes[i].centre + Vector3.DOWN * _sim.shapes[i].size.y / 2
+			_benches.add_child(stand)
+			_engines.build(stand, _sim.ids[i], _sim.shapes[i])
 	_workshop = Workshop.new(_sim)
 	for job in _workshop.jobs:
 		var bench := Node3D.new()
@@ -183,6 +191,7 @@ func _process(delta: float) -> void:
 	_heads.refresh()
 	_workshop.update()
 	_working.refresh()
+	_engines.refresh(_sim)
 	_movers.update(delta)
 	_moved.refresh()
 	_cranes.update(delta)
@@ -228,6 +237,13 @@ static func scene_of(type: String) -> Dictionary:
 				"links": [MachineSite.LogicLink.new(90, 1, "")],
 				"lines": ["A worker turns a crank, as strong as you but without a break.",
 					"Link a lever to them and they work only while it is on.", "On a treadwheel they walk inside it, with twice the power."],
+				"act": func(_sim: RotationSim, s: Signals, i: int) -> void: s.put(1, i != 1)}
+		RotationParts.Kind.ENGINE:
+			return {"parts": [_part(1, type, Vector3.ZERO, Z), _part(2, "mech_shaft", -Z, Z), _part(3, "mech_large_cog", Z * -2, Z)],
+				"links": [MachineSite.LogicLink.new(90, 1, "")],
+				"lines": ["Click the side of a boiler with it. The boiler needs water, and a firebox or lava under it.",
+					"It gives more than two windmills. Link a lever and it runs only while that is on.",
+					"In Play it uses water and timber. Pipe water in, or the boiler runs dry and bursts."],
 				"act": func(_sim: RotationSim, s: Signals, i: int) -> void: s.put(1, i != 1)}
 		RotationParts.Kind.WALKER:
 			var wheel := _part(1, "mech_treadwheel", Vector3.ZERO, Z)

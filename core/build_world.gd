@@ -334,6 +334,16 @@ func push_at(at: Vector3) -> float:
 	return 0.0 if skin == Liquids.NONE else Liquids.SKINS[skin].push
 
 
+## For boilers.
+func hot_at(at: Vector3) -> bool:
+	var c := Vector3i((at / Catalog.CELL).floor())
+	if not Liquids.in_range(c):
+		return false
+	var k := NodeKey.cell(c.x, c.y, c.z)
+	var skin: int = moving.get(k, liquids.cells.get(k, Liquids.NONE))
+	return skin != Liquids.NONE and Liquids.SKINS[skin].id == "lava"
+
+
 ## Put liquid in these cells; those taken by blocks or ground are skipped. Returns
 ## how many changed.
 func pour_liquid(keys: Array, skin: int) -> int:
