@@ -109,7 +109,7 @@ func _init(world: BuildWorld) -> void:
 	for p: BuildWorld.PieceNode in pieces:
 		var def := Catalog.pieces[p.def_id]
 		if not def.passable:
-			_pieces.append({at = p.at, parts = PieceShape.parts(p.def_id),
+			_pieces.append({at = p.at, parts = PieceShape.of(p),
 				roofing = def.kind == "roof" or def.kind == "stairs", box = p.box})
 	for d: Variant in decor:
 		var machine := MachineCatalog.def_of(d)

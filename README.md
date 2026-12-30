@@ -17,9 +17,9 @@ through the shared building-file contract.
   ghost corners snap to placed-piece corners within 0.25 m.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
-- Bottom dock mirrors the online sandbox: Build (Structure/Blocks/Parkour),
-  Edit (paint/replace/carve), Furnish, Machines, Blueprints, Terrain; Power/Generate are
-  present but disabled. Wall/room drag between grid points; Floor lays
+- Bottom dock: **Select** and **Delete** are always there, left of the tabs Build
+  (Structure/Blocks/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
+  Terrain, Power and Generate. Wall/room drag between grid points; Floor lays
   one slab per drag (flush on the ground, on top of walls, or extending the floor
   it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
@@ -49,6 +49,46 @@ through the shared building-file contract.
 - Placed nodes and decor entries are never changed in place, only replaced: undo
   shares them. A lever's or latch's `on` is the one exception.
 
+## Select and delete
+
+- **Select:** click something, or drag a rectangle. Shift adds, double-click takes the
+  whole wall or floor, **Whole building** everything it belongs to. Drag what is selected,
+  or use the arrows and PgUp/PgDn, to move it by 0.5 m. A move that would hit something
+  or drop part of the building is refused. **Copy** takes a blueprint of it in hand.
+- **Delete key** (or Backspace): removes the selection, or with any other tool what is
+  under the cursor. The **Delete** button is the same as a tool. What nothing holds up
+  any more falls. Every delete or move is one undo step. Esc goes back to Select.
+- `demo/select_tool.gd`; the edits are `remove_things` and `move_things` in `core/build_world.gd`.
+
+## Settings of a part
+
+Select a machine part and its settings show at the top right. With several of one kind
+selected a change goes to all of them, as one undo step.
+
+| Part | Settings, with the field in the save |
+|---|---|
+| Crank, treadwheel, windmill | Speed (`rpm`), strength (`power`), direction (`inv`) |
+| Traps, shock floor, turret | Strength: health a hit or a second (`hurt`) |
+| Spikes, darts, flame | When it is ready again (`time`) |
+| Doors, portcullis, trapdoor | Seconds to open (`travel`), what the signal does (`inv`) |
+| Gates and timers | Time (`time`), output (`inv`) |
+| Lift, speed sensor | Height (`rise`), lowest speed (`rpm`) |
+| Lever, button, chest, crank, door by hand | A key that works it in Play from anywhere (`key`) |
+
+- `demo/part_settings.gd` says what each part offers, `demo/part_panel.gd` shows it. A
+  setting at its standard is not saved. Exports carry the fields; the `key` is for the game to use or not.
+
+## Generate: whole buildings
+
+**Generate** makes a furnished building from a seed: three styles, 6 x 5 to 10 x 8 m, one
+or two floors. Click to place it, R turns it. Placing one, or **Another one**, brings up the
+next; **Keep as blueprint** saves the one in hand. It is ordinary blocks, walls, pieces and
+furniture, so it can be changed like anything else.
+
+- `core/house_gen.gd` is the web version's generator, rewritten. Every room can be
+  reached and the front of every piece of furniture walked up to. Styles and what goes in
+  which room are tables at the top. Unlike the web version it sets no enemy or loot markers.
+
 ## Furniture models
 
 Furnish has five groups: House and Work (24 models made here by
@@ -59,12 +99,41 @@ the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
 - `core/prop_models.gd` lists every model's size and is generated: after adding or
-  changing a GLB run `node tools/gen-prop-table.mjs`. A test compares the two.
+  changing a GLB run `node tools/texture-props.mjs && node tools/gen-prop-table.mjs`. A test compares the two.
 - `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
 - Licences: `assets/props/CREDITS.md`.
+
+## Textures
+
+Blocks, pieces and roofs use the Delta atlas. Machine parts, furniture and ground use
+`machines/surfaces.png`: 20 grey 64 px tiles in 32 KB (wood, metal, stone, cloth, symbols
+for the gates and so on) that vary the colour under them.
+
+- A mesh names its tile in its vertex colour's alpha, so all still machine blocks share
+  one material, and equal blocks share a mesh. `MachineWorks._block` picks the tile from the
+  colour (`Surfaces._made_of`) unless told otherwise: a new part gets its texture by itself.
+- `node tools/gen-surfaces.mjs` draws the sheet. `node tools/texture-props.mjs` gives furniture
+  models their tiles; run it after making or changing one.
+- **Textures** in the top bar turns all of it off.
+
+### Paint
+
+**Edit > Paint** gives a block, wall, piece, roof, furniture or machine part a colour of its own;
+its material, texture, strength and cost stay. *No paint* takes it off, and Replace changes the
+material under it.
+
+- It is a `paint: "#rrggbb"` field on the part (blocks and walls: as before), so undo,
+  saves, blueprints and exports carry it. `BuildTools.paint_at` is the one way in.
+- In the building mesh a negative brightness in `uv.y` marks painted faces: the shader then
+  takes only light and dark from the tile (`BuilderCatalog.look`). Paint in exactly a material's colour
+  still looks like that material, as saves from before expect.
+- `Surfaces.repaint` recolours a copy of a machine or furniture mesh, shared by all parts of the same
+  type and colour. Metal fittings, leaves, fire and symbols keep theirs, unless the part is mostly metal.
+  Unpainted parts cost nothing extra.
+- A slab that copies its floor (hidden plate, trapdoor) takes the floor's paint instead.
 
 ## Furniture stations + segment pawn
 
@@ -170,6 +239,10 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 | Memory, time | Latch (set/reset, reset wins), toggle, delay, pulse |
 | Outputs | Swing door (1 m gap), portcullis (2 m gap), torch, lantern |
 
+- **Ready-made** holds ten small working machines, from a night lamp to a windmill lift.
+  Click to place one in your building, work it, then carve, adjust or relink its parts.
+  They are built from the real parts in `demo/example_machines.gd`; a new one is a
+  function there, a line in `ABOUT` and a check in `tests/example_tests.gd`.
 - **Link:** drag from a sender to the part it drives. Repeat to remove the
   link; on a latch, repeat steps through set, reset, none. Several links into
   one door, light, timer or latch count as OR. An unlinked torch stays lit.
@@ -177,6 +250,13 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   change its time; Shift+click inverts a timed part.
 - **Use:** click a lever or button. In Play, E works the nearest one. A swing door with no
   link opens by hand; a linked one only follows its signal.
+- **Floor, wall, ceiling:** a part turns to suit the surface you click. Levers, buttons,
+  gates and jets lie flat facing up or down; spikes and shock plates cover a wall or
+  ceiling; a turret hangs or sits on an arm. Torches, lanterns and banners get a post or
+  bracket. **F** hangs the part from the ceiling above the cursor, so you need not look
+  from below. Doors, plates, chests and trapdoors only work on a floor. The choice is
+  the decor field `face` (`floor`, `wall`, `ceiling`); entries without it look as before.
+  `MachineCatalog.frame` and `BuilderCatalog.HOLDERS` hold the variants.
 - Parts need a wall, floor or piece to hold on to and go when it goes. Doors
   never shut on the player or the pawn.
 - `machines/logic_sim.gd` runs 20 steps a second with one step of delay
@@ -184,7 +264,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   are evaluated: 1,000 idle gates cost under 1 us a frame in the tests.
 - Saves: parts are decor entries (`logic_*`, `mech_*`; optional `on`, `inv`,
   `time`), links are the optional world field `links`: `[from, to]` or
-  `[from, to, "reset"]`, by decor id. The games do not run machines yet.
+  `[from, to, "reset"]`, by decor id. 
 
 ## Liquids: water, lava, acid
 
@@ -194,7 +274,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   the surface adds half a metre. Blocks, walls, wall pieces and ground hold it. If
   it would run out, nothing is placed. **Liquid block** places single blocks or a
   dragged rectangle. **Change liquid** turns a whole pool into another one.
-  **Drain** empties it, Carve takes one block. Every click is one undo step.
+  **Drain** empties it, Delete takes one block. Every click is one undo step.
 - Liquid is still: it never flows, carries nothing and needs no support. A block
   placed in it pushes it out. Blueprints take it along.
 - The pawn wades through 1 m of water, and keeps out of deeper water, lava and
@@ -230,7 +310,7 @@ to the chest at the far end.
 | Group | Parts |
 |---|---|
 | Hidden triggers | Tripwire (its wire runs to the wall opposite, up to 6 m), hidden plate (looks like the floor it lies on), rigged chest (on while open) |
-| Signal traps | Floor spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
+| Signal traps | Spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
 | Doors | **Adjust** a door or portcullis to hold it open until its signal comes, so it shuts behind you |
 
 - A trap warns, strikes, and is ready again after its time. **Adjust** steps that time;
@@ -254,10 +334,11 @@ a windmill and a treadwheel that grind grain.
 
 | Group | Parts |
 |---|---|
-| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub) |
+| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub), windmill hub and sails, small and large water wheel |
 | Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
 | Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
-| Use power | Millstone |
+| Use power | Millstone, saw bench, press, mixer |
+| Show | Speed gauge, load gauge |
 
 - **Place:** parts sit on a 0.5 m grid and hold on to each other, so click the end
   of a shaft to extend it in mid-air. R turns a part.
@@ -266,35 +347,74 @@ a windmill and a treadwheel that grind grain.
   a part costs rises with its speed; a network that asks for more than its sources
   give stops and shows amber. Sources that fight, impossible loops and anything over
   256 rpm jam and show red. Point at a part with **Use** to read its numbers.
+- **Workshop:** a saw bench cuts a timber in two every 2 turns, a press flattens hot metal with 3
+  blows of one turn each, a mixer finishes a batch in 4 turns. Open **Examples > Workshop**: one
+  windmill runs all three, and a lever stops each.
+- **Goods:** in Play, a machine that a belt, pipe or pump joins takes what it needs and hands on
+  what it makes: grain to flour (millstone), timber to planks, ore to plates, flour and water to
+  dough. It waits when something is missing or its output is full; **Use** says which. One with
+  nothing joined works for show. Open **Examples > Bakery**. Recipes are in
+  `machines/workshop.gd`, stores in `FlowParts.STORES`, and `MachineWorks.worked(id, done)`
+  tells when a job is finished.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link
-  `[from, to, "belt"]`. The games do not run machines yet.
+  `[from, to, "belt"]`. 
 - `machines/rotation_parts.gd` has the part table and placement, `machines/rotation_sim.gd`
   solves a network only when something in it changes, and `machines/rotation_view.gd`
   spins everything on the GPU.
 
+### Wind, water and gauges
+
+**Machines > Sources**. Open **Examples > Water mill**.
+
+- **Your own windmill:** put a hub on a wall, then pick **Sail**. Click the hub for another arm
+  (up to 8), or a sail to make the arms longer (up to 4 m). Shift+click takes one off. Each
+  sail adds 12 power, so 8 match the ready-made windmill.
+- **Wind:** normal 5 m above the ground, up to half as strong again at 10 m, and down to a
+  quarter behind a wall. It changes speed and power together, in steps of 25%.
+- **Water wheels:** liquids stand still, so what counts is where they touch the paddles.
+
+| Liquid at | Small wheel | Large wheel |
+|---|---|---|
+| The lowest paddles, axle dry (a stream) | 6 rpm, 24 power | 4 rpm, 64 power |
+| One side, at axle height or above (a fall) | 12 rpm, 48 power | 8 rpm, 128 power |
+| As high on both sides, or none | Still | Still |
+
+  A fall decides which way the wheel turns; **Adjust** reverses one in a stream. Acid works like
+  water, lava pushes three quarters as hard.
+- **Gauges** sit in a drive train like a shaft. The red on a load gauge means overloaded.
+- Saves: `mech_hub` (`sails`: how many on each arm), `mech_water_wheel`, `mech_large_water_wheel`,
+  `mech_speed_gauge`, `mech_load_gauge`. Exports add `drive`, the wind or water worked out.
+- `machines/natural_power.gd` holds the rules.
+
 ## Electricity: dynamo, cables, shock floors and turrets
 
-**Machines > Electric** and **Machines > Traps**. Open **Examples > Vault** (key 7): a windmill's
+The **Power** tab: Wiring, Supply, Switches and Devices. Open **Examples > Vault** (key 7): a windmill's
 dynamo and a battery run shock floors and two turrets, and a lever cuts the power.
 
 | Part | What it does |
 |---|---|
 | Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
+| Wire | Half-metre tiles along floors, walls and ceilings. Carries power, or a signal, to what it touches |
 | Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
 | Relay | Passes power. A signal switches it; **Adjust** picks on or off |
 | Insulator | Holds a cable up |
-| Shock floor | Uses 4. While live, 25 shock damage a second |
+| Shock plate | Uses 4. While live, 25 shock damage a second |
 | Turret | Uses 4. While live, turns to the player it can see within 9 m and shoots, 10 a hit |
 
+- **Wire:** drag along a surface; it turns one corner and stops at an obstacle. Shift takes
+  it up. Tiles that touch are one run, also from a floor up a wall. A lever, button, plate
+  or sensor touching a run drives every door, trap, clutch and lamp that touches it. Gates
+  and timers join a run only by **Link**, so their inputs and outputs stay clear.
 - **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
 - A network short of power with empty batteries goes dark until it has enough again.
 - Point at a part with **Use** to read what its network makes, uses and stores.
-- Saves: decor `elec_*`, `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
+- Saves: decor `elec_*` (a wire tile has `face`: floor, wall or ceiling), `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
   `[from, to, "cable"]`. The games do not run electricity yet.
 - `machines/electric_sim.gd` solves networks only when parts, links or switches change,
-  `machines/turret.gd` aims, `machines/electric_view.gd` draws.
+  `machines/turret.gd` aims, `machines/electric_view.gd` draws. `machines/wires.gd` turns runs
+  of wire into plain links for both sims, `machines/wire_view.gd` draws them.
 
 ## Moving structures: winch, drawbridge and lift
 
@@ -330,6 +450,7 @@ three uses on one windmill: a floor that turns, a bookcase wall that hides a roo
   **Shift+click** lets go, and the blocks are part of the building again.
 - Attached blocks hold up nothing else, so Attach refuses when part of the building would fall without
   them. Machine parts, torches and lanterns can't ride. To paint, carve or replace a carried block, let go first.
+- Moving, copying or deleting the bearing or piston with **Select** takes along what it carries; deleted, it lets go.
 - They wait for whoever is in the way, and carry whoever stands on them. Through the building itself they
   pass: leave them room. Doors on them stay shut, and stations on them don't work.
 - The pawn and the rooms see them where they last came to rest. A wall that slides shut closes its room.
@@ -339,6 +460,57 @@ three uses on one windmill: a floor that turns, a bookcase wall that hides a roo
   A bearing keeps `arc` (below 0: the other side), a piston `rise`.
 - `core/structure.gd` is what is carried, `machines/moving_load.gd` the same as solid boxes, and
   `demo/attach_tool.gd` the tool. Each moves as one mesh: 1,282 blocks take about 0.02 ms a frame, and nothing at rest.
+
+## Pipes and pumps
+
+**Machines > Pipes**. Open **Examples > Cistern** and press Play: a windmill pumps a well into a
+cistern, a lever floods a pit from it, and a hand crank moves grain between two casks.
+
+| Part | What it does |
+|---|---|
+| Pipe | Joins every pipe, valve, cask or pump beside it, also through one solid block. An open end takes from the pool it is in, or pours out |
+| Valve | Open, until a link makes it wait for a signal. Caps a pipe |
+| Bucket pump | Turned by a shaft, lifts from what is under it to what is on top. 20 litres a second per rpm. **Adjust** turns it upside down |
+| Hose pulley | Hangs a hose in the basin below. Turned one way it drains it into what is on top, the other way it fills it. A gearshift before it floods a room on a signal |
+| Carrying belt | Cells in a row turn as one and carry goods, two metres a turn, from a cask behind to one in front, or on to the next belt at a corner. Loads queue when the end is full |
+| Cask | Holds 1,000 litres of water, lava, acid, grain or ore. **Adjust** picks what it starts with. Sends a signal while full |
+
+- Everything runs downhill by itself, but never over a bend above its own surface: that
+  takes a pump. A pipe holds one kind at a time, and kinds never mix.
+- Pools with a pipe in them rise and drain. This happens in Play only: leaving it puts every
+  pool and cask back as built. What runs over a rim or onto open ground is lost. The pawn
+  still walks by the levels as built.
+- Goods only go into casks, not onto the ground.
+- `machines/flow_sim.gd` looks at the ends of each line ten times a second, not at its
+  pipes, and sleeps when nothing moves. `core/basins.gd` measures the pools once, when Play
+  starts. `demo/live_pools.gd` draws them: a new mesh only every half metre of level, a
+  shader moves the surface between.
+- Anything that holds goods is a row in `FlowParts.STORES`. A belt load is 50 litres of one kind
+  (`Conveyors.PARCEL`); 450 moving loads take about 0.1 ms a frame.
+- Saves: decor `flow_*` (cask `holds`, valve `inv`) `mech_pump`, `mech_hose` (`inv`) and `mech_conveyor`. The games do not run
+  pipes yet: they need the basins in the export.
+
+## Workers, cranes and crates
+
+Machines driven by people. Open **Examples > Crane yard**: four levers set four workers on a crane going,
+and a worker in a treadwheel grinds grain.
+
+| Part | What it does |
+|---|---|
+| Worker (**Rotation**) | Turns a crank without a break: 16 rpm, 24 power. Click the end of a shaft at crank height (1.25 m) or the floor. Click a treadwheel and they walk in it |
+| Crane (**Moving**) | One axle winds the rope, 1 m a turn; the axle across it swings the boom, 30 degrees a turn. **Adjust** sets the boom to 2 to 5 m |
+| Crate (**Moving**) | What a crane lifts, carries and stacks |
+
+- **Link** a lever or sensor to a worker and they work only while it is on. Two workers with a lever each, at
+  opposite ends of an axle, turn it both ways without a gearshift. **Adjust** reverses a worker, so two can
+  add up on a heavy load such as a lift.
+- The tongs grab a crate they come down on and let go where it lands. With a link they hold while the signal
+  is on; let go in the air, a crate falls.
+- A crane waits rather than touch the player or the pawn, or push a crate into a wall. It never lifts anyone.
+- Crates go back where you put them when Play starts and ends.
+- Saves: decor `mech_worker` (optional `inv`, `left`), `mech_walker`, `mech_crane` (optional `boom`), `mech_crate`.
+  They are in the exported `machines` table; a game needs this version of `machines/` to run them.
+- `machines/cranes.gd` moves cranes and crates, `machines/crane_view.gd` and `machines/worker_view.gd` draw.
 
 ## Slice status
 
@@ -412,7 +584,7 @@ Support is updated only around an edit: on the tavern, placing and undoing an
 880-block room takes ~14 ms, ending a brush stroke ~6 ms. The pawn's search runs
 on a worker thread. Colliders are made when Play starts, not on every edit.
 
-**Next:** machines in exported files and the games, pawn builder; slice 4 walk mode.
+**Next:** pawn builder; slice 4 walk mode.
 
 ## Export contract
 
@@ -453,8 +625,32 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - Link ports: none = signal, `reset`, `belt`, `cable`, `rope`.
 - In Godot, `MachineWorks.load_table(table)` builds and `step` runs it; `harmed` says who
   a trap hurt and how much. What that does to them is up to the game.
+- `MachineWorks` says what can be heard: `heard` for single noises, `droned` for those
+  that run on. It plays nothing itself.
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
+
+## Stretching parts
+
+**Edit > Stretch.** Point at a beam, pole, pipe, ladder, floor, wall panel, roof tile or shaft
+and drag the lit side; the other side stays. 0.5 to 10 m in steps of 0.25 m, shafts 0.5 m. A
+drag is one undo step.
+
+- Refused, with the reason, when it would fall, run into the ground or hit another machine part.
+  Long spans lose support as blocks do: wood and iron reach furthest. Shorten one and what
+  hung on that end falls. The price goes by length.
+- Middle-click copies the length too. Slopes and stairs only get wider.
+- `core/stretch.gd` says what stretches and how far; `BuildWorld.stretch(target)` does it and
+  returns why not. A selection panel can use the same two.
+- Saves: a stretched piece has `"size": [x, y, z]` in its row's extras (item 9). Both games read
+  it. A stretched shaft is one part with longer `bounds`, so machine files need nothing new.
+
+## Floors
+
+**Build > Floors**: drag a floor of any size, or click **floor blocks** of 0.5, 1, 2 or 4 m.
+Both lie flush with the ground or on a wall top. Blocks snap to a grid of their own size,
+fill only what is empty, and carry a floor on when you click its side. Red means part of
+it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`.
 
 ## Stairs, ladders and templates
 
@@ -489,7 +685,7 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   building above would fall.
 - **Build > Roofs.** Gable and hip roofs at 30/45/60 degrees. Click a building
   or drag over part of it; R turns the ridge, material picks the covering,
-  Paint recolours, Carve removes. A new roof replaces the roof or roof tiles
+  Paint recolours, Delete removes. A new roof replaces the roof or roof tiles
   under it in one undo step.
 - **Exports.** Neither game reads smooth roofs yet, so an export also holds
   each roof as a shell of thatch blocks in its colour. Those cell rows end in
@@ -498,6 +694,26 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   lowest point, so one with a cellar ends up raised by the cellar's depth.
 - New meshes (`core/roof_def.gd`, `core/terrain_mesh.gd`) wind clockwise seen from
   outside, Godot's front face.
+
+## Build budget
+
+The bar at the top right shows how heavy the building is for the games: points against
+a cap of 1,000. It turns amber at 80% and red over the cap. It only warns; you can still
+build and export. Point at the bar to see what the points went to, or at a tool for what
+one of those costs.
+
+| Part | Points |
+|---|---|
+| Blocks and walls | 1 per box after joining: a plain wall of any size is 1 |
+| Each different colour or material | 10 |
+| Wall, beam, roof tile and other pieces | 1; stairs, ladders, doors and windows 3 |
+| Furniture | 3, plus 1 per 100 triangles of its model |
+| Machine parts | 3 per moving or lit mesh: shaft 3, lever 12, drawbridge 39 |
+| Smooth roof | 1 per box of the block shell in the export |
+
+- Liquids, weathering and terrain are free, because no game draws them from the file.
+- The tavern has about 700 points. The cap and weights are constants in `core/budget.gd`.
+- Only changed chunks are counted again after an edit.
 
 ## Reacting doorways
 

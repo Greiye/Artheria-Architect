@@ -154,6 +154,6 @@ static func node_of(s: Structure, thin: float) -> Node3D:
 	for d: Dictionary in s.decor:
 		var prop := Node3D.new()
 		prop.transform = DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-		PropRenderer.fill(prop, d.type)
+		PropRenderer.fill(prop, PropRenderer.look_of(d.type, DecorShape.face_of(d)) + (d.paint if d.get("paint") is String else ""))
 		node.add_child(prop)
 	return node

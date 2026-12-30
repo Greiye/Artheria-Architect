@@ -44,7 +44,9 @@ void fragment() {
 		vec3 sampled = texture(atlas, uv).rgb;
 		// Clamp the ratio at 1: above it a tile's strongest channel (thatch gold,
 		// plaster cream) goes past white and sunny faces lose their texture.
-		col *= clamp(sampled / max(vtile.y, 0.05), vec3(0.0), vec3(1.0));
+		// Painted (negative): only its light and dark, or blue on wood would be black.
+		if (vtile.y < 0.0) sampled = vec3(dot(sampled, vec3(0.2126, 0.7152, 0.0722)));
+		col *= clamp(sampled / max(abs(vtile.y), 0.05), vec3(0.0), vec3(1.0));
 	}
 	ALBEDO = weather(col, sp, normalize(wn), atlas, atlas_on > 0.5 ? vtile.x : -1.0);
 	ROUGHNESS = 0.95;

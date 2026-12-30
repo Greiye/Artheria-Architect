@@ -52,6 +52,7 @@ static func run(t: TestRun) -> void:
 	_saves(t)
 	_blueprints(t)
 	_neighbours(t)
+	_moves(t)
 	_demos(t)
 	_speed(t)
 
@@ -297,6 +298,40 @@ static func _neighbours(t: TestRun) -> void:
 		return ways.distance[nav.nearest(Vector3(0, 0, 2))]
 	t.check(long.call(Transform3D.IDENTITY) > 7 and long.call(Transform3D(Basis.IDENTITY, Vector3(0, 3, 0))) < 6,
 			"the pawn goes round it, or through when it is out of the way")
+
+
+## Moving the part with the Select tool takes along what it carries; sizes and paint stay.
+static func _moves(t: TestRun) -> void:
+	var r := Rig.new()
+	var w := r.w
+	var beam := NodeKey.piece(w.next_piece_id)
+	w.raw_set(beam, BuildWorld.PieceNode.new("beam", "wood", Vector3(1.25, 4.1, 0.75), 0, 0, 0, Vector3(3, 0.2, 0.2), "#336699"))
+	t.check(w.attach(r.id, r.bar + [beam]) == "" and w.structure_of(r.id).nodes.has(beam), "a stretched, painted beam goes along")
+	var box: MovingLoad.Box = w.load_of(r.id).boxes.filter(func(b: MovingLoad.Box) -> bool: return b.color == Color("336699")).front()
+	t.check(box != null and box.half.is_equal_approx(Vector3(1.5, 0.1, 0.1)), "in its own size and paint")
+	var turned := w.structure_of(r.id).moved(1, Vector3i.ZERO, {}, 50)
+	t.check(turned.nodes[NodeKey.piece(50)].size == Vector3(3, 0.2, 0.2) and turned.nodes[NodeKey.piece(50)].paint == "#336699", "also in a copy")
+	var text := _text(w)
+	var again := BuildWorld.new()
+	t.check(again.load_save(JSON.parse_string(text)) == "" and _text(again) == text, "and in a save")
+	var ids := w.decor.map(DecorShape.id_of)
+	var before := Budget.new()
+	before.sync(w)
+	t.check(before.parts.Machines >= 3 * w.load_of(r.id).boxes.size(), "the budget counts what it carries")
+	t.check(w.move_things(w.all_nodes(), ids, [], Vector3i(4, 0, 0)) == "", "the whole can be moved")
+	var s := w.structure_of(r.id)
+	t.check(s.nodes.has(NodeKey.cell(6, 7, 0)) and not s.nodes.has(r.bar[0]) and s.nodes.size() == 5, "with what it carries")
+	w.undo()
+	t.check(_text(w) == text, "and back in one step")
+	w.place(_column(6, 0), "stone")
+	t.check(w.move_things(w.all_nodes().filter(func(k: int) -> bool: return not k in _column(6, 0)), ids, [], Vector3i(4, 0, 0)) == "Something is in the way.",
+			"but not into other blocks")
+	w.remove_things([], [r.id])
+	t.check(w.structures.is_empty(), "deleting it lets go")
+
+
+static func _column(x: int, z: int) -> Array:
+	return range(0, 9).map(func(y: int) -> int: return NodeKey.cell(x, y, z))
 
 
 static func _demos(t: TestRun) -> void:

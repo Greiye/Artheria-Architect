@@ -1,8 +1,16 @@
 ## Machines in exported files: a game that reads one must see what the editor shows.
 extends RefCounted
 
-const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "hideout"]
+const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop", "bakery", "hideout"]
 const BODY := 7
+const NOISES := {
+	"gatehouse": ["click", "lever", "gate", "door", "door_shut"], "traps": ["click", "lever", "chest", "warn", "spikes", "darts", "flame", "lid"],
+	"works": ["saw:", "blade", "crush", "boulder:"], "vault": ["shock:"], "mill": [], "castle": [], "workshop": [], "bakery": [], "hideout": [],
+}
+
+
+## Every kind of noise the machines of the last _run made, those that run on with a colon and how often they started and ended.
+static var _noise := {}
 
 
 ## What a run comes to: every signal, door, head and mover, and the harm done.
@@ -12,6 +20,14 @@ static func _run(site: MachineSite, steps: int, path: Callable) -> Array:
 	var harm := {}
 	works.harmed.connect(func(id: int, body: int, _kind: String, amount: float, _first: bool) -> void:
 		harm[id] = harm.get(id, 0.0) + amount if body == BODY else NAN)
+	_noise = {}
+	works.heard.connect(func(_id: int, what: String, at: Vector3) -> void:
+		_noise[what if at.is_finite() else "nowhere"] = _noise.get(what, 0) + 1)
+	works.droned.connect(func(id: int, what: String, from: Node3D) -> void:
+		var key := "%d:" % id
+		if what != "":
+			_noise[what + ":"] = true
+		_noise[key] = _noise.get(key, 0) + (1 if what != "" else -1) if from != null else NAN)
 	var out := []
 	for i in steps:
 		if i == 30:
@@ -26,6 +42,8 @@ static func _run(site: MachineSite, steps: int, path: Callable) -> Array:
 		out.append([works.sim.signal_of(id), snappedf(works.sim.openness(id), 0.001), works.power.live(id)])
 	for t in works.mech.traps:
 		out.append([t.id, snappedf(t.pos, 0.01), t.strikes])
+	for job in works.workshop.jobs:
+		out.append([job.id, job.done, snappedf(job.part, 0.01)])
 	for m in works.movers.movers:
 		out.append([m.id, snappedf(m.pos, 0.01)])
 	for id: int in harm:
@@ -55,6 +73,8 @@ static func run(t: RefCounted) -> void:
 		if name == "vault":
 			path = func(_i: int) -> Vector3: return Vector3(50, 0, 50)
 		var baked := _run(site, 1200, path)
+		t.check(NOISES[name].all(func(what: String) -> bool: return _noise.has(what)), "%s: is heard: %s" % [name, ", ".join(_noise.keys())])
+		t.check(_noise.keys().all(func(what: String) -> bool: return not what.ends_with(":") or _noise[what] in [true, 0, 1]), "%s: noises that run on start and end in turn" % name)
 		var live := _run(file.world, 1200, path)
 		t.check(baked == live, "%s: runs as in the editor" % name)
 		if name in ["traps", "works"]:

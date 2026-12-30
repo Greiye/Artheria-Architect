@@ -73,10 +73,10 @@ func solid(thin: float) -> MovingLoad:
 			if NodeKey.is_piece(k):
 				_add_piece(nodes[k])
 		for d: Dictionary in decor:
-			var def := DecorShape.def_of(d)
 			var at := DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d))
-			for box: AABB in DecorShape.solid_boxes(def):
-				_load.add(at.translated_local(box.get_center()), box.size, Color.html(def.color))
+			var color := BuilderCatalog.color(d.paint if d.get("paint") is String else DecorShape.def_of(d).color, Color.GRAY)
+			for box: AABB in DecorShape.solid_boxes(d):
+				_load.add(at.translated_local(box.get_center()), box.size, color)
 	return _load
 
 
@@ -127,8 +127,8 @@ func _add_box(box: AABB, color: Color) -> void:
 
 func _add_piece(p: BuildWorld.PieceNode) -> void:
 	var def := Catalog.pieces[p.def_id]
-	var color := _color(p.mat, null)
-	var boxes: Array[AABB] = [AABB(-def.size / 2, def.size)]
+	var color := _color(p.mat, p.paint)
+	var boxes: Array[AABB] = [AABB(-p.size / 2, p.size)]
 	if def.shape in ["door", "doorOpen"]:
 		boxes = MeshBuilder.frame_boxes(p.def_id)
 	elif def.passable:
@@ -147,7 +147,7 @@ func moved(r: int, by: Vector3i, ids: Dictionary, first_piece: int) -> Structure
 		if NodeKey.is_piece(k):
 			var at := QuarterTurn.point(n.pos.x, n.pos.z, r)
 			there[NodeKey.piece(first_piece)] = BuildWorld.PieceNode.new(n.def_id, n.mat,
-					Vector3(at.x, n.pos.y, at.y) + Vector3(by) * C, QuarterTurn.yaw(n.yaw, r), n.pitch_steps, n.roll_steps)
+					Vector3(at.x, n.pos.y, at.y) + Vector3(by) * C, QuarterTurn.yaw(n.yaw, r), n.pitch_steps, n.roll_steps, n.size, n.paint)
 			first_piece += 1
 			continue
 		if k < 0:
