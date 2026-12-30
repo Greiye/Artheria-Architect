@@ -33,6 +33,10 @@ func forget_structure() -> void:
 	_structure = {}
 
 
+func busy() -> bool:
+	return _rect_from != null
+
+
 func cancel() -> void:
 	_rect_from = null
 	m.ground.hide_brush()
@@ -58,7 +62,7 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 			_flatten_to = m.world.terrain.height_at(hit.point.x, hit.point.z)
 			_sculpt(1 / 60.0)  # a click alone does something
 		return true
-	if tool == Kind.BLUEPRINT:
+	if tool in [Kind.BLUEPRINT, Kind.HOUSE]:
 		if pressed and hit != null:
 			_stamp(hit)
 		return true
@@ -105,7 +109,7 @@ func _finish(a: Vector2i, b: Vector2i) -> void:
 		var problem := m.world.dig_cellar(a.x, a.y, b.x, b.y, m.tools.height * 2, m.tools.mat)
 		if problem == "":
 			m.changed()
-			problem = "Cellar dug, %d m deep. Carve a hole in the floor above and add stairs to get down." % m.tools.height
+			problem = "Cellar dug, %d m deep. Delete a 1 x 1 m hole in the floor above and add stairs to get down." % m.tools.height
 		m.say(problem)
 
 
@@ -117,6 +121,14 @@ func _keep(b: Blueprint, how: String) -> void:
 		m.ui.rebuild_tools()
 		problem = "%s \"%s\". Click to place it, R turns it." % [how, b.name]
 	m.say(problem)
+
+
+## Copy these nodes and what belongs to them, and take the copy in hand.
+func copy_nodes(keys: Array) -> void:
+	var copy := Blueprint.make(m.world, keys, blueprints.free_name(m.file.name))
+	if copy != null:
+		m.ui.tab = "Blueprints"
+		_keep(copy, "Copied")
 
 
 func import_blueprint(path: String) -> void:
@@ -150,8 +162,12 @@ func _stamp(hit: Picker.Hit) -> void:
 		return
 	var fell := m.world.stamp(_turned, at)
 	m.changed()
-	m.say("Placed \"%s\"." % m.tools.id if fell.is_empty() else
-			"Placed \"%s\", but %d parts had no support and fell." % [m.tools.id, fell.size()])
+	var name := m.tools.id
+	if m.tools.kind == Kind.HOUSE:
+		name = m.houses.blueprint().name
+		m.houses.another()
+	m.say(("Placed \"%s\". %s" % [name, ExampleMachines.ABOUT.get(name, "")]).strip_edges() if fell.is_empty() else
+			"Placed \"%s\", but %d parts had no support and fell." % [name, fell.size()])
 
 
 # ---------- brushes ----------
@@ -239,10 +255,10 @@ func _roof_over(keys: Dictionary[int, bool], rect := Rect2()) -> RoofDef:
 ## Shift in cells that sets the chosen blueprint down at the cursor, or null.
 func _landing(hit: Picker.Hit) -> Variant:
 	const C := Catalog.CELL
-	var blueprint: Blueprint = blueprints.find(m.tools.id)
+	var blueprint := m.houses.blueprint() if m.tools.kind == Kind.HOUSE else blueprints.find(m.tools.id)
 	if blueprint == null:
 		return null
-	var want := [m.tools.quarter_turns(), m.tools.id]
+	var want := [m.tools.quarter_turns(), blueprint]
 	if want != _turned_for:
 		_turned_for = want
 		_turned = blueprint.turn(want[0])
@@ -269,7 +285,7 @@ func _landing(hit: Picker.Hit) -> Variant:
 
 # ---------- ghost ----------
 func ghost_state() -> Array:
-	return [roof_pitch, brush_size, _rect_from]
+	return [roof_pitch, brush_size, _rect_from, m.houses.size, m.houses.floors, m.houses.number]
 
 
 func show_ghost(hit: Picker.Hit) -> bool:
@@ -279,7 +295,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		m.ground.show_brush(hit.point.x, hit.point.z, brush_size)
 		return true
 	m.ground.hide_brush()
-	if tool == Kind.BLUEPRINT:
+	if tool in [Kind.BLUEPRINT, Kind.HOUSE]:
 		var at: Variant = _landing(hit)
 		if at == null:
 			m.ghost.clear()

@@ -20,6 +20,7 @@ var _trees_for := -1
 func _init() -> void:
 	position.y = SINK
 	material.shader = preload("shaders/terrain.gdshader")
+	material.set_shader_parameter("surfaces", Surfaces.SHEET)
 	_ring.mesh = ImmediateMesh.new()
 	_ring.visible = false
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -32,6 +33,10 @@ func _init() -> void:
 	add_child(_ring)
 	_trees.multimesh = Trees.make()
 	add_child(_trees)
+
+
+func set_textures(on: bool) -> void:
+	material.set_shader_parameter("textured", float(on))
 
 
 ## Redraw what changed: every tile of a new terrain, else the tiles around the

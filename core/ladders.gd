@@ -60,7 +60,7 @@ static func runs(pieces: Array) -> Array[Run]:
 	var found := []
 	for p: SupportGraph.PieceNode in pieces:
 		if upright(p):
-			found.append([p.pos, p.yaw, Catalog.pieces[p.def_id].size])
+			found.append([p.pos, p.yaw, p.size])
 	return join(found)
 
 

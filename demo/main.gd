@@ -4,8 +4,9 @@
 ## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
 ## C cutaway, Shift+PgUp/PgDn storey up/down while it is on, X makes an automatic doorway plain, F flip,
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
+## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|cistern|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|cranes|cistern|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -32,13 +33,18 @@ var flames := Flames.new()
 var day := DayRig.new()
 var rooms := RoomView.new()
 var picker := Picker.new()
+var budget := Budget.new()
 var machines := Machines.new(self)
 var pawn := Pawn.new(self)
 var doors := PlayDoors.new()
 var player := Player.new(self)
 var sites := SiteTools.new(self)
 var liquid_tools := LiquidTools.new(self)
+var stretching := StretchTool.new(self)
 var weather := WeatherTools.new(self)
+var select := SelectTool.new(self)
+var wire_tool := WireTool.new(self)
+var houses := HouseTool.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
 var cutaway := CutView.new(self)
@@ -54,7 +60,7 @@ var _selected: Rooms.Room
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, pools, ghost, camera, flames, rooms, machines, pawn, doors, player,
-			sites, weather, liquid_tools, tools, reactions, cutaway, ui]:
+			sites, weather, liquid_tools, stretching, select, wire_tool, houses, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -109,6 +115,7 @@ func _ready() -> void:
 ## Bring everything drawn or worked out in line with the world. Each part only
 ## redoes what changed. Call after every edit, undo and load.
 func changed() -> void:
+	budget.sync(world)  # before blocks: that clears the list of changed chunks
 	liquids.sync(world)
 	blocks.sync(world, cut())
 	roofs.sync(world, walls_down)
@@ -127,6 +134,7 @@ func changed() -> void:
 	if player.playing:
 		make_solid()
 	sites.forget_structure()
+	select.prune()
 	pawn.forget_ways()
 	rooms.refresh(world)
 	hidden.setup(world, machines.sim)
@@ -138,6 +146,11 @@ func changed() -> void:
 
 func set_details(on: bool) -> void:
 	ChunkRenderer.set_textures(on)
+	Surfaces.set_textures(on)
+	PropRenderer.set_textures(on)
+	machines.view.set_textures(on)
+	machines.piping.set_textures(on)
+	ground.set_textures(on)
 	blocks.trims = on
 	changed()
 
@@ -261,6 +274,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-7, 0, 5))
 	elif name == "castle":
 		pawn.put(Vector3(-7, 0, 8))
+	elif name == "cranes":
+		pawn.put(Vector3(-4, 0, 6.5))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
 		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
@@ -293,10 +308,17 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "cranes":
+		player.start = Vector3(0.25, 0.05, 6.5)
+		ui.tab = "Machines"
+		ui.group.Machines = "Moving"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Each lever sets one worker going. From the left: lower the rope, raise it, swing the boom left, swing it right.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
-		ui.tab = "Machines"
-		ui.group.Machines = "Electric"
+		ui.tab = "Power"
+		ui.group.Power = "Wiring"
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Press Play and walk right (D). The lever on the wall cuts the power (E). Point at a part to read its network.")

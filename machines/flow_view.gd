@@ -3,17 +3,6 @@
 class_name FlowView
 extends Node3D
 
-const SHADER := """
-shader_type spatial;
-uniform float cut_y = 1000000.0;
-varying float height;
-void vertex() { height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
-void fragment() {
-	if (height > cut_y) discard;
-	ALBEDO = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
-	ROUGHNESS = 0.85;
-}
-"""
 const WOOD := RotationView.WOOD
 const DARK := RotationView.DARK
 const IRON := RotationView.IRON
@@ -24,7 +13,7 @@ static var _meshes := {}
 static var _streams := {}  # kind: material
 
 var works: MachineWorks
-var _material := RotationView._shader(SHADER)
+var _material := RotationView._shader(preload("pipe.gdshader"))
 var _batches: Array[Node3D] = []
 var _casks := {}  # id: [surface, version shown]
 var _handles := {}  # id: Node3D
@@ -38,6 +27,10 @@ func _init(p_works: MachineWorks) -> void:
 
 func set_cut(y: float) -> void:
 	_material.set_shader_parameter("cut_y", y)
+
+
+func set_textures(on: bool) -> void:
+	_material.set_shader_parameter("textured", float(on))
 
 
 func clear() -> void:
@@ -57,7 +50,7 @@ func build(root: Node3D, id: int, d: Dictionary) -> void:
 			var body := MachineWorks._leaf(Vector3(0.94, 0.96, 0.94), Vector3(0, 0.48, 0))
 			var staves := MeshInstance3D.new()
 			staves.mesh = mesh_of("cask")
-			staves.material_override = _material
+			staves.material_override = Surfaces.material
 			body.add_child(staves)
 			root.add_child(body)
 			var surface := MeshInstance3D.new()
@@ -80,16 +73,23 @@ func build(root: Node3D, id: int, d: Dictionary) -> void:
 
 func finish() -> void:
 	var sim := works.flow
-	var wanted := {}
+	var wanted := {}  # [piece, paint] -> transforms
 	for node in sim.ids.size():
 		if not FlowParts.is_store(sim.types[node]):
-			_pieces(sim, node, wanted)
-	for piece: String in wanted:
+			var own := {}
+			_pieces(sim, node, own)
+			var paint := Surfaces.paint_of(works.site.part(sim.ids[node]))
+			for piece: String in own:
+				wanted.get_or_add([piece, paint], []).append_array(own[piece])
+	for piece: Array in wanted:
+		var mesh := mesh_of(piece[0])
+		if piece[1].a > 0:
+			mesh = Surfaces.repaint(mesh, piece[1], Surfaces.unpainted([mesh]))
 		var many := MultiMeshInstance3D.new()
 		many.multimesh = MultiMesh.new()
 		many.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		many.multimesh.use_colors = true  # without it the Compatibility renderer turns vertex colours black
-		many.multimesh.mesh = mesh_of(piece)
+		many.multimesh.mesh = mesh
 		many.multimesh.instance_count = wanted[piece].size()
 		for i: int in wanted[piece].size():
 			many.multimesh.set_instance_transform(i, wanted[piece][i])
@@ -169,7 +169,7 @@ static func mesh_of(piece: String) -> ArrayMesh:
 		"arm":  # a bored log, along +z from the middle
 			m.rod(0.13, 0.25, 0.125, WOOD)
 			m.rod(0.15, 0.05, 0.225, IRON)
-			m.rod(0.095, 0.004, 0.2505, Color(0.08, 0.06, 0.05))
+			m.rod(0.095, 0.004, 0.2505, TrapView.HOLE)
 		"hub":
 			m.box(Vector3.ONE * 0.31, Vector3.ZERO, DARK)
 		"valve":
@@ -196,7 +196,7 @@ static func mesh_of(piece: String) -> ArrayMesh:
 			tube.height = 1
 			tube.radial_segments = 8
 			tube.rings = 0
-			m.add(tube, Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), Color(0.36, 0.25, 0.16))
+			m.add(tube, Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), Color(0.36, 0.25, 0.16), false, Surfaces.Tile.LEATHER)
 		"stream":  # 1 m, hanging from its top
 			var fall := CylinderMesh.new()
 			fall.top_radius = 0.09
