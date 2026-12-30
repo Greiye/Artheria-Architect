@@ -26,7 +26,8 @@ class Palette:
 		return _index[css]
 
 
-static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims := false) -> MeshData:
+## leaves: draw door leaves; without them only the frames.
+static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims := false, leaves := true) -> MeshData:
 	const C := Catalog.CELL
 	var m := MeshData.new()
 	var pal := Palette.new()
@@ -49,7 +50,7 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 			if Catalog.pieces[p.def_id].kind == "stairs":
 				stairs.append(p)
 			else:
-				_add_piece(m, p, pal.colors[mats[k]], pal.uvs[mats[k]], world.joined.get(k - NodeKey.PIECE, 0))
+				_add_piece(m, p, pal.colors[mats[k]], pal.uvs[mats[k]], world.joined.get(k - NodeKey.PIECE, 0), leaves)
 			continue
 		if k < 0:
 			var b := (-k - 1) >> 1
@@ -157,6 +158,7 @@ static func build_plain_decor(world: BuildWorld, hide_above := INF) -> MeshData:
 
 
 # ---------- pieces ----------
+const JAMB := 0.1  ## width of a door's or window's frame
 const PRISM := [[0, 1, 2], [3, 5, 4], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]]
 const HIP := [[0, 1, 2, 3], [0, 4, 1], [0, 3, 4], [1, 4, 2], [3, 2, 4]]
 # The end faces start at the bottom of the V: from there every corner is in sight.
@@ -164,7 +166,7 @@ const CHANNEL := [[1, 2, 3, 4, 0], [6, 5, 9, 8, 7], [0, 1, 6, 5], [1, 2, 7, 6], 
 	[4, 0, 5, 9]]
 
 
-static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2, open := 0) -> void:
+static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2, open := 0, leaves := true) -> void:
 	var size := Catalog.pieces[p.def_id].size
 	var h := size / 2
 	var solid := func(corners: Array, faces: Array, interior: Vector3) -> void:
@@ -189,7 +191,7 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 						Vector3(x, -h.y, h.z), Vector3(x, -h.y, -h.z)])
 			solid.call(corners, CHANNEL, Vector3(0, -h.y + 0.05, 0))
 		"door", "doorOpen", "window":
-			for b in frame_boxes(p.def_id, open):
+			for b in frame_boxes(p.def_id, open, leaves):
 				m.hexahedron(b, p.at, color, uv)
 		"ladder":
 			for b in Ladders.ladder_boxes(size):
@@ -214,8 +216,8 @@ static func _add_stairs(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: 
 ## Jambs and lintel, then a sill and glazing bars or a door leaf and its handle.
 ## `open`: sides of a window that run on into the next one, see FrameFitter; those get
 ## half a glazing bar.
-static func frame_boxes(def_id: String, open := 0) -> Array[AABB]:
-	const J := 0.1
+static func frame_boxes(def_id: String, open := 0, leaves := true) -> Array[AABB]:
+	const J := JAMB
 	const BAR := 0.03  # half a glazing bar
 	var size := Catalog.pieces[def_id].size
 	var h := size / 2
@@ -244,9 +246,26 @@ static func frame_boxes(def_id: String, open := 0) -> Array[AABB]:
 		AABB(Vector3(h.x - J, -h.y, -h.z), Vector3(J, size.y, size.z)),
 		AABB(Vector3(-h.x, h.y - J, -h.z), Vector3(size.x, J, size.z)),
 	]
+	if not leaves:
+		return boxes
 	if Catalog.pieces[def_id].shape == "doorOpen":
 		boxes.append_array(PieceShape.open_leaves(size))
 	else:
 		boxes.append(AABB(Vector3(-h.x + J, -h.y, -0.03), Vector3(size.x - 2 * J, size.y - J, 0.06)))
 		boxes.append(AABB(Vector3(h.x - J - 0.16, -0.05, 0.03), Vector3(0.08, 0.08, 0.06)))
 	return boxes
+
+
+## The leaves of a door as they hang shut, each measured from its hinge: the leaf, then
+## its handles. The first is hinged on the left; up to 1 m wide there is only that one.
+static func leaf_boxes(size: Vector3) -> Array:
+	var two := size.x > 1
+	var wide := (size.x - 2 * JAMB) / (2 if two else 1)
+	var leaves := []
+	for hand: int in ([1, -1] if two else [1]):
+		var from := func(x: float, w: float) -> float: return x if hand > 0 else -x - w
+		var boxes: Array[AABB] = [AABB(Vector3(from.call(0, wide), -size.y / 2, -0.03), Vector3(wide, size.y - JAMB, 0.06))]
+		for z: float in [-0.09, 0.03]:
+			boxes.append(AABB(Vector3(from.call(wide - 0.16, 0.08), -0.05, z), Vector3(0.08, 0.08, 0.06)))
+		leaves.append(boxes)
+	return leaves
