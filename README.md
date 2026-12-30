@@ -325,6 +325,8 @@ cistern, a lever floods a pit from it, and a hand crank moves grain between two 
 | Pipe | Joins every pipe, valve, cask or pump beside it, also through one solid block. An open end takes from the pool it is in, or pours out |
 | Valve | Open, until a link makes it wait for a signal. Caps a pipe |
 | Bucket pump | Turned by a shaft, lifts from what is under it to what is on top. 20 litres a second per rpm. **Adjust** turns it upside down |
+| Hose pulley | Hangs a hose in the basin below. Turned one way it drains it into what is on top, the other way it fills it. A gearshift before it floods a room on a signal |
+| Carrying belt | Cells in a row turn as one and carry goods, two metres a turn, from a cask behind to one in front, or on to the next belt at a corner. Loads queue when the end is full |
 | Cask | Holds 1,000 litres of water, lava, acid, grain or ore. **Adjust** picks what it starts with. Sends a signal while full |
 
 - Everything runs downhill by itself, but never over a bend above its own surface: that
@@ -337,7 +339,9 @@ cistern, a lever floods a pit from it, and a hand crank moves grain between two 
   pipes, and sleeps when nothing moves. `core/basins.gd` measures the pools once, when Play
   starts. `demo/live_pools.gd` draws them: a new mesh only every half metre of level, a
   shader moves the surface between.
-- Saves: decor `flow_*` (cask `holds`, valve `inv`) and `mech_pump` (`inv`). The games do not run
+- Anything that holds goods is a row in `FlowParts.STORES`. A belt load is 50 litres of one kind
+  (`Conveyors.PARCEL`); 450 moving loads take about 0.1 ms a frame.
+- Saves: decor `flow_*` (cask `holds`, valve `inv`) `mech_pump`, `mech_hose` (`inv`) and `mech_conveyor`. The games do not run
   pipes yet: they need the basins in the export.
 
 ## Slice status

@@ -25,7 +25,7 @@ func _init(main: Main) -> void:
 
 
 func start() -> void:
-	if m.machines.flow.is_empty():
+	if m.machines.flow.is_empty() and m.machines.goods.rows.is_empty():
 		return
 	var basins := Basins.new(m.world)
 	m.machines.flow.start(basins.find)
@@ -49,6 +49,7 @@ func stop() -> void:
 			node.queue_free()
 	pools.clear()
 	m.machines.flow.stop()
+	m.machines.goods.clear()
 	m.liquids.put_back()
 
 

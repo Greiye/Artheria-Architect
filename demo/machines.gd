@@ -179,7 +179,7 @@ func _def(id: int) -> MachineCatalog.MachineDef:
 
 ## A pump, or a cask or valve: Adjust has something to set.
 func _flows(id: int) -> bool:
-	return turning.kind_of(id) == RotationParts.Kind.PUMP or _def(id) != null and _def(id).kind == Part.FLOW and DecorShape.type_of(m.world.decor_by_id(id)) != "flow_pipe"
+	return turning.kind_of(id) in [RotationParts.Kind.PUMP, RotationParts.Kind.HOSE] or _def(id) != null and _def(id).kind == Part.FLOW and DecorShape.type_of(m.world.decor_by_id(id)) != "flow_pipe"
 
 
 func _sends(id: int) -> bool:
@@ -434,11 +434,12 @@ func _adjust(id: int, shift: bool) -> void:
 		m.changed()
 		m.say("Cask: %s. Shift+click inverts its signal." % ("starts empty" if kind_next == "" else "starts full of " + FlowSim.KINDS[kind_next].name))
 		return
-	if kind == RotationParts.Kind.PUMP or def != null and _flows(id) and def.has_input:
+	if kind in [RotationParts.Kind.PUMP, RotationParts.Kind.HOSE] or def != null and _flows(id) and def.has_input:
 		var turned := not LogicSim._flag(m.world.decor_by_id(id), "inv")
 		m.world.set_decor_field(id, "inv", true if turned else null)
 		m.changed()
-		m.say("Bucket pump: now lifts %s." % ("down" if turned else "up") if kind == RotationParts.Kind.PUMP
+		m.say("Hose pulley: drains and fills the other way round now." if kind == RotationParts.Kind.HOSE
+				else "Bucket pump: now lifts %s." % ("down" if turned else "up") if kind == RotationParts.Kind.PUMP
 				else "Valve: a signal %s it." % ("shuts" if turned else "opens"))
 		return
 	if RotationParts.is_source(kind) or Movers.is_mover(kind):

@@ -7,6 +7,7 @@ var kind := ""  ## a row of FlowSim.KINDS, "" when empty
 var volume := 0.0
 var capacity := 0.0
 var goods := false  ## takes dry goods too, not only liquids
+var only: Array = []  ## the kinds it takes; empty = any
 var version := 0  ## goes up whenever the amount changes
 
 var _bottom: float
@@ -30,7 +31,8 @@ func fill(with: String, amount: float) -> void:
 
 
 func accepts(what: String) -> bool:
-	return room() > 0 and (kind == "" or kind == what) and (goods or not FlowSim.KINDS[what].goods)
+	return room() > 0 and (kind == "" or kind == what) and (goods or not FlowSim.KINDS[what].goods) \
+			and (only.is_empty() or what in only)
 
 
 func room() -> float:
@@ -70,6 +72,11 @@ func level() -> float:
 	for j in i:
 		below += _sizes[j]
 	return lerpf(_floor(i), _tops[i], clampf((volume - below) / _sizes[i], 0, 1))
+
+
+## Height of the bottom of a layer.
+func volume_height(i: int) -> float:
+	return _floor(i)
 
 
 ## Square metres of surface.

@@ -35,6 +35,8 @@ var wiring := ElectricView.new(self)
 var lifting := MoverView.new()
 var flow := FlowSim.new([])
 var piping := FlowView.new(self)
+var goods := Conveyors.new()
+var loads := LoadView.new()
 var traps := TrapView.new(self)
 ## The bodies of this step: any numbers that tell them apart (in a game their instance ids), and where their feet are.
 ## The first safe ones work plates and doors but can't be hurt.
@@ -69,7 +71,7 @@ var _lamp_off := StandardMaterial3D.new()
 
 
 func _init() -> void:
-	for child: Node3D in [_root, view, traps, wiring, lifting, piping]:
+	for child: Node3D in [_root, view, traps, wiring, lifting, piping, loads]:
 		add_child(child)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
@@ -103,6 +105,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	power = ElectricSim.new(site.decor, site.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
 	flow = FlowSim.new(site.decor, site, flow if same else null)
+	goods = Conveyors.new(turning, flow, goods if same else null)
 	view.rebuild(turning, site.decor, site.links)
 	_shown = -1
 	_root.queue_free()
@@ -131,6 +134,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	traps.finish()
 	wiring.finish()
 	piping.finish()
+	loads.rebuild(goods)
 	lifting.rebuild(movers, site.decor, true)
 	marks = marks
 	_show_signals()
@@ -303,6 +307,9 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 	if not flow.is_empty():
 		flow.update(delta, turning, sim)
 		piping.refresh()
+	if not goods.rows.is_empty():
+		goods.update(delta)
+		loads.refresh()
 	if sim.count() > 0:
 		_step_signals(delta)
 	traps.refresh(delta)

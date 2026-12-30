@@ -414,7 +414,8 @@ static func _castle(w: BuildWorld) -> void:
 
 ## A windmill's bucket pump lifts a well into a raised cistern. A lever opens the valve
 ## that lets it run down into a pit. A second pump, on a hand crank, fills one cask with
-## grain from another, whose signal lights a torch when it is full.
+## grain from another, whose signal lights a torch when it is full. A second
+## windmill turns a belt that carries ore along the front.
 static func _cistern(w: BuildWorld) -> void:
 	var solid := []
 	for x in range(-14, 14):
@@ -467,4 +468,17 @@ static func _cistern(w: BuildWorld) -> void:
 	var empty := w.place_decor(FlowParts.json("flow_cask", Vector3(1, 3, 1.5)))
 	pipe.call(Vector3i(1, 7, 2), Vector3i(1, 7, 2))
 	var torch := w.place_decor(BuilderOps.decor_json("torch", Vector3(-0.4, 3.6, 1), 0))
+	var ore := w.place_decor(FlowParts.json("flow_cask", Vector3(-4.5, 0.5, 4.5)))
+	w.set_decor_field(ore, "holds", "ore")
+	for x in range(-8, 2):
+		turn.call("conveyor", Vector3i(x, 0, 8), Vector3.BACK)
+	w.place_decor(FlowParts.json("flow_cask", Vector3(1.5, 0.5, 4.5)))
+	var mill: int = turn.call("windmill", Vector3i(-10, 6, 11), Vector3.LEFT)
+	w.set_decor_field(mill, "inv", true)
+	turn.call("gearbox", Vector3i(-8, 6, 11), Vector3.BACK)
+	for y in range(1, 6):
+		turn.call("shaft", Vector3i(-8, y, 11), Vector3.UP)
+	turn.call("gearbox", Vector3i(-8, 0, 11), Vector3.RIGHT)
+	for z in range(9, 11):
+		turn.call("shaft", Vector3i(-8, 0, z), Vector3.BACK)
 	w.cycle_link(empty, torch)

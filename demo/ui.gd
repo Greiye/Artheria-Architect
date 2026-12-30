@@ -451,7 +451,7 @@ func _tools() -> Array:
 static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	if id == "mech_dynamo" or id.begins_with("elec_"):
 		return "Electric"
-	if id == FlowParts.PUMP or kind == MachineCatalog.Kind.FLOW:
+	if id in [FlowParts.PUMP, FlowParts.HOSE, "mech_conveyor"] or kind == MachineCatalog.Kind.FLOW:
 		return "Pipes"
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":

@@ -119,6 +119,11 @@ func rebuild(new_sim: RotationSim, decor: Array, links: Array) -> void:
 		var mm := _batch("belt", box, _belt_material, belts.size() * 2)
 		for i in belts.size():
 			for side in 2: _lay_belt(mm, i * 2 + side, belts[i], -1.0 if side else 1.0)
+	var rows := Conveyors.rows_of(sim.shapes)
+	if not rows.is_empty():
+		var mm := _batch("canvas", BoxMesh.new(), _belt_material, rows.size() * 2)
+		for i in rows.size():
+			for side in 2: _lay_canvas(mm, i * 2 + side, rows[i], 1.0 if side else -1.0)
 	_shown = -1
 	refresh(true)
 
@@ -187,6 +192,10 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.PUMP:
 			put.call("pump", here, rotor, 1.0)
 			put.call("pump_spout", Transform3D(Basis.IDENTITY, s.centre), rotor, 0.0)
+		K.HOSE:
+			put.call("winch", here, rotor, 1.0)
+			put.call("pump_spout", Transform3D(Basis.IDENTITY, s.centre), rotor, 0.0)
+		K.CONVEYOR: put.call("conveyor", here, rotor, 1.0)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -208,6 +217,17 @@ func _lay_belt(mm: MultiMesh, i: int, belt: Array, side: float) -> void:
 		(a.centre + b.centre) / 2 + out * (PULLEY_RADIUS + 0.015)))
 	# The rim moves at axle x radius: along the run on one side, back on the other.
 	_belts.append([mm, i, belt[2], signf(axle.cross(out).dot(run)) * PULLEY_RADIUS, length])
+
+
+## The canvas of a row of carrying belts: what moves on top, and back underneath.
+func _lay_canvas(mm: MultiMesh, i: int, row: PackedInt32Array, side: float) -> void:
+	var a := sim.shapes[row[0]]
+	var b := sim.shapes[row[-1]]
+	var along := Conveyors.along(a)
+	var length := (b.centre - a.centre).length() + 0.46
+	mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP * 0.02, along * length, Vector3.UP.cross(along) * 0.38),
+		(a.centre + b.centre) / 2 + Vector3.UP * side * (PULLEY_RADIUS + 0.01)))
+	_belts.append([mm, i, sim.first[row[0]], side * Conveyors.PER_TURN / TAU, length])
 
 
 ## Call once a frame, after sim.update.
@@ -383,6 +403,10 @@ static func _build(piece: String) -> ArrayMesh:
 			m.rod(0.15, 0.14, 0, IRON, true, 12)
 			for i in 8: m.box(Vector3(0.07, 0.09, 0.16), Vector3(0.2, 0, 0), WOOD, true, TAU * i / 8)
 			for z in [-0.17, 0.17]: m.rod(0.12, 0.04, z, BRASS, true, 8)
+		"conveyor":
+			m.box(Vector3(0.12, 0.12, 0.5), Vector3.ZERO, WOOD)
+			m.rod(0.18, 0.38, 0, DARK, true, 12)
+			for z in [-0.215, 0.215]: m.box(Vector3(0.5, 0.5, 0.03), Vector3(0, 0, z), WOOD, false)
 		"pump_spout": # stands upright, whichever way the axle runs
 			for y in [-0.23, 0.23]:
 				m.box(Vector3(0.3, 0.06, 0.3), Vector3(0, y, 0), IRON, false)

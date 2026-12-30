@@ -279,7 +279,11 @@ static func _scene(t: TestRun) -> void:
 	r.start()
 	t.check(r.w.decor.all(func(d: Dictionary) -> bool: return MachineCatalog.def_of(d) == null or r.w.mounted(d)),
 			"cistern: every part holds on to something")
-	r.run(20)
+	var goods := Conveyors.new(r.turning, r.sim)
+	for i in 1200:
+		r.run(1 / 60.0)
+		goods.update(1 / 60.0)
+	t.check(goods.count() > 5, "cistern: ore travels along the belt")
 	var by_size := r.basins.layers.keys()
 	t.check(by_size.size() == 3, "cistern: finds the well, the cistern and the pit")
 	var well: Vessel = null

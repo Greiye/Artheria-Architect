@@ -23,7 +23,6 @@ const TICK := 0.1
 const PUMP_RATE := 0.02  ## cubic metres a second for each rpm
 const PIPE_RATE := 0.5  ## the most that runs down a line to one end
 const PIPE_HOLDS := 0.05
-const CASK := 1.0  ## cubic metres
 const FULL := 0.98  ## a cask sends its signal from here
 const EVEN := 0.005  ## metres between two surfaces that count as level
 
@@ -31,7 +30,8 @@ const EVEN := 0.005  ## metres between two surfaces that count as level
 ## Where a line meets a cask, a pool or open air.
 class End:
 	var node: int  ## the pipe there, or -1 when a pump joins the cask itself
-	var vessel: Vessel  ## null: it pours away
+	var into: Array[Vessel] = []  ## none: it pours away
+	var vessel: Vessel  ## what it takes from: for a cask or pool the same one
 	var y: float  ## height of the opening
 	var is_cask := false
 	var rate := 0.0  ## cubic metres a second coming out, for the view
@@ -39,10 +39,19 @@ class End:
 	var was := ""  ## what came out a step ago
 
 	func height() -> float:
-		return y if vessel == null else maxf(y, vessel.level() if vessel.volume > 0 else y)
+		return y if vessel == null or not vessel in into else maxf(y, vessel.level() if vessel.volume > 0 else y)
 
 	func spare(what: String) -> float:
-		return INF if vessel == null and not KINDS[what].goods else vessel.room() if vessel != null and vessel.accepts(what) else 0.0
+		if into.is_empty():
+			return 0.0 if KINDS[what].goods else INF
+		var taker := taker_of(what)
+		return taker.room() if taker != null else 0.0
+
+	func taker_of(what: String) -> Vessel:
+		for one in into:
+			if one.accepts(what):
+				return one
+		return null
 
 
 class Line:
@@ -57,6 +66,7 @@ class Pump:
 	var id: int
 	var cell: Vector3i
 	var down: bool  ## set to pump downwards
+	var hose: Mouth  ## of a hose pulley: hangs in the basin below, and the shaft's direction counts
 	var from: Line
 	var to: Line
 	var rate := 0.0
@@ -73,7 +83,7 @@ class Mouth:
 var running := false
 var version := 0  ## goes up when a valve, a line or a rate changes
 var ticks := 0
-var ids := PackedInt32Array()  ## pipes, valves and casks
+var ids := PackedInt32Array()  ## pipes, valves, casks and other stores
 var types := PackedStringArray()
 var cells: Array[Vector3i] = []  ## the lowest cell of each
 var joins: Array[PackedInt32Array] = []  ## of a pipe or valve: FlowParts.DIRS that lead on
@@ -85,8 +95,9 @@ var _index := {}  # id: node
 var _at := {}  # cell: node
 var _pump_at := {}  # cell: pump
 var _next: Array[Dictionary] = []  # node: {node: true}
-var _casks := {}  # node: Vessel
-var _built := {}  # node: kind it starts with
+var _stores := {}  # node: [into, out]
+var _built := {}  # node: kind it starts with, for a store
+var _heights := {}  # store: metres
 var _open := PackedByteArray()
 var _held := {}  # node: [kind, amount], while lines are worked out again
 var _find: Callable
@@ -102,14 +113,17 @@ func _init(decor: Array, site: MachineSite = null, previous: FlowSim = null) -> 
 		var type := PartShape.type_of(d)
 		if not PartShape.has_bounds(PartShape.saved_bounds(d)):
 			continue
-		if type == FlowParts.PUMP:
+		if type == FlowParts.PUMP or type == FlowParts.HOSE:
 			var pump := Pump.new()
 			pump.id = PartShape.id_of(d)
 			pump.cell = FlowParts.cell_at(PartShape.saved_bounds(d).position)
 			pump.down = LogicSim._flag(d, "inv")
+			if type == FlowParts.HOSE:
+				pump.hose = Mouth.new()
+				pump.hose.dir = Vector3i.DOWN
 			pumps.append(pump)
 			_pump_at[pump.cell] = pump
-		if not FlowParts.is_part(type):
+		if not FlowParts.is_part(type) and not FlowParts.is_store(type):
 			continue
 		var node := ids.size()
 		var own := FlowParts.cells_of(d)
@@ -122,10 +136,11 @@ func _init(decor: Array, site: MachineSite = null, previous: FlowSim = null) -> 
 		_open.append(1)
 		for cell in own:
 			_at[cell] = node
-		if type == "flow_cask":
+		if FlowParts.is_store(type):
+			_heights[node] = PartShape.saved_bounds(d).size.y
 			_built[node] = holds_of(d)
 	_join(site)
-	_fill_casks()
+	_fill_stores()
 	if previous != null and previous.running:
 		_carry_on(previous)
 	else:
@@ -144,13 +159,13 @@ static func next_kind(kind: String) -> String:
 
 
 func is_empty() -> bool:
-	return ids.is_empty()
+	return ids.is_empty() and pumps.is_empty()
 
 
 # ---------- what joins what ----------
 func _join(site: MachineSite) -> void:
 	for node in ids.size():
-		if types[node] == "flow_cask":
+		if _built.has(node):
 			continue
 		for i in FlowParts.DIRS.size():
 			var dir := FlowParts.DIRS[i]
@@ -158,12 +173,12 @@ func _join(site: MachineSite) -> void:
 			var other: int = _at.get(cell, -1)
 			if other < 0 and not _pump_at.has(cell) and _bored(site, cell):
 				other = _at.get(cell + dir, -1)
-				if other >= 0 and types[other] == "flow_cask":
+				if other >= 0 and _built.has(other):
 					other = -1
 			if other >= 0:
 				_next[node][other] = true
 				joins[node].append(i)
-			elif dir.x == 0 and dir.z == 0 and _pump_at.has(cell):
+			elif dir.x == 0 and dir.z == 0 and _pump_at.has(cell) and (dir.y < 0 or _pump_at[cell].hose == null):
 				joins[node].append(i)
 		if types[node] == "flow_pipe" and joins[node].size() == 1:
 			var mouth := Mouth.new()
@@ -177,14 +192,24 @@ static func _bored(site: MachineSite, cell: Vector3i) -> bool:
 	return site != null and site.touches_anything(AABB(FlowParts.middle(cell), Vector3.ZERO).grow(0.1))
 
 
-func _fill_casks() -> void:
+func _fill_stores() -> void:
 	for node: int in _built:
 		var y := cells[node].y * FlowParts.CELL
-		var cask := Vessel.new(y, [y + 1.0], [CASK])
-		cask.goods = true
+		var row: Dictionary = FlowParts.STORES[types[node]]
+		var into: Array[Vessel] = []
+		for one: Array in row.into:
+			into.append(_vessel(y, _heights[node], one))
+		var out: Vessel = _vessel(y, _heights[node], row.out) if row.has("out") else into[0]
 		if _built[node] != "":
-			cask.fill(_built[node], CASK)
-		_casks[node] = cask
+			into[0].fill(_built[node], into[0].capacity)
+		_stores[node] = [into, out]
+
+
+static func _vessel(y: float, height: float, row: Array) -> Vessel:
+	var made := Vessel.new(y, [y + height], [row[0]])
+	made.goods = true
+	made.only = row[1]
+	return made
 
 
 func _shut(node: int) -> bool:
@@ -206,7 +231,7 @@ func _solve() -> void:
 			mouth_of[mouth.pipe] = mouth
 	var line_of := {}
 	for start in ids.size():
-		if types[start] == "flow_cask" or line_of.has(start) or _shut(start):
+		if _built.has(start) or line_of.has(start) or _shut(start):
 			continue
 		var line := Line.new()
 		lines.append(line)
@@ -223,12 +248,12 @@ func _solve() -> void:
 			if mouth_of.has(a):
 				line.ends.append(mouth_of[a].end)
 			for b: int in _next[a]:
-				if types[b] == "flow_cask":
+				if _built.has(b):
 					# The lowest pipe on a cask counts, it can empty the most.
 					var end: End = seen_casks.get(b)
-					var y := clampf(cells[a].y, cells[b].y, cells[b].y + 2) * FlowParts.CELL
+					var y := clampf(cells[a].y, cells[b].y, cells[b].y + _heights[b] / FlowParts.CELL) * FlowParts.CELL
 					if end == null:
-						end = _cask_end(b, a, y)
+						end = _store_end(b, a, y)
 						seen_casks[b] = end
 						line.ends.append(end)
 					elif y < end.y:
@@ -244,18 +269,28 @@ func _solve() -> void:
 		pump.to = null
 	for pump in pumps:
 		var up := _line_at(pump, Vector3i.UP, line_of)
-		var under := _line_at(pump, Vector3i.DOWN, line_of)
+		var under := _hose_line(pump.hose) if pump.hose != null else _line_at(pump, Vector3i.DOWN, line_of)
 		pump.from = up if pump.down else under
 		pump.to = under if pump.down else up
 
 
-func _cask_end(cask: int, pipe: int, y: float) -> End:
+func _store_end(store: int, pipe: int, y: float) -> End:
 	var end := End.new()
 	end.node = pipe
-	end.vessel = _casks[cask]
+	end.into = _stores[store][0]
+	end.vessel = _stores[store][1]
 	end.y = y
 	end.is_cask = true
 	return end
+
+
+func _hose_line(hose: Mouth) -> Line:
+	if hose.end == null:
+		return null
+	var line := Line.new()
+	line.ends.append(hose.end)
+	lines.append(line)
+	return line
 
 
 ## What a pump meets above or below: a line, or one made up for a cask or pump that
@@ -263,13 +298,15 @@ func _cask_end(cask: int, pipe: int, y: float) -> End:
 func _line_at(pump: Pump, dir: Vector3i, line_of: Dictionary) -> Line:
 	var cell := pump.cell + dir
 	var node: int = _at.get(cell, -1)
-	if node >= 0 and types[node] != "flow_cask":
+	if node >= 0 and not _built.has(node):
 		return line_of.get(node)
 	var line := Line.new()
 	if node >= 0:
-		line.ends.append(_cask_end(node, -1, cells[node].y * FlowParts.CELL))
+		line.ends.append(_store_end(node, -1, cells[node].y * FlowParts.CELL))
 	elif _pump_at.has(cell):
 		var other: Pump = _pump_at[cell]
+		if dir == Vector3i.UP and other.hose != null:
+			return null
 		var shared := other.from if (dir == Vector3i.UP) != other.down else other.to
 		if shared != null:
 			return shared
@@ -290,7 +327,7 @@ func _find_crests(line: Line) -> void:
 			waiting.erase(y)
 			while not here.is_empty():
 				for b: int in _next[here.pop_back()]:
-					if highest.has(b) or types[b] == "flow_cask" or _shut(b):
+					if highest.has(b) or _built.has(b) or _shut(b):
 						continue
 					highest[b] = maxi(y, cells[b].y)
 					if cells[b].y <= y:
@@ -321,33 +358,48 @@ func stop() -> void:
 		line.held = 0
 	for mouth in mouths:
 		mouth.end = null
-	_fill_casks()
+	for pump in pumps:
+		if pump.hose != null:
+			pump.hose.end = null
+	_fill_stores()
 	_solve()
 
 
 func _look_out() -> void:
 	for mouth in mouths:
 		var cell := cells[mouth.pipe]
-		var found := {"vessel": null, "land": 0.0}
-		if _find.is_valid():
-			found = _find.call(cell + mouth.dir, cell)
-		mouth.end = null
-		if found.is_empty():
-			continue
-		mouth.end = End.new()
-		mouth.end.node = mouth.pipe
-		mouth.end.vessel = found.vessel
-		mouth.end.y = (cell.y + maxi(mouth.dir.y, 0)) * FlowParts.CELL
-		mouth.land = found.land
+		_look_from(mouth, cell)
+		if mouth.end != null:
+			mouth.end.y = (cell.y + maxi(mouth.dir.y, 0)) * FlowParts.CELL
+	for pump in pumps:
+		if pump.hose != null:
+			_look_from(pump.hose, pump.cell)
+			if pump.hose.end != null:  # it reaches the bottom
+				pump.hose.end.y = pump.hose.land if pump.hose.end.vessel == null else pump.hose.end.vessel.volume_height(0)
+
+
+func _look_from(mouth: Mouth, cell: Vector3i) -> void:
+	var found := {"vessel": null, "land": 0.0}
+	if _find.is_valid():
+		found = _find.call(cell + mouth.dir, cell)
+	mouth.end = null
+	if found.is_empty():
+		return
+	mouth.end = End.new()
+	mouth.end.node = mouth.pipe
+	mouth.end.vessel = found.vessel
+	if found.vessel != null:
+		mouth.end.into = [found.vessel]
+	mouth.land = found.land
 
 
 func _carry_on(was: FlowSim) -> void:
 	running = true
 	_find = was._find
-	for node: int in _casks:
+	for node: int in _stores:
 		var before: int = was._index.get(ids[node], -1)
-		if was._casks.has(before) and was._built[before] == _built[node]:
-			_casks[node] = was._casks[before]
+		if was._stores.has(before) and was._built[before] == _built[node] and was.cells[before] == cells[node]:
+			_stores[node] = was._stores[before]
 	for node in ids.size():
 		var before: int = was._index.get(ids[node], -1)
 		if before >= 0:
@@ -368,7 +420,9 @@ func update(dt: float, turning: RotationSim = null, logic: Object = null) -> voi
 		_turning_seen = turning.version
 		_awake = true
 		for pump in pumps:
-			pump.rate = PUMP_RATE * absf(turning.speed_of(pump.id))
+			pump.rate = PUMP_RATE * turning.speed_of(pump.id)
+			if pump.hose == null:
+				pump.rate = absf(pump.rate)
 	if logic != null and logic.version != _logic_seen:
 		_logic_seen = logic.version
 		var turned := false
@@ -386,8 +440,9 @@ func update(dt: float, turning: RotationSim = null, logic: Object = null) -> voi
 		_due -= TICK
 		_awake = _tick()
 	if logic != null:
-		for node: int in _casks:
-			logic.set_sensor(ids[node], _casks[node].volume >= CASK * FULL)
+		for node: int in _stores:
+			var first: Vessel = _stores[node][0][0]
+			logic.set_sensor(ids[node], first.volume >= first.capacity * FULL)
 
 
 ## One step. False when nothing moved.
@@ -409,7 +464,7 @@ func _tick() -> bool:
 		if line.ends.size() > 1:
 			moved += _run_down(line)
 	for pump in pumps:
-		if pump.rate > 0 and pump.from != null and pump.to != null and pump.from != pump.to:
+		if pump.rate != 0 and pump.from != null and pump.to != null and pump.from != pump.to:
 			moved += _lift(pump)
 	var changed := false
 	for line in lines:
@@ -437,8 +492,8 @@ func _pour(line: Line, kind: String, amount: float) -> float:
 func _fill_end(end: End, kind: String, amount: float) -> void:
 	if amount <= 0:
 		return
-	if end.vessel != null:
-		end.vessel.put(kind, amount)
+	if not end.into.is_empty():
+		end.taker_of(kind).put(kind, amount)
 	end.rate += amount / TICK
 	end.kind = kind
 
@@ -452,7 +507,7 @@ func _run_down(line: Line) -> float:
 			continue
 		for j in line.ends.size():
 			var to := line.ends[j]
-			if to.vessel == from.vessel or from.vessel.volume <= 0:
+			if i == j or to.vessel == from.vessel and to.vessel != null or from.vessel.volume <= 0:
 				continue
 			var kind := from.vessel.kind
 			var sill := maxf(from.y, line.crests[i][j])
@@ -462,7 +517,7 @@ func _run_down(line: Line) -> float:
 				continue
 			var amount := minf(PIPE_RATE * TICK * clampf(fall / 0.25, 0.1, 1), from.vessel.volume - from.vessel.volume_below(sill))
 			amount = minf(amount, to.spare(kind))
-			if to.vessel != null:  # no further than level, or they would swing
+			if to.vessel != null and to.vessel in to.into:  # no further than level, or they would swing
 				amount = minf(amount, fall / (1 / from.vessel.area() + 1 / to.vessel.area()))
 			if amount > 0:
 				_fill_end(to, kind, from.vessel.take(amount))
@@ -471,10 +526,11 @@ func _run_down(line: Line) -> float:
 
 
 func _lift(pump: Pump) -> float:
-	var want := pump.rate * TICK
-	var from := pump.from
+	var want := absf(pump.rate) * TICK
+	var from := pump.from if pump.rate > 0 else pump.to  # a hose pulley turned back
+	var to := pump.to if pump.rate > 0 else pump.from
 	if from.held > 0:
-		want = _send(pump.to, from.kind, minf(want, from.held))
+		want = _send(to, from.kind, minf(want, from.held))
 		from.held -= want
 		return want
 	for end in from.ends:
@@ -485,7 +541,7 @@ func _lift(pump: Pump) -> float:
 		if there <= 1e-9:
 			continue
 		var kind := end.vessel.kind
-		var sent := _send(pump.to, kind, minf(want, there))
+		var sent := _send(to, kind, minf(want, there))
 		if sent > 0:
 			end.vessel.take(sent)
 			return sent
@@ -506,7 +562,38 @@ func _send(line: Line, kind: String, amount: float) -> float:
 
 # ---------- questions ----------
 func cask(id: int) -> Vessel:
-	return _casks.get(_index.get(id, -1))
+	return output(id)
+
+
+## Where a store takes things in, one vessel for each row of `into`.
+func intake(id: int) -> Array[Vessel]:
+	return _stores[_index[id]][0] if _stores.has(_index.get(id, -1)) else [] as Array[Vessel]
+
+
+## Where pipes and belts take from.
+func output(id: int) -> Vessel:
+	return _stores[_index[id]][1] if _stores.has(_index.get(id, -1)) else null
+
+
+## The store that fills this cell, by id; 0 = none.
+func store_at(cell: Vector3i) -> int:
+	var node: int = _at.get(cell, -1)
+	return ids[node] if _built.has(node) else 0
+
+
+## Put exactly this much into a store, or nothing.
+func give(id: int, kind: String, amount: float) -> bool:
+	for vessel in intake(id):
+		if vessel.accepts(kind) and vessel.room() >= amount - 1e-6:
+			vessel.put(kind, amount)
+			_awake = true
+			return true
+	return false
+
+
+## After a machine changed what a store holds: look at the pipes again.
+func wake() -> void:
+	_awake = true
 
 
 func is_open(id: int) -> bool:
@@ -517,8 +604,10 @@ func is_open(id: int) -> bool:
 func total() -> float:
 	var vessels := {}
 	var sum := 0.0
-	for node: int in _casks:
-		vessels[_casks[node]] = true
+	for node: int in _stores:
+		vessels[_stores[node][1]] = true
+		for vessel: Vessel in _stores[node][0]:
+			vessels[vessel] = true
 	for line in lines:
 		sum += line.held
 		for end in line.ends:
@@ -533,6 +622,10 @@ func total() -> float:
 func describe(id: int) -> String:
 	for pump in pumps:
 		if pump.id == id:
+			if pump.hose != null:
+				var way := "Drains" if (pump.rate > 0) != pump.down else "Fills"
+				return "%s the basin below, up to %d l a second." % [way, roundi(absf(pump.rate) * 1000)] if running and pump.rate != 0 \
+						else "Its hose hangs in the basin below. Join a pipe or cask on top."
 			if pump.from == null or pump.to == null:
 				return "Join a pipe or cask above and below it."
 			return "Lifts %s." % ("downwards" if pump.down else "upwards") if not running \
@@ -540,10 +633,13 @@ func describe(id: int) -> String:
 	if not _index.has(id):
 		return ""
 	var node: int = _index[id]
+	if _built.has(node):
+		var held := []
+		for vessel: Vessel in _stores[node][0] + ([] if _stores[node][1] in _stores[node][0] else [_stores[node][1]]):
+			if vessel.volume > 0:
+				held.append("%d l of %s" % [roundi(vessel.volume * 1000), KINDS[vessel.kind].name])
+		return "Holds %s." % ("nothing" if held.is_empty() else ", ".join(held))
 	match types[node]:
-		"flow_cask":
-			var vessel: Vessel = _casks[node]
-			return "Cask: empty." if vessel.volume <= 0 else "Cask: %d l of %s." % [roundi(vessel.volume * 1000), KINDS[vessel.kind].name]
 		"flow_valve":
 			return "Valve: %s." % ("open" if _open[node] else "shut")
 	for mouth in mouths:

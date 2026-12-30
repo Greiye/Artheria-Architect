@@ -4,7 +4,16 @@ class_name FlowParts
 
 const CELL := 0.5
 const SIZES := {"flow_pipe": Vector3(0.5, 0.5, 0.5), "flow_valve": Vector3(0.5, 0.5, 0.5), "flow_cask": Vector3.ONE}
+## Parts that hold liquids or goods. Pipes, pumps and carrying belts that touch one put into
+## its first vessel in `into` that takes the kind, and take from `out`. Each vessel is
+## [cubic metres, kinds it takes (empty = any)]; no `out` = they take from the first of `into`.
+## A machine that works goods adds a row here, and moves them from FlowSim.intake(id) to
+## FlowSim.output(id) itself.
+const STORES := {
+	"flow_cask": {into = [[1.0, []]]},
+}
 const PUMP := "mech_pump"
+const HOSE := "mech_hose"
 const DIRS: Array[Vector3i] = [Vector3i.RIGHT, Vector3i.LEFT, Vector3i.BACK, Vector3i.FORWARD, Vector3i.UP, Vector3i.DOWN]
 
 
@@ -20,15 +29,19 @@ static func middle(cell: Vector3i) -> Vector3:
 	return (Vector3(cell) + Vector3.ONE * 0.5) * CELL
 
 
+static func is_store(type: Variant) -> bool:
+	return type is String and STORES.has(type)
+
+
 ## Every cell a part fills.
 static func cells_of(decor: Dictionary) -> Array[Vector3i]:
 	var box := PartShape.saved_bounds(decor)
 	var from := cell_at(box.position)
 	var out: Array[Vector3i] = []
-	var n := 2 if decor.type == "flow_cask" else 1
-	for x in n:
-		for y in n:
-			for z in n:
+	var n := Vector3i((box.size / CELL).round()).max(Vector3i.ONE)
+	for x in n.x:
+		for y in n.y:
+			for z in n.z:
 				out.append(from + Vector3i(x, y, z))
 	return out
 

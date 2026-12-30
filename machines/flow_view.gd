@@ -18,6 +18,8 @@ const WOOD := RotationView.WOOD
 const DARK := RotationView.DARK
 const IRON := RotationView.IRON
 
+const MOST_HOSE := 20.0
+
 static var _meshes := {}
 static var _streams := {}  # kind: material
 
@@ -80,7 +82,7 @@ func finish() -> void:
 	var sim := works.flow
 	var wanted := {}
 	for node in sim.ids.size():
-		if sim.types[node] != "flow_cask":
+		if not FlowParts.is_store(sim.types[node]):
 			_pieces(sim, node, wanted)
 	for piece: String in wanted:
 		var many := MultiMeshInstance3D.new()
@@ -95,6 +97,9 @@ func finish() -> void:
 		many.material_override = _material
 		add_child(many)
 		_batches.append(many)
+	for pump in sim.pumps:
+		if pump.hose != null:
+			_hang(pump)
 	for mouth in sim.mouths:
 		var stream := MeshInstance3D.new()
 		stream.mesh = mesh_of("stream")
@@ -103,6 +108,20 @@ func finish() -> void:
 		add_child(stream)
 		_pouring.append(stream)
 	refresh()
+
+
+## A hose, down to the first thing under it.
+func _hang(pump: FlowSim.Pump) -> void:
+	var top := FlowParts.middle(pump.cell) + Vector3.DOWN * 0.2
+	var ground := works.site.ground_at(top.x, top.z)
+	var most := top.y - ground if top.y > ground else 0.0
+	var length := maxf(0.3, works.site.clear_way(top, Vector3.DOWN, minf(most, MOST_HOSE) if most > 0 else MOST_HOSE) - 0.05)
+	var hose := MeshInstance3D.new()
+	hose.mesh = mesh_of("hose")
+	hose.material_override = _material
+	hose.transform = Transform3D(Basis.from_scale(Vector3(1, length, 1)), top)
+	add_child(hose)
+	_batches.append(hose)
 
 
 ## An arm to each side it joins and out of an open end; a hub where it bends or forks.
@@ -170,6 +189,14 @@ static func mesh_of(piece: String) -> ArrayMesh:
 			base.bottom_radius = 0.44
 			base.height = 0.05
 			m.add(base, Transform3D(Basis.IDENTITY, Vector3(0, 0.03, 0)), DARK)
+		"hose":  # 1 m, hanging from its top
+			var tube := CylinderMesh.new()
+			tube.top_radius = 0.07
+			tube.bottom_radius = 0.07
+			tube.height = 1
+			tube.radial_segments = 8
+			tube.rings = 0
+			m.add(tube, Transform3D(Basis.IDENTITY, Vector3(0, -0.5, 0)), Color(0.36, 0.25, 0.16))
 		"stream":  # 1 m, hanging from its top
 			var fall := CylinderMesh.new()
 			fall.top_radius = 0.09
