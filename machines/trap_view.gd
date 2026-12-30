@@ -14,6 +14,7 @@ var works: MachineWorks
 
 var _ids: Array[int] = []
 var _types: Dictionary[int, String] = {}
+var _hurts: Dictionary[int, float] = {}  # health a strike, or a second
 var _zones: Dictionary[int, AABB] = {}
 var _wires: Dictionary[int, AABB] = {}
 var _phases: Dictionary[int, int] = {}  # as last shown
@@ -47,7 +48,7 @@ func _init(p_works: MachineWorks) -> void:
 
 # ---------- building ----------
 func clear() -> void:
-	for known: Dictionary in [_types, _zones, _wires, _phases, _movers]:
+	for known: Dictionary in [_types, _hurts, _zones, _wires, _phases, _movers]:
 		known.clear()
 	_ids.clear()
 
@@ -189,6 +190,7 @@ func finish() -> void:
 			powered.append(Traps.electric_zone(d))
 	for d: Variant in works.site.decor:
 		_types[PartShape.id_of(d)] = PartShape.type_of(d)
+		_hurts[PartShape.id_of(d)] = Traps.hurt_of(d)
 	many.instance_count = _ids.size() + mech.traps.size() + powered.size()
 	for i in powered.size():
 		var z: AABB = powered[i]
@@ -304,4 +306,4 @@ func hurt(id: int, body: int, strike: int, delta: float) -> void:
 		last[body] = strike
 	elif not row.has("damage"):
 		return
-	works.harmed.emit(id, body, row.harm, row.hit if row.has("hit") else row.damage * delta, first)
+	works.harmed.emit(id, body, row.harm, _hurts[id] if row.has("hit") else _hurts[id] * delta, first)

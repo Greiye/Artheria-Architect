@@ -22,6 +22,7 @@ class Part:
 	var outs: Array[int] = []
 	var invert: bool
 	var time: float
+	var travel: float  ## seconds from shut to open
 	var state: bool  ## before inversion
 	var output: bool
 	var was_on: bool  ## the input a step ago
@@ -78,6 +79,9 @@ func _init(world: MachineSite, night := false, previous: LogicSim = null, links:
 			p.time = JsonText.num(d.get("time"))
 			if p.time <= 0:
 				p.time = def.time
+			p.travel = JsonText.num(d.get("travel"))
+			if p.travel <= 0:
+				p.travel = def.travel
 			p.state = def.stored and _flag(d, "on")
 			if def.kind == MachineCatalog.Kind.TRAP:
 				p.time = Traps.rearm_of(d)
@@ -357,7 +361,7 @@ func _move(dt: float) -> void:
 				_moving.erase(i)
 				continue
 		var falls := target < p.open and p.kind == MachineCatalog.Kind.PORTCULLIS
-		p.open = move_toward(p.open, target, dt / p.def.travel * (3 if falls else 1))
+		p.open = move_toward(p.open, target, dt / p.travel * (3 if falls else 1))
 		if p.open == target:
 			_moving.erase(i)
 

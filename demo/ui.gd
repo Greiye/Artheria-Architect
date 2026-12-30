@@ -48,6 +48,7 @@ var top_left: HBoxContainer
 var top_right: HBoxContainer
 var segment_panel: VBoxContainer
 var room_panel: RoomPanel
+var part_panel: PartPanel
 var rooms_button: Button
 var cutaway_button: Button
 var dock: PanelContainer
@@ -234,6 +235,9 @@ func _build_top(root: Control) -> void:
 	_perf.position = Vector2(-10, 50)
 	root.add_child(_perf)
 
+	part_panel = PartPanel.new(m)
+	root.add_child(part_panel)
+
 	var panel := PanelContainer.new()
 	panel.position = Vector2(10, 56)
 	root.add_child(panel)
@@ -383,6 +387,7 @@ func refresh_selection() -> void:
 	var some := m.select.count() > 0
 	for b: Button in _selected.get_children():
 		b.disabled = not some
+	part_panel.refresh()
 
 
 ## A labelled row of choices for one property of a tool node.

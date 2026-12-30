@@ -420,11 +420,17 @@ func _drop_decor(i: int) -> void:
 
 ## Set one field of a decor entry; null removes it.
 func set_decor_field(id: int, key: String, value: Variant) -> bool:
-	var i := decor_index(id)
-	if i < 0:
+	return set_decor_fields([id], key, value)
+
+
+## The same for several, as one edit. False when none of them exists.
+func set_decor_fields(ids: Array, key: String, value: Variant) -> bool:
+	var at := ids.map(decor_index).filter(func(i: int) -> bool: return i >= 0)
+	if at.is_empty():
 		return false
 	_begin()
-	decor[i] = _with_field(decor[i], key, value)
+	for i: int in at:
+		decor[i] = _with_field(decor[i], key, value)
 	_commit()
 	return true
 

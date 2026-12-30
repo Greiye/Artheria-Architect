@@ -67,6 +67,12 @@ const PARTS := {
 }
 
 
+## Speed of a source, or the power it gives: its own "rpm" or "power", or the table's.
+static func drive_of(decor: Dictionary, what: String) -> float:
+	var own := JsonText.num(decor.get(what))
+	return own if own > 0 else PARTS[decor.type].get(what, 0.0)
+
+
 ## A placed part, worked out from its decor entry.
 class Shape:
 	var type: String

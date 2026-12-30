@@ -111,6 +111,7 @@ func take(e: InputEventKey) -> void:
 		KEY_E: use()
 		KEY_SPACE: _jump = true
 		KEY_ESCAPE: stop()
+		_: m.machines.press_key(e.keycode)
 
 
 ## E, or a click on the button: work what the button names.

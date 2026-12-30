@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(m)
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _selects, _furnishes, _shapes_ground, _weathers,
-			_reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines, _liquids, _rotating, _traps, _works, _vault, _wires,
+			_reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines, _liquids, _rotating, _traps, _works, _vault, _wires, _sets_parts,
 			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
 		await part.call()
 	m.free()
@@ -285,6 +285,54 @@ func _selects() -> void:
 	t.check(m.world.walls.size() == walls - 1, "delete key: works with any tool, on what is under the cursor")
 	await _key(KEY_ESCAPE)
 	t.check(m.tools.kind == Kind.SELECT, "Esc goes back to Select")
+
+
+func _sets_parts() -> void:
+	_empty()
+	for x: float in [0, 2]:
+		m.world.place_decor(MachineCatalog.part_json("trap_spikes", Vector3(x, 0, 0), 0))
+	var lever := m.world.place_decor(MachineCatalog.part_json("logic_lever", Vector3(0, 0, 2), 0))
+	m.changed()
+	var panel := m.ui.part_panel
+	m.tools.pick(Kind.SELECT, "select")
+	m.ui.refresh_buttons()
+	await _click(Vector3(0, 0, 0))
+	t.check(panel.visible and panel.ids.size() == 1, "settings: clicking a part shows them")
+	await _press_control(panel.find_child("hurt", true, false).get_child(3))
+	t.check(m.world.decor[0].get("hurt") == 40.0 and panel.visible, "settings: + makes the spikes stronger")
+	var shift := InputEventKey.new()
+	shift.keycode = KEY_SHIFT
+	shift.physical_keycode = KEY_SHIFT
+	shift.pressed = true
+	Input.parse_input_event(shift)
+	await _click(Vector3(2, 0, 0))
+	shift = shift.duplicate()
+	shift.pressed = false
+	Input.parse_input_event(shift)
+	await _frames(2)
+	t.check(panel.ids.size() == 2, "settings: two of a kind are set together")
+	await _press_control(panel.find_child("time", true, false).get_child(1))
+	t.check(m.world.decor[0].get("time") == 1.0 and m.world.decor[1].get("time") == 1.0, "settings: one click for both")
+	await _key(KEY_Z, true)
+	t.check(not m.world.decor[0].has("time") and not m.world.decor[1].has("time"), "settings: one undo step")
+	m.select.clear()
+	t.check(not panel.visible, "settings: gone with the selection")
+	m.select.ids[lever] = true
+	m.select._told()
+	await _frames(2)
+	await _press_control(panel.find_child("key", true, false).get_child(1))
+	await _key(KEY_W)
+	t.check(panel.waiting, "settings: a key that Play uses is refused")
+	await _key(KEY_G)
+	t.check(m.world.decor_by_id(lever).get("key") == "G" and not panel.waiting, "settings: a key for the lever")
+	m.player.toggle()
+	await _frames(2)
+	await _key(KEY_G)
+	t.check(m.machines.sim.signal_of(lever), "settings: the key pulls it in Play")
+	t.check(not panel.visible, "settings: no panel in Play")
+	m.player.stop()
+	await _frames(2)
+	t.check(not m.world.decor_by_id(lever).get("on", false), "settings: back as it was after Play")
 
 
 func _furnishes() -> void:
