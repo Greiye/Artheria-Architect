@@ -25,8 +25,12 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 	_ends.clear()
 	_shown.resize(movers.movers.size())
 	_shown.fill(INF)
+	var paints := {}
+	for d: Variant in decor:
+		paints[PartShape.id_of(d)] = Surfaces.paint_of(d)
 	for mover in movers.movers:
 		var s := mover.shape
+		var paint: Color = paints.get(mover.id, Color.TRANSPARENT)
 		var head: Node3D
 		var ends := []
 		match s.kind:
@@ -63,8 +67,10 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 				for x: float in [-0.35, 0.35]:
 					var rail := _block(self, Vector3(0.08, tall, 0.08), Vector3.ZERO, DARK)
 					rail.position = s.centre + Movers.out(s) * 0.12 + s.dir * x + Vector3.UP * (tall / 2 - 0.25)
+					Surfaces.paint_over(rail, paint)
 		if s.kind != Kind.WINCH:
 			head.basis = _turned(s)
+			Surfaces.paint_over(head, paint)
 		add_child(head)
 		_heads.append(head)
 		_ends.append(ends)
