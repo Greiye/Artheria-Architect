@@ -292,7 +292,7 @@ func set_pressed(id: int, on: bool) -> void:
 
 ## A speed sensor's shaft turns, or no longer does. RotationSim calls this.
 func set_sensor(id: int, on: bool) -> void:
-	if _index.has(id) and _find(id).kind == MachineCatalog.Kind.ROTATING and _find(id).def.has_output:
+	if _index.has(id) and _find(id).kind in [MachineCatalog.Kind.ROTATING, MachineCatalog.Kind.FLOW] and _find(id).def.has_output:
 		_set_state(_index[id], on)
 
 

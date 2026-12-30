@@ -138,6 +138,9 @@ func _connect(links: Array) -> void:
 			else: _join(other[0], rotor, other[1] * e[3])
 		if s.kind == RotationParts.Kind.CLUTCH or s.kind == RotationParts.Kind.GEARSHIFT: _join(first[part], first[part] + 1, 1.0, part)
 		if RotationParts.is_cog(s.kind): cogs[_key(s.centre, s.axis)] = part
+	for row in Conveyors.rows_of(shapes):
+		for i in row.size() - 1:
+			_join(first[row[i]], first[row[i + 1]], 1.0)
 	for key: Vector4i in cogs:
 		var a: int = cogs[key]
 		var axis := key.w

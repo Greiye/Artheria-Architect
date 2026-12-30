@@ -11,7 +11,7 @@ extends RefCounted
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
-		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE }
+		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE, PUMP, HOSE, CONVEYOR }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -73,6 +73,12 @@ const PARTS := {
 		"hint": "Walks in the treadwheel."},
 	"mech_crane": {"kind": Kind.CRANE, "name": "Crane", "w": 1.5, "d": 1.5, "price": 180,
 		"load": 1.0, "hint": "One axle winds its rope, the one across it swings the boom. The tongs grab a crate they come down on and let go where it lands, or follow a linked signal. Adjust sets the boom's length."},
+	"mech_pump": {"kind": Kind.PUMP, "name": "Bucket pump", "w": 0.5, "d": 0.5, "price": 60,
+		"load": 1.0, "hint": "Lifts liquids and goods from the pipe or cask under it to the one on top. Either way round, faster the faster it turns."},
+	"mech_hose": {"kind": Kind.HOSE, "name": "Hose pulley", "w": 0.5, "d": 0.5, "price": 80,
+		"load": 1.0, "hint": "Hangs a leather hose in the basin below. Turned one way it drains it into the pipe or cask on top, the other way it fills it."},
+	"mech_conveyor": {"kind": Kind.CONVEYOR, "name": "Carrying belt", "w": 0.5, "d": 0.5, "price": 8,
+		"load": 0.1, "hint": "Carries goods sideways, two metres a turn. Put several in a row: they turn as one. It takes from a cask behind it and fills one in front."},
 }
 
 
@@ -240,9 +246,9 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 				# Off the end of an axle, carry it on. Off the rim of a cog, mesh with it.
 				if end != null:
 					dir = axis_vector(n_axis)
-				elif is_cog(kind) and is_cog(target.kind):
+				elif is_cog(kind) and is_cog(target.kind) or kind == Kind.CONVEYOR and target.kind == kind:
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT] and dir.y != 0: return {}
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre

@@ -16,6 +16,7 @@ var _glows: Dictionary[int, Array] = {} # chunk -> [[area, position, skin], ...]
 var _lights: Array[OmniLight3D] = []
 var _shown: Liquids
 var _ground := -1  # terrain version drawn
+var _rest: Liquids  # in Play: the pools that pipes don't touch
 
 
 static func material(skin: int) -> ShaderMaterial:
@@ -59,7 +60,7 @@ static func _noise(type: FastNoiseLite.NoiseType, frequency: float) -> NoiseText
 ## Bring the meshes in line after an edit, undo or load. Call it before the blocks'
 ## renderer, which clears the list of chunks where blocks changed.
 func sync(world: BuildWorld) -> void:
-	var liquids := world.liquids
+	var liquids := still(world)
 	if _shown != liquids:
 		_shown = liquids
 		for m: MeshInstance3D in _meshes.values():
@@ -80,6 +81,26 @@ func sync(world: BuildWorld) -> void:
 		_rebuild(liquids, chunk, world.open_to_liquid)
 	liquids.dirty.clear()
 	_place_lights()
+
+
+## The liquid that stands still.
+func still(world: BuildWorld) -> Liquids:
+	return _rest if _rest != null else world.liquids
+
+
+## Leave these cells to LivePools, until put_back.
+func leave_out(world: BuildWorld, keys: Dictionary) -> void:
+	_rest = Liquids.new()
+	var by_skin := {}
+	for k in world.liquids.cells:
+		if not keys.has(k):
+			by_skin.get_or_add(world.liquids.cells[k], []).append(k)
+	for skin: int in by_skin:
+		_rest.edit(by_skin[skin], skin, {})
+
+
+func put_back() -> void:
+	_rest = null
 
 
 func triangles() -> int:

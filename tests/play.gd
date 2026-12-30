@@ -21,7 +21,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
-			_surfaces, _liquids, _rotating, _traps, _works, _vault, _wires, _sets_parts, _castle, _crane_yard,
+			_surfaces, _liquids, _rotating, _traps, _works, _vault, _wires, _sets_parts, _castle, _flow, _crane_yard,
 			_ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget,
 			_saves]:
 		await part.call()
@@ -106,7 +106,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "cranes",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "cranes", "cistern",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -1049,6 +1049,43 @@ func _castle() -> void:
 
 ## Frames until the pawn has found its way and walked it. Headless frames take no
 ## time, its search on another thread does.
+func _flow() -> void:
+	_empty()
+	m.tools.pick(Kind.PART, "flow_cask")
+	await _click(Vector3(0.1, 0, 0.1))
+	t.check(m.world.decor.size() == 1, "pipes: a click puts a cask down")
+	var cask: int = m.world.decor[0].id
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(m.picker.box_of_decor(cask).get_center() + Vector3.UP * 0.5)
+	t.check(m.world.decor_by_id(cask).get("holds") == "water", "pipes: Adjust fills it with water")
+	m.tools.pick(Kind.PART, "flow_pipe")
+	var top := m.picker.box_of_decor(cask).get_center() + Vector3(0.2, 0.5, 0.2)
+	await _click(top)
+	await _click(top + Vector3.UP * 0.5)
+	t.check(m.world.decor.size() == 3 and m.machines.flow.mouths.size() == 1, "pipes: they stack, and the last end is open")
+	m.world.undo()
+	m.changed()
+	t.check(m.machines.flow.ids.size() == 2, "pipes: undo takes one away")
+
+	m.open_scene("cistern")
+	await _frames(2)
+	var before := TestRun.canon(m.world.serialize())
+	m.player.start = Vector3(-1, 3, 4)
+	m.player.toggle()
+	await _frames(2)
+	t.check(m.pools.pools.size() == 3 and m.liquids.triangles() == 0, "pools: Play draws those with pipes by themselves")
+	var in_well := Vector3(-3.5, 0.5, 0)  # looked at over 3 m, deeper than the well
+	var deep: float = m.pools.touching(in_well, 3).get("depth", 0.0)
+	await _frames(600)
+	var now: float = m.pools.touching(in_well, 3).get("depth", 0.0)
+	t.check(deep > 1.5 and now < deep - 0.2, "pools: the well sinks around whoever stands in it (%.2f to %.2f)" % [deep, now])
+	m.player.toggle()
+	await _frames(2)
+	t.check(m.pools.pools.is_empty() and m.liquids.triangles() > 0 and TestRun.canon(m.world.serialize()) == before,
+			"pools: leaving Play puts them back")
+	m.player.start = Player.START
+
+
 func _arrival() -> void:
 	for i in 3000:
 		if m.pawn._search != null:

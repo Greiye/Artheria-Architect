@@ -6,9 +6,9 @@
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|temple|cranes|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --cutaway --rooms --minimal-ui --demo-edit --capture-frames=N
+## --zoom=N --walls-down --cutaway --rooms --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
@@ -27,6 +27,7 @@ var props := PropRenderer.new()
 var roofs := RoofRenderer.new()
 var ground := TerrainRenderer.new()
 var liquids := LiquidRenderer.new()
+var pools := LivePools.new(self)
 var ghost := Ghost.new()
 var flames := Flames.new()
 var day := DayRig.new()
@@ -58,7 +59,7 @@ var _selected: Rooms.Room
 
 
 func _ready() -> void:
-	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, doors, player,
+	for node: Node in [day, blocks, props, roofs, ground, liquids, pools, ghost, camera, flames, rooms, machines, pawn, doors, player,
 			sites, weather, liquid_tools, stretching, select, wire_tool, houses, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
@@ -104,6 +105,8 @@ func _ready() -> void:
 		camera.look()
 	if args.has("--minimal-ui"):
 		ui.go_minimal()
+	if args.has("--play"):
+		player.play()
 	if args.has("--capture"):
 		_capture(args["--capture"], int(args.get("--capture-frames", "36")))
 
@@ -146,6 +149,7 @@ func set_details(on: bool) -> void:
 	Surfaces.set_textures(on)
 	PropRenderer.set_textures(on)
 	machines.view.set_textures(on)
+	machines.piping.set_textures(on)
 	ground.set_textures(on)
 	blocks.trims = on
 	changed()

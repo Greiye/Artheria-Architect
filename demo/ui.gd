@@ -12,7 +12,7 @@ const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints
 const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
-	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Ready-made"],
+	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
@@ -45,6 +45,7 @@ const EXAMPLES := {
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
 	"cranes": "Crane yard: workers turn a crane and a mill",
+	"cistern": "Cistern: a windmill pumps a well dry, and a lever floods a pit",
 }
 
 var m: Main
@@ -290,7 +291,7 @@ func _examples() -> MenuButton:
 	b.text = "Examples"
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (EXAMPLES.size() - 1)
+	b.tooltip_text = "Built-in scenes, also the first ten on keys 0 to 9"
 	var names := EXAMPLES.keys()
 	for i in names.size():
 		b.get_popup().add_item("%d  %s" % [i, EXAMPLES[names[i]]])
@@ -547,7 +548,7 @@ func _machine_tools() -> Array:
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope. Gates join a wire this way: gate to wire, or wire to gate."],
-		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel or windmill, sets the length of a crane's boom and when a trap is ready again, and holds a door open until its signal."],
+		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel or windmill, sets the length of a crane's boom, what a cask holds and when a trap is ready again, and holds a door open until its signal."],
 	]
 	if tab == "Power" and group.Power == "Wiring":
 		tools.push_front(wire)
@@ -570,6 +571,8 @@ static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[Stri
 
 
 static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
+	if id in [FlowParts.PUMP, FlowParts.HOSE, "mech_conveyor"] or kind == MachineCatalog.Kind.FLOW:
+		return "Pipes"
 	if id.begins_with("elec_"):
 		return ""
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,

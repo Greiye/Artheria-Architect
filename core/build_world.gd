@@ -486,8 +486,8 @@ func set_room_settings(list: Array) -> void:
 
 
 # ---------- machine parts and their links ----------
-## Is this part on the ground, against a block, wall or piece, or a rotating part
-## that joins on to another?
+## Is this part on the ground, against a block, wall or piece, or a rotating part or
+## pipe that joins on to another?
 func mounted(part: Variant) -> bool:
 	if RotationParts.stands(DecorShape.type_of(part)):
 		return _anchored(part)
@@ -509,9 +509,13 @@ static func _hold_box(part: Variant) -> AABB:
 	return RotationParts.hold_box(part) if RotationParts.is_part(DecorShape.type_of(part)) else DecorShape.bounds(part)
 
 
-## Rotating parts hold each other up, so a drive train can cross a room.
+## Rotating parts and pipes hang on to each other, so they can cross a room.
+static func _hangs(type: String) -> bool:
+	return RotationParts.is_part(type) or FlowParts.is_part(type)
+
+
 static func _holds(a: Variant, b: Variant) -> bool:
-	return RotationParts.is_part(DecorShape.type_of(a)) and RotationParts.is_part(DecorShape.type_of(b)) \
+	return _hangs(DecorShape.type_of(a)) and _hangs(DecorShape.type_of(b)) \
 			and not is_same(a, b) and _hold_box(a).grow(PAD).intersects(_hold_box(b))
 
 
@@ -543,7 +547,7 @@ func _drop_fallen_machines(r: EditRecord) -> void:
 			var box := _hold_box(decor[i]).grow(PAD)
 			held = box.intersects(around) and gone.any(func(b: AABB) -> bool: return box.intersects(b))
 		if held and not _anchored(decor[i]):
-			if RotationParts.is_part(decor[i].type) and not RotationParts.stands(decor[i].type):
+			if _hangs(decor[i].type) and not RotationParts.stands(decor[i].type):
 				loose.append(decor[i])
 			else:
 				_drop_decor(i)
@@ -551,7 +555,7 @@ func _drop_fallen_machines(r: EditRecord) -> void:
 		_drop_hanging(part)
 
 
-## A rotating part lost its wall: unless the parts it joins on to reach another
+## A rotating part or pipe lost its wall: unless the parts it joins on to reach another
 ## one, they all fall together.
 func _drop_hanging(part: Dictionary) -> void:
 	var train: Array[Dictionary] = [part]

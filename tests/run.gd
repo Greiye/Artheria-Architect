@@ -22,6 +22,8 @@ const SUITES := {
 	"traps": preload("trap_tests.gd"),
 	"mechtraps": preload("mech_trap_tests.gd"),
 	"electric": preload("electric_tests.gd"),
+	"flow": preload("flow_tests.gd"),
+	"conveyors": preload("conveyor_tests.gd"),
 	"wires": preload("wire_tests.gd"),
 	"movers": preload("mover_tests.gd"),
 	"cranes": preload("crane_tests.gd"),
