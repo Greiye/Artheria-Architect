@@ -98,9 +98,16 @@ func open(type: String) -> bool:
 		t.reach = scene.get("reach", t.reach)
 		box = box.merge(MechTraps.swept(t))
 	_heads.rebuild(_mech)
-	_movers = Movers.new(_sim, decor, scene.get("links", []))
+	var site: MachineSite = null
+	if scene.has("load"):
+		site = MachineSite.new()
+		site.loads[scene.on] = scene.load
+	_movers = Movers.new(_sim, decor, scene.get("links", []), site)
 	for mover in _movers.movers:
-		if mover.shape.kind == RotationParts.Kind.WINCH:
+		if mover.load != null:
+			for step in 5:
+				box = box.merge(Movers.pose(mover, mover.reach * step / 4) * mover.load.bounds)
+		elif mover.shape.kind == RotationParts.Kind.WINCH:
 			box = box.expand(mover.shape.centre + Vector3.UP * 1.6)
 		else:
 			box = box.merge(Movers.rest_box(mover.shape)).expand(mover.shape.centre + Vector3.UP * 2.5)
@@ -230,6 +237,16 @@ static func scene_of(type: String) -> Dictionary:
 			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
 				"lines": ["Turning its shaft raises the platform, and you with it.", "Adjust sets how high. It stops under a ceiling.",
 					"Turned the other way it comes down."], "act": there_and_back}
+		RotationParts.Kind.BEARING, RotationParts.Kind.PISTON:
+			var turns: bool = type == "mech_bearing"
+			var carried := MovingLoad.new()
+			for i in 4:
+				carried.add(Transform3D(Basis.IDENTITY, Vector3(0.5, 0, i * 0.5)), Vector3(0.5, 0.5, 0.48),
+						RotationView.STONE if i % 2 else RotationView.CLOTH)
+			return {"parts": slow + [_part(9, type, Vector3.ZERO, X, {} if turns else {"rise": 1.0})], "load": carried, "on": 9,
+				"lines": ["Attach your own blocks to its face, and they %s as one piece." % ("turn" if turns else "slide"),
+					"Adjust sets how far. It waits for whoever is in the way." if turns else "Adjust sets how far. Whoever stands on them rides along.",
+					"Turned the other way they come back."], "act": there_and_back}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],
 				"lines": ["A saw cuts whoever touches it while it turns.", "It passes rotation on, so saws can sit in a row."], "act": wind}

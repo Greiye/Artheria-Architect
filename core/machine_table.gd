@@ -41,6 +41,8 @@ static func bake(world: BuildWorld) -> Dictionary:
 	for mover in Movers.new(turning, world.decor, world.links, world).movers:
 		if mover.shape.kind == RotationParts.Kind.LIFT:
 			known[mover.id]["reach"] = JsonText.r4(mover.reach)
+		if mover.load != null:
+			known[mover.id]["carry"] = mover.load.to_rows()
 	var links := []
 	for l: MachineSite.LogicLink in world.links:
 		if known.has(l.from) and known.has(l.to):  # not to a torch: games light those themselves

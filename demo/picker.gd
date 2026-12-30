@@ -14,8 +14,11 @@ class Hit:
 	var roof := -1
 	var liquid := NOTHING
 	var ground := false
+	var riding := false  ## on what a bearing or piston carries; decor_id is that part
 
 
+## Set by Machines: what they carry is clicked where it is now.
+var movers: Movers
 var _world: BuildWorld
 var _decor: Array[AABB] = []
 var _decor_ids: Array[int] = []
@@ -96,6 +99,20 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 			box = _decor[i]
 			hit = Hit.new()
 			hit.decor_id = _decor_ids[i]
+
+	if movers != null:
+		for mover in movers.movers:
+			if mover.load == null:
+				continue
+			var back := Movers.pose(mover).affine_inverse()
+			var met := mover.load.ray(back * from, back.basis * d)
+			if not met.is_empty() and met[0] + skip < best and not _cutaway.hides(o + d * (met[0] + skip)):
+				best = met[0] + skip
+				box = DecorShape.NONE
+				hit = Hit.new()
+				hit.decor_id = mover.id
+				hit.riding = true
+				hit.normal = back.basis.inverse() * met[1]
 
 	# Cells one by one, with the four walls around each.
 	const C := Catalog.CELL

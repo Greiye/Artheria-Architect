@@ -41,6 +41,8 @@ var feet := PackedVector3Array()
 var safe := 0
 ## Bodies that a lift moved in this step: the new height of their feet.
 var lifted: Dictionary[int, float] = {}
+## Bodies that rode on a bearing's or piston's load in this step: where their feet are now.
+var carried: Dictionary[int, Vector3] = {}
 ## Show what gives a trap away: lamps, and the tint of overloaded parts.
 var marks := true:
 	set(value):
@@ -279,6 +281,7 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 	feet = at
 	safe = safe_ones
 	lifted.clear()
+	carried.clear()
 	if not turning.ids.is_empty():
 		for id in _wheels:
 			turning.set_worked(id, _someone_in(_wheels[id]))
@@ -336,6 +339,8 @@ func _lift(delta: float) -> void:
 				on[i] = mover
 	movers.update(delta, feet, sim)
 	lifting.refresh()
+	for i in movers.riding:
+		carried[bodies[i]] = movers.riding[i]
 	for i in on:
 		lifted[bodies[i]] = Movers.platform_box(on[i].shape, on[i].pos).end.y
 

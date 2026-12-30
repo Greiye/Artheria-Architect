@@ -5,7 +5,7 @@
 ## C cutaway, Shift+PgUp/PgDn storey up/down while it is on, X makes an automatic doorway plain, F flip,
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|hideout|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -38,6 +38,7 @@ var player := Player.new(self)
 var sites := SiteTools.new(self)
 var liquid_tools := LiquidTools.new(self)
 var weather := WeatherTools.new(self)
+var attaching := AttachTool.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
 var cutaway := CutView.new(self)
@@ -48,12 +49,13 @@ var moods: RoomMoods  ## the same
 # What the decor nodes were made for; entries are replaced, never changed.
 var _decor: Array = []
 var _links: Array = []
+var _structures: Array = []
 var _selected: Rooms.Room
 
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, doors, player,
-			sites, weather, liquid_tools, tools, reactions, cutaway, ui]:
+			sites, weather, liquid_tools, attaching, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -112,9 +114,10 @@ func changed() -> void:
 	weather.view.sync(world.weathering)
 	ground.sync(world.terrain)
 	ground.settle_trees()
-	if not _same(world.decor, _decor) or not _same(world.links, _links):
+	if not _same(world.decor, _decor) or not _same(world.links, _links) or not _same(world.structures, _structures):
 		_decor = world.decor.duplicate()
 		_links = world.links.duplicate()
+		_structures = world.structures.duplicate()
 		props.sync(world)
 		picker.sync(world)
 		flames.sync(world)
@@ -126,7 +129,7 @@ func changed() -> void:
 	sites.forget_structure()
 	pawn.forget_ways()
 	rooms.refresh(world)
-	hidden.setup(world, machines.sim)
+	hidden.setup(world, machines.sim, machines.movers)
 	moods.setup(world)
 	moods.view.apply_cut(cutaway.cut)
 	ui.refresh_stats()
@@ -258,6 +261,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-7, 0, 5))
 	elif name == "castle":
 		pawn.put(Vector3(-7, 0, 8))
+	elif name == "hideout":
+		pawn.put(Vector3(-2.5, 1.5, -2.5))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
 		player.start = Vector3(-1.5, 0.1, 1.8)  # outside, by the left lever
@@ -290,6 +295,13 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "hideout":
+		player.start = Vector3(0, 1.55, 2.8)
+		ui.tab = "Machines"
+		ui.group.Machines = "Moving"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play. The lever by the bookcase (E) slides it aside, the one by the door raises the bridge.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
 		ui.tab = "Machines"

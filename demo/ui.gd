@@ -37,6 +37,7 @@ const EXAMPLES := {
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
+	"hideout": "Hideout: a sliding bookcase, a turning floor and a drawbridge, built from blocks",
 }
 
 var m: Main
@@ -261,10 +262,10 @@ func _examples() -> MenuButton:
 	b.text = "Examples"
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "Built-in scenes, also on keys 0 to %d" % (EXAMPLES.size() - 1)
+	b.tooltip_text = "Built-in scenes, also the first ten on keys 0 to 9"
 	var names := EXAMPLES.keys()
 	for i in names.size():
-		b.get_popup().add_item("%d  %s" % [i, EXAMPLES[names[i]]])
+		b.get_popup().add_item(("%d  " % i if i < 10 else "") + EXAMPLES[names[i]])
 	b.get_popup().index_pressed.connect(func(i: int) -> void: m.open_scene(names[i]))
 	return b
 
@@ -415,8 +416,10 @@ func _tools() -> Array:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
 				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
+				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, sets how far a lift, bearing or piston goes, and holds a door open until its signal."],
 			]
+			if group.Machines == "Moving":
+				tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
 				if _machine_group(id, def.kind) != group.Machines:
@@ -453,7 +456,7 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
-	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift"]:
+	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_bearing", "mech_piston"]:
 		return "Moving"
 	return "Rotation" if kind == MachineCatalog.Kind.ROTATING else "Signals"
 

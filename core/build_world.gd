@@ -10,9 +10,10 @@ const MIN_CELLAR := 4  ## cells: 2 m, or there is no room inside
 const UNDO_LIMIT := 200
 ## Lists an undo step puts back when the edit changed them.
 const TRACKED: Array[StringName] = [&"decor", &"markers", &"roofs", &"links", &"reactions",
-	&"room_settings"]
+	&"room_settings", &"structures"]
 const SAVE_FIELDS: Array[String] = ["format", "version", "cell", "thin", "mats", "cells", "walls", "pieces",
-	"decor", "markers", "roofs", "stations", "links", "reactions", "roomSettings", "weather", "liquids"]
+	"decor", "markers", "roofs", "stations", "links", "reactions", "roomSettings", "weather", "liquids",
+	"structures"]
 
 
 class EditRecord:
@@ -59,6 +60,9 @@ var react := true
 var react_notes: Array[String] = []
 ## What the builder chose for single rooms, see RoomSettings.
 var room_settings: Array = []
+## What bearings and pistons carry, a Structure each. Their blocks and furniture are not
+## in the lists above while they are attached.
+var structures: Array = []
 ## Save fields this version doesn't know, kept as they are.
 var extra_fields := {}
 ## Changes whenever the roof list does; unique across worlds.
@@ -99,7 +103,8 @@ func _set_node(k: int, v: RefCounted) -> void:
 func _commit() -> Array[int]:
 	var r := _rec
 	_react(r)
-	_drop_fallen_machines(r)
+	while _drop_fallen_machines(r):  # what one carried is back in the building
+		_settle()
 	if not liquids.is_empty():  # blocks push it out
 		liquids.edit(r.after.keys().filter(func(k: int) -> bool: return cells.has(k)), Liquids.NONE, r.liquids)
 	_rec = null
@@ -212,7 +217,7 @@ static func _new_node(k: int, mat: String) -> RefCounted:
 func place(keys: Array, mat: String) -> Array[int]:
 	_begin()
 	for k: int in keys:
-		if k < NodeKey.PIECE and not has(k):
+		if k < NodeKey.PIECE and not has(k) and not _is_attached(k):
 			_set_node(k, _new_node(k, mat))
 	_settle()
 	return _commit()
@@ -346,6 +351,9 @@ func _next_decor_id() -> int:
 	var id := 1
 	for d: Variant in decor:
 		id = maxi(id, DecorShape.id_of(d) + 1)
+	for s: Structure in structures:
+		for d: Dictionary in s.decor:
+			id = maxi(id, DecorShape.id_of(d) + 1)
 	return id
 
 
@@ -396,15 +404,21 @@ func remove_decor(id: int) -> bool:
 	if i < 0:
 		return false
 	_begin()
-	_drop_decor(i)
+	if _drop_decor(i):
+		_settle()
 	_commit()
 	return true
 
 
-func _drop_decor(i: int) -> void:
+## True when it carried blocks, which are then back in the building.
+func _drop_decor(i: int) -> bool:
 	var id := DecorShape.id_of(decor[i])
+	var carried := structure_of(id)
+	if carried != null:
+		_put_down(carried)
 	decor.remove_at(i)
 	links = links.filter(func(l: LogicLink) -> bool: return l.from != id and l.to != id)
+	return carried != null
 
 
 ## Set one field of a decor entry; null removes it.
@@ -416,6 +430,147 @@ func set_decor_field(id: int, key: String, value: Variant) -> bool:
 	decor[i] = _with_field(decor[i], key, value)
 	_commit()
 	return true
+
+
+# ---------- what bearings and pistons carry ----------
+## The Structure a bearing or piston carries, or null.
+func structure_of(id: int) -> Structure:
+	for s: Structure in structures:
+		if s.mover == id:
+			return s
+	return null
+
+
+func load_of(id: int) -> MovingLoad:
+	var s := structure_of(id)
+	return s.solid(thin) if s != null else null
+
+
+## Does something carried belong in this place?
+func _is_attached(k: int) -> bool:
+	return structures.any(func(s: Structure) -> bool: return s.nodes.has(k))
+
+
+## Every node and piece of furniture inside a box: [node keys, decor ids].
+func inside(box: AABB) -> Array:
+	var keys: Array[int] = []
+	var near := box.grow(0.01)
+	for k in places_touching(box):
+		if mats.has(k) and near.has_point(box_of(k).get_center()):
+			keys.append(k)
+	for id in pieces:
+		if near.has_point(pieces[id].box.get_center()):
+			keys.append(NodeKey.piece(id))
+	var ids: Array[int] = []
+	for d: Variant in decor:
+		var own := DecorShape.bounds(d)
+		if DecorShape.def_of(d) != null and DecorShape.has_bounds(own) and near.has_point(own.get_center()):
+			ids.append(DecorShape.id_of(d))
+	return [keys, ids]
+
+
+## Hang these blocks on a bearing or piston, with what it carries already. Only those
+## that reach its face through each other come along, and the furniture that nothing
+## else holds. One undo step. Returns "" or why nothing changed.
+func attach(id: int, keys: Array, furniture: Array = []) -> String:
+	var part: Variant = decor_by_id(id)
+	if not DecorShape.type_of(part) in ["mech_bearing", "mech_piston"]:
+		return "Pick a bearing or a piston first"
+	var old := structure_of(id)
+	var nodes: Dictionary[int, RefCounted] = {}
+	if old != null:
+		nodes.merge(old.nodes)
+	for k: int in keys:
+		if has(k):
+			nodes[k] = node_of(k)
+	nodes = Structure.joined_to(Structure.face(part), nodes, thin)
+	var before := old.nodes.size() if old != null else 0
+	if nodes.size() <= before and (old == null or furniture.is_empty()):
+		return "Those blocks don't reach its face, the brass plate"
+	if nodes.size() > Structure.MOST:
+		return "That is %d blocks, and %d is the most" % [nodes.size(), Structure.MOST]
+	_begin()
+	_rec.quiet = true
+	for k in nodes:
+		if has(k):
+			_set_node(k, null)
+	_settle()
+	if not _rec.collapsed.is_empty():
+		return _call_off("Part of the building would fall without them")
+	var parts := decor.size()
+	var spilled := _drop_fallen_machines(_rec)
+	if decor_index(id) < 0:
+		return _call_off("It needs something else to hold on to than what it carries")
+	if spilled or decor.size() < parts:
+		return _call_off("A machine part hangs on them. Move that first")
+	var along := _held_by(nodes, furniture)
+	if along.any(func(d: Dictionary) -> bool: return MachineCatalog.is_light(d.type)):
+		return _call_off("A torch or lantern hangs on them. Move that first")
+	decor = decor.filter(func(d: Variant) -> bool: return not along.any(is_same.bind(d)))
+	structures.erase(old)
+	structures.append(Structure.new(id, nodes, (old.decor if old != null else []) + along))
+	_commit()
+	return ""
+
+
+func _call_off(why: String) -> String:
+	_rollback()
+	return why
+
+
+## The furniture asked for, and what only stood on or hung from these nodes, which are
+## out of the building already, or on such furniture.
+func _held_by(nodes: Dictionary[int, RefCounted], furniture: Array) -> Array:
+	var holding: Array[AABB] = []
+	var around := AABB()
+	for k in nodes:
+		holding.append(Structure.box_of(k, nodes[k], thin).grow(0.06))
+		around = holding[-1] if holding.size() == 1 else around.merge(holding[-1])
+	var along := []
+	var loose := []
+	for d: Variant in decor:
+		if DecorShape.def_of(d) == null:
+			continue
+		var box := DecorShape.bounds(d)
+		if DecorShape.id_of(d) in furniture:
+			along.append(d)
+			holding.append(box.grow(0.06))
+			around = around.merge(holding[-1])
+		elif box.position.y > terrain.highest_under(box) + 0.05:
+			loose.append([d, box])
+	var found := true
+	while found:  # a mug on a table on the blocks
+		found = false
+		for row: Array in loose.duplicate():
+			var box: AABB = row[1]
+			if box.intersects(around) and holding.any(func(b: AABB) -> bool: return b.intersects(box)) 					and not touches_anything(box):
+				loose.erase(row)
+				along.append(row[0])
+				holding.append(box.grow(0.06))
+				around = around.merge(holding[-1])
+				found = true
+	return along
+
+
+## Let a bearing or piston go of everything: it is part of the building again, and falls
+## if nothing holds it. Returns what collapsed.
+func detach(id: int) -> Array[int]:
+	var s := structure_of(id)
+	if s == null:
+		return []
+	_begin()
+	_rec.quiet = true
+	_put_down(s)
+	_settle()
+	return _commit()
+
+
+func _put_down(s: Structure) -> void:
+	structures.erase(s)
+	for k in s.nodes:
+		if not has(k):
+			_set_node(k, s.nodes[k])
+	decor.append_array(s.decor)
 
 
 ## For RoomSettings.set_value. Entries that change must be new ones.
@@ -456,14 +611,16 @@ func _mounted_parts() -> Array[int]:
 	return ids
 
 
-## Parts whose wall, floor or ground just went go with it, links included.
-func _drop_fallen_machines(r: EditRecord) -> void:
+## Parts whose wall, floor or ground just went go with it, links included. True when one
+## of them carried blocks, which are then back in the building.
+func _drop_fallen_machines(r: EditRecord) -> bool:
 	var gone: Array[AABB] = []
 	for k in r.before:
 		if r.before[k] != null and not has(k):
 			gone.append(r.before[k].box if NodeKey.is_piece(k) else box_of(k))
 	if gone.is_empty() and r.mounted.is_empty():
-		return
+		return false
+	var carrying := structures.size()
 	var around := gone[0] if not gone.is_empty() else AABB()
 	for box in gone:
 		around = around.merge(box)
@@ -482,6 +639,7 @@ func _drop_fallen_machines(r: EditRecord) -> void:
 				_drop_decor(i)
 	for part in loose:
 		_drop_hanging(part)
+	return structures.size() < carrying
 
 
 ## A rotating part lost its wall: unless the parts it joins on to reach another
@@ -1178,7 +1336,7 @@ func stamp_problem(part: Blueprint.Turned, by: Vector3i) -> String:
 	var shift := NodeKey.cell(by.x, by.y, by.z) - NodeKey.cell(0, 0, 0)
 	for k in part.world.cells:
 		var t := k + shift
-		if has(t):
+		if has(t) or _is_attached(t):
 			return "Something is in the way."
 		any = true
 		footing = footing or has_footing(t)
@@ -1197,6 +1355,10 @@ func stamp_problem(part: Blueprint.Turned, by: Vector3i) -> String:
 		any = true
 		footing = footing or at.box.position.y <= terrain.highest_under(at.box) + 0.05 \
 				or Array(places_touching(at.box)).any(has)
+	for s: Structure in part.world.structures:
+		for k in s.moved(0, by, {}, next_piece_id).nodes:
+			if not NodeKey.is_piece(k) and (has(k) or _is_attached(k)):
+				return "Something is in the way."
 	if not any:
 		return "It is already there."
 	return "" if footing else "It has nothing to stand on here."
@@ -1234,6 +1396,12 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 		_set_node(NodeKey.piece(next_piece_id), p.moved(move))
 	var ids := {}
 	decor.append_array(Blueprint.move_decor(part.world.decor, 0, by, _next_decor_id(), ids))
+	for s: Structure in part.world.structures:
+		var first := _next_decor_id()
+		for i in s.decor.size():
+			ids[DecorShape.id_of(s.decor[i])] = first + i
+		structures.append(s.moved(0, by, ids, next_piece_id))
+		next_piece_id += s.pieces().size()
 	add_links(part.world.links, ids)
 	for skin in Liquids.SKINS.size():
 		liquids.edit(part.world.liquids.cells.keys().filter(func(k: int) -> bool:
@@ -1253,6 +1421,8 @@ func stamp(part: Blueprint.Turned, by: Vector3i) -> Array[int]:
 
 # ---------- saving: build-world v3, the web version's fields ----------
 func serialize(include_extra := true) -> Dictionary:
+	if not structures.is_empty():
+		return _serialize_whole(include_extra)
 	var cell_rows := []
 	for k in cells:
 		var c := cells[k]
@@ -1324,6 +1494,71 @@ func serialize(include_extra := true) -> Dictionary:
 	return save
 
 
+## With what bearings and pistons carry in its place among the rest, so a reader that
+## doesn't know "structures" shows a whole building that stands still.
+func _serialize_whole(include_extra: bool) -> Dictionary:
+	var own := [cells, walls, pieces, mats, decor, structures]
+	cells = cells.duplicate()
+	walls = walls.duplicate()
+	pieces = pieces.duplicate()
+	mats = mats.duplicate()
+	decor = decor.duplicate()
+	for s: Structure in structures:
+		for k in s.nodes:
+			var n := s.nodes[k]
+			mats[k] = mat_index[n.mat]
+			if NodeKey.is_piece(k):
+				pieces[NodeKey.piece_id(k)] = n
+			elif k < 0:
+				walls[k] = n
+			else:
+				cells[k] = n
+		decor.append_array(s.decor)
+	structures = []
+	var save := serialize(include_extra)
+	cells = own[0]
+	walls = own[1]
+	pieces = own[2]
+	mats = own[3]
+	decor = own[4]
+	structures = own[5]
+	save["structures"] = structures.map(func(s: Structure) -> Dictionary: return s.to_json())
+	return save
+
+
+## Take what a save lists as carried out of the building again.
+func _read_structures(rows: Variant) -> void:
+	structures = []
+	for row: Variant in JsonText.list(rows):
+		if not row is Dictionary:
+			continue
+		var id := int(JsonText.num(row.get("mover")))
+		if not DecorShape.type_of(decor_by_id(id)) in ["mech_bearing", "mech_piston"] or structure_of(id) != null:
+			continue
+		var keys: Array[int] = []
+		for c: Variant in JsonText.list(row.get("cells")):
+			if _is_row(c, 0, 3):
+				keys.append(NodeKey.cell(c[0], c[1], c[2]))
+		for w: Variant in JsonText.list(row.get("walls")):
+			if _is_row(w, 0, 4):
+				keys.append(NodeKey.wall(w[0], w[1], w[2], w[3]))
+		for p: Variant in JsonText.list(row.get("pieces")):
+			if JsonText.is_num(p):
+				keys.append(NodeKey.piece(int(p)))
+		var nodes: Dictionary[int, RefCounted] = {}
+		for k in keys:
+			if has(k):
+				nodes[k] = node_of(k)
+				raw_set(k, null)
+		if nodes.is_empty():
+			continue
+		var ids := JsonText.list(row.get("decor")).filter(JsonText.is_num).map(func(v: Variant) -> int: return int(v))
+		var along := decor.filter(func(d: Variant) -> bool:
+			return DecorShape.def_of(d) != null and DecorShape.id_of(d) in ids)
+		decor = decor.filter(func(d: Variant) -> bool: return not along.any(is_same.bind(d)))
+		structures.append(Structure.new(id, nodes, along))
+
+
 ## Read a save into this world. Files load as authored: nothing collapses. Returns
 ## "" or what is wrong with it; the world is then only part-filled.
 func load_save(data: Dictionary) -> String:
@@ -1373,6 +1608,7 @@ func load_save(data: Dictionary) -> String:
 		if _is_row(e, 0, 2):
 			rows.append(LogicLink.new(e[0], e[1], JsonText.text(e[2]) if e.size() > 2 else ""))
 	add_links(rows)
+	_read_structures(data.get("structures"))
 	liquids = Liquids.from_json(data.get("liquids"))
 	weathering.load_json(data.get("weather"))
 	reactions = Reactions.from_json(data.get("reactions"))

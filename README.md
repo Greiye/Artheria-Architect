@@ -310,10 +310,35 @@ levers call a lift up the tower.
 - A shaft turning one way moves them out, the other way back, and they stay where it stops. Put a
   gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
 - Nothing closes on the player or the pawn: a gate, bridge or lift waits until they have moved. A lift
-  carries the player in Play. The pawn does not plan its way over bridges or lifts yet.
+  carries the player in Play. The pawn does not plan its way over these bridges or lifts yet.
 - Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
+
+### Your own blocks: bearing and piston
+
+A bearing turns whatever blocks you attach to it, a piston slides them. **Examples > Hideout** has all
+three uses on one windmill: a floor that turns, a bookcase wall that hides a room, and a drawbridge.
+
+| Part | What it does |
+|---|---|
+| Bearing | A quarter turn per turn of its shaft. **Adjust** sets 90 or 180 degrees, to either side, or on and on |
+| Piston | 1 m per turn. **Adjust** sets 0.5 to 10 m |
+
+- **Attach**: click the bearing or piston, then drag a box over the blocks. Everything in it that joins on
+  to the part's face goes along: blocks, walls, pieces and furniture, up to 2,000. Drag again to add more.
+  **Shift+click** lets go, and the blocks are part of the building again.
+- Attached blocks hold up nothing else, so Attach refuses when part of the building would fall without
+  them. Machine parts, torches and lanterns can't ride. To paint, carve or replace a carried block, let go first.
+- They wait for whoever is in the way, and carry whoever stands on them. Through the building itself they
+  pass: leave them room. Doors on them stay shut, and stations on them don't work.
+- The pawn and the rooms see them where they last came to rest. A wall that slides shut closes its room.
+- Gables and other sloped pieces are solid as boxes here. Blueprint ghosts leave carried blocks out.
+- Saves: carried blocks stay in `cells`, `walls`, `pieces` and `decor` at their rest place, and `structures`
+  lists which part carries which. A reader that doesn't know it shows a whole building that stands still.
+  A bearing keeps `arc` (below 0: the other side), a piston `rise`.
+- `core/structure.gd` is what is carried, `machines/moving_load.gd` the same as solid boxes, and
+  `demo/attach_tool.gd` the tool. Each moves as one mesh: 1,282 blocks take about 0.02 ms a frame, and nothing at rest.
 
 ## Slice status
 
@@ -422,6 +447,9 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - A part is its decor entry plus what the blocks around it decide: `reach` (metres a
   dart, flame, wire, trap head or lift can go), `swing` (radians, blades) and `floor`
   (the colour a hidden part blends into). Coordinates are those of `world`.
+- A bearing or piston with blocks has `carry`: `[x, y, z, width, height, depth, "#colour"]` per solid box at
+  rest, with a quaternion after it for turned ones. The blocks are in `world` as well, under
+  `structures`: a game that moves them leaves those out of the building that stands still.
 - Link ports: none = signal, `reset`, `belt`, `cable`, `rope`.
 - In Godot, `MachineWorks.load_table(table)` builds and `step` runs it; `harmed` says who
   a trap hurt and how much. What that does to them is up to the game.

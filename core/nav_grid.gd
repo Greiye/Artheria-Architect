@@ -58,8 +58,9 @@ var _links := {}  # node: {node at the other end of a ladder: [length, where to 
 
 
 ## closed: boxes nobody walks through, such as shut doors. reach: points the grid must
-## cover even if they lie outside.
-func _init(world: BuildWorld, reach: Array = [], closed: Array = []) -> void:
+## cover even if they lie outside. loads: what bearings and pistons carry, a MovingLoad and
+## its pose each.
+func _init(world: BuildWorld, reach: Array = [], closed: Array = [], loads: Array = []) -> void:
 	_cells = world.cells.keys()
 	_walls = world.walls.keys()
 	_pieces = world.pieces.values()
@@ -83,6 +84,15 @@ func _init(world: BuildWorld, reach: Array = [], closed: Array = []) -> void:
 		_cover_box(p.box)
 	for p: Vector3 in reach:
 		_cover_box(AABB(p, Vector3.ZERO))
+	for s: Array in loads:
+		for box: MovingLoad.Box in s[0].boxes:
+			var at: Transform3D = s[1] * box.at
+			var size := AABB(-box.half, box.half * 2)
+			if absf(at.basis.y.y) < 0.999:  # tipped: what it takes up, square to the grid
+				size = Transform3D(at.basis, Vector3.ZERO) * size
+				at.basis = Basis.IDENTITY
+			_solids.append([size, at, INSIDE])
+			_cover_box(at * size)
 	for box: AABB in closed + world.liquids.no_walk_boxes():
 		_solids.append([box, Transform3D.IDENTITY, FURNITURE])
 

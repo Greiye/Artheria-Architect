@@ -9,9 +9,18 @@ static func cost(world: BuildWorld) -> int:
 	var total := 0
 	for i in world.mat_count.size():
 		total += world.mat_count[i] * Catalog.materials[Catalog.MATERIAL_ORDER[i]].price
-	for p: BuildWorld.PieceNode in world.pieces.values():
+	var pieces := world.pieces.values()
+	var decor := world.decor
+	for s: Structure in world.structures:
+		for k in s.nodes:
+			if NodeKey.is_piece(k):
+				pieces.append(s.nodes[k])
+			else:
+				total += Catalog.materials[s.nodes[k].mat].price
+		decor = decor + s.decor
+	for p: BuildWorld.PieceNode in pieces:
 		total += ceili(Catalog.pieces[p.def_id].cost * 2 * Catalog.materials[p.mat].price)
-	for d: Variant in world.decor:
+	for d: Variant in decor:
 		var part := MachineCatalog.def_of(d)
 		var def := DecorShape.def_of(d)
 		total += part.price if part != null else def.price if def != null else 0

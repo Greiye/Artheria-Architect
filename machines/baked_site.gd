@@ -28,6 +28,9 @@ static func read(table: Variant) -> BakedSite:
 			site.reaches[id] = d.reach
 		if JsonText.is_num(d.get("swing")):
 			site.swings[id] = d.swing
+		var carried := MovingLoad.from_rows(d.get("carry"))
+		if carried != null:
+			site.loads[id] = carried
 		if d.get("floor") is String:
 			site.floors[id] = Color.from_string(d.floor, Color.GRAY)
 	for e: Variant in JsonText.list(table.get("links")):

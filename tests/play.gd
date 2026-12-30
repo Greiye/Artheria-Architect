@@ -21,7 +21,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
-			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
+			_castle, _hideout, _attaches, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -104,7 +104,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "hideout",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -699,6 +699,109 @@ func _vault() -> void:
 	await _key(KEY_Z, true)
 	await _frames(5)
 	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
+
+
+func _hideout() -> void:
+	m.segment = 0
+	m.open_scene("hideout")
+	await _rooms_found()
+	var spin: Movers.Mover
+	var shelf: Movers.Mover
+	var bridge: Movers.Mover
+	for mover in m.machines.movers.movers:
+		if mover.shape.kind == RotationParts.Kind.PISTON:
+			shelf = mover
+		elif mover.shape.axis == 1:
+			spin = mover
+		else:
+			bridge = mover
+	var levers: Array = m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == "logic_lever")
+	m.player.toggle()
+	await _frames(3)
+	t.check(m.hidden.covers() == 1, "hideout: the room behind the bookcase is dark")
+	m.player.position = Vector3(1.35, 1.52, 0.25)
+	await _frames(20)
+	t.check(m.player.is_on_floor(), "hideout: the turning floor bears the player")
+	var hub := spin.shape.centre
+	var from := m.player.position
+	var turned := spin.pos
+	await _frames(300)
+	var flat := Vector3(hub.x, from.y, hub.z)
+	var angle := (from - flat).signed_angle_to(m.player.position - flat, Vector3.UP)
+	t.check(absf(angdiff(angle, (spin.pos - turned) * TAU * spin.shape.dir.y)) < 0.03
+			and absf((m.player.position - flat).length() - (from - flat).length()) < 0.03, "hideout: and turns the player with it (%.2f)" % angle)
+	m.player.position = Vector3(5.5, 1.55, 0)  # behind the bookcase
+	await _frames(5)
+	m.player.position = Vector3(2.6, 1.55, 3)
+	m.machines.use(levers[0].id)
+	await _frames(700)
+	t.check(shelf.pos == 2 and m.hidden.covers() == 0, "hideout: the lever slides the bookcase and shows the room")
+	var node: Node3D = m.machines.lifting._carried[shelf.load]
+	t.check(node.position.is_equal_approx(Vector3(0, 0, 2)) and node.get_child_count() == 4, "hideout: blocks and bookcase move as one")
+	# A bridge that comes down waits for who is under it.
+	m.machines.use(levers[1].id)
+	await _frames(500)
+	t.check(bridge.pos == 0.25 and Movers.pose(bridge).basis.z.y > 0.99, "hideout: the bridge goes up")
+	m.player.position = Vector3(0, 0.05, 6)
+	m.machines.use(levers[1].id)
+	await _frames(500)
+	t.check(bridge.held and bridge.pos > 0.02, "hideout: it does not come down on the player")
+	m.player.position = Vector3(8, 0.05, 6)
+	await _frames(400)
+	t.check(bridge.pos == 0, "hideout: then it does")
+	m.player.position = Vector3(0, 1.6, 6)
+	await _frames(30)
+	t.check(m.player.is_on_floor() and absf(m.player.position.y - 1.5) < 0.02, "hideout: and bears them")
+	await _key(KEY_ESCAPE)
+	t.check(m.world.structures.size() == 3 and m.machines.movers.movers.all(func(p: Movers.Mover) -> bool: return p.pos == 0 or p.moving),
+			"hideout: everything back in place after Play")
+
+
+static func angdiff(a: float, b: float) -> float:
+	return wrapf(a - b, -PI, PI)
+
+
+func _attaches() -> void:
+	_empty({"pitch": 0.5, "yaw": 0.5, "dist": 16.0})
+	m.world.place(BuilderOps.wall_run_keys(-6, 0, 6, 0, 0, 6, false), "stone")
+	m.changed()
+	m.tools.pick(Kind.PART, "mech_shaft")
+	m.world.place([NodeKey.cell(-7, 0, 1), NodeKey.cell(-7, 1, 1), NodeKey.cell(-7, 2, 1)], "stone")
+	var crank := m.world.place_decor(RotationParts.json("mech_crank", Vector3(1.25, 1.25, 1.25), Vector3.BACK))
+	var leg: Array[int] = [NodeKey.cell(3, 0, 1), NodeKey.cell(3, 1, 1), NodeKey.cell(3, 2, 1)]
+	m.world.place(leg, "stone")
+	m.world.place_decor(RotationParts.json("mech_gearbox", Vector3(1.25, 1.25, 0.75), Vector3.UP))
+	m.changed()
+	m.tools.pick(Kind.ATTACH, "attach")
+	await _drag(Vector3(-1.75, 0.75, 0.5), Vector3(-0.75, 1.75, 0.5))
+	t.check(m.world.structures.is_empty() and m.ui.hint.text.contains("first"), "attach: asks for a bearing first")
+	m.world.remove_decor(crank)
+	m.world.remove_decor(m.world.decor[0].id)
+	var id := m.world.place_decor(RotationParts.json("mech_piston", Vector3(1.25, 1.25, 0.75), Vector3.FORWARD))
+	m.changed()
+	var nodes := m.world.mats.size()
+	await _drag(Vector3(0.25, 0.75, 0.5), Vector3(0.75, 1.75, 0.5))
+	t.check(m.world.structures.is_empty() and m.ui.hint.text.contains("face"), "attach: says what doesn't reach the face")
+	await _drag(Vector3(0.25, 0.75, 0.5), Vector3(2.25, 1.75, 0.5))
+	t.check(m.world.structures.is_empty() and m.ui.hint.text.contains("fall"), "attach: refuses to leave blocks hanging")
+	await _drag(Vector3(0.25, 0.75, 0.5), Vector3(2.25, 2.75, 0.5))
+	var s := m.world.structure_of(id)
+	t.check(s != null and s.nodes.size() == 25 and m.world.mats.size() == nodes - 25, "attach: drag a box over the blocks")
+	var hit := m.tools.hit_at(_at(Vector3(0.25, 0.75, 0.5)))
+	t.check(hit != null and hit.riding and hit.decor_id == id and hit.normal.is_equal_approx(Vector3.BACK), "attach: they can be pointed at")
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(Vector3(0.25, 0.75, 0.5))
+	t.check(m.world.structure_of(id) == s and m.ui.hint.text.contains("let go"), "attach: carving asks to let go first")
+	m.tools.pick(Kind.ADJUST, "adjust")
+	await _click(DecorShape.bounds(m.world.decor_by_id(id)).get_center())
+	t.check(m.world.decor_by_id(id).get("rise") == 3.0, "piston: Adjust sets how far")
+	m.tools.pick(Kind.ATTACH, "attach")
+	await _hold(KEY_SHIFT, true)
+	await _click(Vector3(0.25, 0.75, 0.5))
+	await _hold(KEY_SHIFT, false)
+	t.check(m.world.structures.is_empty() and m.world.mats.size() == nodes, "attach: Shift+click lets go")
+	await _key(KEY_Z, true)
+	t.check(m.world.structure_of(id) != null, "attach: Ctrl+Z")
 
 
 func _castle() -> void:

@@ -16,6 +16,7 @@ const VIEWS := {
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
+	"hideout": {target = Vector3(0.5, 2, 1.5), dist = 24.0, yaw = 0.35, pitch = 0.75},
 	"fourstory": {target = Vector3(0, 5.5, 0), dist = 27.0, yaw = 0.55, pitch = 0.45},
 	"pools": {target = Vector3(0, 1, 0), dist = 21.0, yaw = 0.3, pitch = 0.75},
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
@@ -31,6 +32,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"gatehouse": ["Gatehouse", _gatehouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
+		"hideout": ["Hideout", _hideout],
 		"pools": ["Pools", _pools],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
@@ -409,3 +411,88 @@ static func _castle(w: BuildWorld) -> void:
 	var either := w.place_decor(MachineCatalog.part_json("logic_xor", Vector3(3, 6, 1), 0, true))
 	for l: Array in [[winch, gate], [night, night_shift], [low, either], [high, either], [either, lift_shift]]:
 		w.cycle_link(l[0], l[1])
+
+
+## Three things made of ordinary blocks that a windmill moves: a wall with a bookcase
+## that slides aside and shows a hidden room, a round floor that turns, and a drawbridge.
+## The shafts run through the walls and round the outside.
+static func _hideout(w: BuildWorld) -> void:
+	var fill := func(x0: int, x1: int, y0: int, y1: int, z0: int, z1: int, mat: String) -> void:
+		w.place(_block_keys(Vector3i(x0, y0, z0), Vector3i(x1, y1, z1)), mat)
+	fill.call(-8, 12, 0, 3, -8, 8, "stone")  # what it all stands on
+	fill.call(-6, 6, 0, 3, 16, 22, "stone")  # and the far side of the ditch
+	for x: int in [-8, 5, 11]:
+		fill.call(x, x + 1, 3, 8, -8, 8, "brick")
+	for z: int in [-8, 7]:
+		fill.call(-7, 11, 3, 8, z, z + 1, "brick")
+	fill.call(-8, 12, 8, 9, -8, 8, "wood")
+	w.carve(_block_keys(Vector3i(-2, 3, 7), Vector3i(2, 7, 8)))
+	var disc := _block_keys(Vector3i(-3, 2, -3), Vector3i(4, 3, 4)).filter(func(k: int) -> bool:
+		var c := NodeKey.cell_of(k)
+		return c.x * c.x + c.z * c.z <= 10)
+	w.carve(disc)
+	w.place(disc, "wood")
+	var deck := _block_keys(Vector3i(-2, 2, 8), Vector3i(2, 3, 16))
+	w.place(deck, "wood")
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, z: int, dir: Vector3) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25, dir))
+	put.call("windmill", -12, 7, -9, -X)
+	put.call("shaft", -10, 7, -9, X)
+	put.call("gearbox", -9, 7, -9, Z)
+	# Along the back, down to the floor that turns and through the wall to the bookcase.
+	for x in range(-8, 5):
+		if x != 0:
+			put.call("shaft", x, 7, -9, X)
+	put.call("gearbox", 0, 7, -9, Z)
+	for y in range(1, 7):
+		put.call("clutch" if y == 4 else "shaft", 0, y, -9, Y)
+	put.call("gearbox", 0, 0, -9, X)
+	for z in range(-8, 0):
+		put.call("shaft", 0, 0, z, Z)
+	put.call("gearbox", 0, 0, 0, X)
+	var floor_: int = put.call("bearing", 0, 1, 0, Y)
+	put.call("gearbox", 5, 7, -9, Y)
+	var shelf_shift: int = put.call("gearshift", 5, 7, -8, Z)
+	for z in range(-7, -3):
+		put.call("shaft", 5, 7, z, Z)
+	var piston: int = put.call("piston", 5, 7, -3, Z)
+	# Round the side to the bridge.
+	for y in range(3, 7):
+		put.call("shaft", -9, y, -9, Y)
+	put.call("gearbox", -9, 2, -9, X)
+	var bridge_shift: int = put.call("gearshift", -9, 2, -8, Z)
+	for z in range(-7, 8):
+		put.call("shaft", -9, 2, z, Z)
+	put.call("gearbox", -9, 2, 8, Y)
+	for x in range(-8, -3):
+		put.call("shaft", x, 2, 8, X)
+	var hinge: int = put.call("bearing", -3, 2, 8, X)
+
+	for d: Array in [["table", Vector3(0, 1.5, 0), 0.0], ["chair", Vector3(0, 1.5, 1.25), PI], ["chair", Vector3(0, 1.5, -1), 0.0],
+			["barrel", Vector3(-3, 1.5, -3), 0.0], ["bed", Vector3(4.25, 1.5, -2.5), 0.0], ["storageShelf", Vector3(5, 1.5, 0), -PI / 2],
+			["torch", Vector3(-3.5, 3, 0), PI / 2], ["torch", Vector3(5.5, 3, 1), -PI / 2]]:
+		w.place_decor(BuilderOps.decor_json(d[0], d[1], d[2]))
+	var shelf := w.place_decor(BuilderOps.decor_json("bookshelf", Vector3(2.25, 1.5, 0), -PI / 2))
+	var why := [w.attach(floor_, disc), w.attach(hinge, deck),
+			w.attach(piston, _block_keys(Vector3i(5, 3, -2), Vector3i(6, 8, 2)), [shelf])]
+	assert(why == ["", "", ""], str(why))
+	w.set_decor_field(floor_, "arc", 360.0)
+	w.set_decor_field(hinge, "arc", -90.0)  # up, not down into the ditch
+	w.set_decor_field(hinge, "inv", true)
+	var by_shelf := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(2.5, 2.4, 2.75), -PI / 2, true))
+	var by_door := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(-1.75, 2.4, 3.5), PI, true))
+	w.cycle_link(by_shelf, shelf_shift)
+	w.cycle_link(by_door, bridge_shift)
+	w.room_settings = [{"at": [8, 3, 0], "hidden": true}]
+
+
+static func _block_keys(from: Vector3i, to: Vector3i) -> Array[int]:
+	var keys: Array[int] = []
+	for x in range(from.x, to.x):
+		for y in range(from.y, to.y):
+			for z in range(from.z, to.z):
+				keys.append(NodeKey.cell(x, y, z))
+	return keys

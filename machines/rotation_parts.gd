@@ -4,14 +4,15 @@ extends RefCounted
 ## they snap together. Pure data and geometry, no scene nodes.
 ##
 ## Parts are ordinary decor entries ({type, id, pos, yaw, bounds}) plus
-## "up": true when the axle stands upright. They live on the 0.5 m grid.
+## "up": true when the axle stands upright, and "down": true as well when it faces down. They live on the 0.5 m grid.
 ## Local +z is the front; a shaft lies along it. Everything is worked out from
 ## yaw, up and bounds, so blueprints can turn parts without knowing about them.
 
 enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		CLUTCH, GEARSHIFT, SENSOR, MILLSTONE,
 		SAW, BLADE, CRUSHER, RAM, BOULDER, DYNAMO,
-		WINCH, BRIDGE, LIFT }
+		WINCH, BRIDGE, LIFT,
+		BEARING, PISTON }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -64,6 +65,10 @@ const PARTS := {
 		"load": 2.0, "hint": "A 2.5 x 4 m deck. Click the side of a bank, just under its top. Turning its shaft raises or lowers it."},
 	"mech_lift": {"kind": Kind.LIFT, "name": "Lift", "w": 0.5, "d": 0.5, "price": 150,
 		"load": 2.0, "hint": "A 2.5 x 2 m platform that carries you up or down as its shaft turns. Adjust sets how high."},
+	"mech_bearing": {"kind": Kind.BEARING, "name": "Bearing", "w": 0.5, "d": 0.5, "price": 80,
+		"load": 2.0, "hint": "Turns the blocks you Attach to its face. Adjust sets how far: a quarter, a half, or on and on."},
+	"mech_piston": {"kind": Kind.PISTON, "name": "Piston", "w": 0.5, "d": 0.5, "price": 80,
+		"load": 2.0, "hint": "Pushes the blocks you Attach to its face out, and pulls them back. Adjust sets how far."},
 }
 
 
@@ -119,14 +124,14 @@ static func shape_of(decor: Dictionary) -> Shape:
 	s.centre = box.get_center()
 	s.size = box.size
 	var yaw := PartShape.yaw_of(decor)
-	s.dir = Vector3.UP if decor.get("up", false) else Vector3(roundf(sin(yaw)), 0, roundf(cos(yaw)))
+	s.dir = (Vector3.DOWN if decor.get("down", false) else Vector3.UP) if decor.get("up", false) else Vector3(roundf(sin(yaw)), 0, roundf(cos(yaw)))
 	s.axis = 1 if s.dir.y != 0 else 0 if s.dir.x != 0 else 2
 	var a := axis_vector(s.axis)
 	match s.kind:
 		Kind.CRANK: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.TREADWHEEL: s.ends = [[s.centre - s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.WINDMILL: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
-		Kind.RAM, Kind.DYNAMO: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
+		Kind.RAM, Kind.DYNAMO, Kind.BEARING, Kind.PISTON: s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0]]
 		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
 		Kind.MILLSTONE, Kind.CRUSHER: s.ends = [[s.centre + s.dir * 0.5, s.axis, 0, 1.0]]
 		Kind.CLUTCH, Kind.GEARSHIFT:
@@ -159,6 +164,7 @@ static func json(type: String, centre: Vector3, dir: Vector3) -> Dictionary:
 			"top": JsonText.r4(centre.y + half.y)},
 	}
 	if up: d.up = true
+	if dir.y < 0: d.down = true
 	return d
 
 
@@ -186,6 +192,8 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 			if n.y == 0 or (kind == Kind.CRANK and target and n.y > 0): dir = n
 			elif kind == Kind.WINDMILL or n.y < 0: return {}
 			else: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
+		Kind.BEARING, Kind.PISTON:  # carries a shaft on, else faces the blocks clicked
+			dir = n * (1.0 if (end != null) == (turn % 2 == 0) else -1.0)
 		Kind.BRIDGE, Kind.LIFT:  # away from the wall clicked, else by R
 			if end != null: dir = n * (1.0 if turn % 2 == 0 else -1.0)
 			elif n.y == 0: dir = Vector3.UP.cross(n)
