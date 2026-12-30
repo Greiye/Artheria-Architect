@@ -155,7 +155,8 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   one door, light, timer or latch count as OR. An unlinked torch stays lit.
 - **Adjust:** click a gate to invert it (AND becomes NAND), or a timed part to
   change its time; Shift+click inverts a timed part.
-- **Use:** click a lever or button. In Play, E works the nearest one.
+- **Use:** click a lever or button. In Play, E works the nearest one. A swing door with no
+  link opens by hand; a linked one only follows its signal.
 - Parts need a wall, floor or piece to hold on to and go when it goes. Doors
   never shut on the player or the pawn.
 - `machines/logic_sim.gd` runs 20 steps a second with one step of delay
@@ -341,7 +342,11 @@ Known slice-1 simplifications vs the JS core:
   greedily merge coplanar faces; in Play each chunk has a static trimesh collider.
 - Small surface props (candle, mug, books, plant) export `pickupable` metadata
   and retain it through saves. Click **Play** to enter the seed-house demo:
-  WASD moves, Shift sprints, Space jumps, and E picks up/drops a nearby prop.
+  WASD moves, Shift sprints, Space jumps, and E does what the button on screen says:
+  open or close a door, work a lever, pick up or drop a nearby prop.
+  Every door and open door of the Build tab swings (`demo/play_doors.gd`), away from
+  the player and never shut on them; the pawn still walks through shut ones.
+  The player is KORI (`demo/kori.gd`), the model Artheria: Delver uses.
   Pickups work within 2 m; drop while standing. Esc returns to the builder
   and restores the pre-play layout.
 - Performance design: one merged mesh per 32 m chunk, cell faces culled

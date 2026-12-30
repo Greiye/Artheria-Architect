@@ -32,6 +32,7 @@ var rooms := RoomView.new()
 var picker := Picker.new()
 var machines := Machines.new(self)
 var pawn := Pawn.new(self)
+var doors := PlayDoors.new()
 var player := Player.new(self)
 var sites := SiteTools.new(self)
 var liquid_tools := LiquidTools.new(self)
@@ -48,7 +49,7 @@ var _links: Array = []
 
 
 func _ready() -> void:
-	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, player,
+	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, doors, player,
 			sites, weather, liquid_tools, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)

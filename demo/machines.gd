@@ -336,8 +336,8 @@ func _misfit(part: Dictionary) -> String:
 	return "Something is in the way." if m.world.mounted(part) else "This part needs a wall, floor or other rotating part to hold on to."
 
 
-func use(id: int) -> bool:
-	if not super(id):
+func use(id: int, from := Vector3.INF) -> bool:
+	if not super(id, from):
 		return false
 	m.say("Used %s." % _name(id))
 	return true
@@ -447,13 +447,33 @@ func _adjust(id: int, shift: bool) -> void:
 	m.changed()
 
 
-## Play mode: work the nearest lever or button within reach of a point.
-func use_nearest(from: Vector3) -> bool:
+## Play mode: the nearest lever, button, chest, crank or free door within reach of a
+## point: [id, metres], id 0 when there is none.
+func nearest(from: Vector3, reach: float) -> Array:
 	var best := 0
-	var reach := 1.8
 	for id in _link_points:
 		var d := _link_points[id].distance_to(from)
-		if d < reach and _usable(id):
+		if d < reach and (_usable(id) or sim.swings_by_hand(id)):
 			reach = d
 			best = id
-	return best != 0 and use(best)
+	return [best, reach]
+
+
+## What using a part does, for the button in Play.
+func use_text(id: int) -> String:
+	var def := _def(id)
+	match def.kind:
+		Part.DOOR: return "Close door" if sim.opens(id) else "Open door"
+		Part.LEVER: return "Pull lever"
+		Part.BUTTON: return "Press button"
+		Part.CHEST: return "Close chest" if sim.signal_of(id) else "Open chest"
+	return "Turn %s" % def.name.to_lower()
+
+
+## Is a door that only a signal moves within reach?
+func signal_door_near(from: Vector3, reach: float) -> bool:
+	for id in _link_points:
+		if _link_points[id].distance_to(from) < reach and _def(id) != null and _def(id).kind == Part.DOOR \
+				and not sim.swings_by_hand(id):
+			return true
+	return false

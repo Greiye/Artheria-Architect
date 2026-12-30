@@ -196,7 +196,24 @@ static func _doors(t: TestRun) -> void:
 	s.set_night(true)
 	_run_for(s, 0.1)
 	t.check(s.light_on(torch), "lights: a night sensor lights the torch")
-	t.check(not s.use(door) and not s.use(plate) and not s.use(999), "use: only levers and buttons")
+	t.check(not s.use(door) and not s.use(plate) and not s.use(999), "use: not a linked door, a plate or nothing")
+
+	var loose := _add(w, "mech_door")
+	s = LogicSim.new(w, true, s)
+	t.check(s.swings_by_hand(loose) and not s.swings_by_hand(door) and s.use(loose), "doors: without a link, by hand")
+	_run_for(s, 2)
+	t.check(s.openness(loose) == 1 and not s.shut_doors().has(loose), "doors: opened by hand, it stays open")
+	s = LogicSim.new(w, true, s)
+	_run_for(s, 2)
+	t.check(s.openness(loose) == 1, "doors: also after an edit")
+	s.use(loose)
+	_run_for(s, 2)
+	t.check(s.openness(loose) == 0, "doors: shut by hand")
+	s.use(loose)
+	_run_for(s, 2)
+	s.let_go()
+	_run_for(s, 2)
+	t.check(s.openness(loose) == 0, "doors: let go, back to how it was")
 
 
 static func _editing(t: TestRun) -> void:
