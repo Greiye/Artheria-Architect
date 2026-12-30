@@ -1,9 +1,9 @@
 [gd_resource type="ShaderMaterial" format=3]
 
 [ext_resource type="Shader" path="res://demo/shaders/building.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://assets/textures/delta_atlas.png" id="2"]
+[ext_resource type="TextureLayered" path="res://assets/textures/painted.webp" id="2"]
 
 [resource]
 shader = ExtResource("1")
-shader_parameter/atlas = ExtResource("2")
-shader_parameter/atlas_on = 1.0
+shader_parameter/painted = ExtResource("2")
+shader_parameter/textured = 1.0

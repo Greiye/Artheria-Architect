@@ -20,7 +20,7 @@ var _trees_for := -1
 func _init() -> void:
 	position.y = SINK
 	material.shader = preload("shaders/terrain.gdshader")
-	material.set_shader_parameter("surfaces", Surfaces.SHEET)
+	material.set_shader_parameter("painted", preload("res://assets/textures/painted.webp"))
 	_ring.mesh = ImmediateMesh.new()
 	_ring.visible = false
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
