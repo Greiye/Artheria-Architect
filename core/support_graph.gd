@@ -51,9 +51,11 @@ class PieceNode:
 	var box: AABB
 	## Stretched and at an angle: too little of its box is solid to go by that.
 	var slanted := false
+	var paint: Variant  # hex or null
 
 	func _init(p_def_id: String, p_mat: String, p_pos: Vector3, p_yaw := 0.0, p_pitch := 0, p_roll := 0,
-			p_size := Vector3.ZERO) -> void:
+			p_size := Vector3.ZERO, p_paint: Variant = null) -> void:
+		paint = p_paint
 		def_id = p_def_id
 		mat = p_mat
 		pos = p_pos
@@ -68,7 +70,7 @@ class PieceNode:
 		slanted = stretched() and box.get_volume() > size.x * size.y * size.z * 1.05
 
 	func moved(by: Vector3) -> PieceNode:
-		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, size)
+		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, size, paint)
 
 	func corners() -> Array:
 		var h := size / 2

@@ -57,7 +57,8 @@ func show_turned(turn: Basis, centre: Vector3, size: Vector3, ok: bool) -> void:
 	_show(_boxes, ok)
 
 
-func show_decor(type: String, pos: Vector3, yaw: float, ok: bool) -> void:
+func show_decor(type: String, pos: Vector3, yaw: float, ok: bool, face := "") -> void:
+	type = PropRenderer.look_of(type, face)
 	if _decor_type != type:
 		_decor_type = type
 		PropRenderer.fill(_decor, type, _tinted)

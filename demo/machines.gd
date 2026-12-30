@@ -88,13 +88,12 @@ func apply_cut() -> void:
 func like_floor(parent: Node3D, _id: int, box: AABB, around: AABB) -> void:
 	var color := Color(0.42, 0.52, 0.30)  # bare ground
 	var tile := BuilderCatalog.tile_for_material("plaster")
-	var cell := MachineTable.floor_cell(m.world, around)
-	if cell != null:
-		var css: String = cell.paint if cell.paint is String else Catalog.materials[cell.mat].color
-		tile = BuilderCatalog.tile_for_color(css) if cell.paint is String else BuilderCatalog.tile_for_material(cell.mat)
-		color = BuilderCatalog.color(css, Color.WHITE)
+	var look := [color, Vector2(tile, BuilderCatalog.TILE_LUM[tile])]
+	var on := MachineTable.surface_at(m.world, around)
+	if not on.is_empty():
+		look = BuilderCatalog.look(on[0], on[1])
 	var data := MeshData.new()
-	data.box(box, color, Vector2(tile, BuilderCatalog.TILE_LUM[tile]))
+	data.box(box, look[0], look[1])
 	var node := MeshInstance3D.new()
 	node.mesh = data.to_mesh()
 	node.material_override = ChunkRenderer.material
@@ -200,7 +199,14 @@ func _name(id: int) -> String:
 ## A rotating part goes on the half-metre grid and snaps to the one it is clicked on.
 func _rotating_target(hit: Picker.Hit) -> Array:
 	var on: Variant = m.world.decor_by_id(hit.decor_id) if hit.decor_id > 0 else null
-	var part := RotationParts.place(m.tools.id, hit.point, hit.normal, m.tools.quarter_turns(),
+	var point := hit.point
+	var normal := hit.normal
+	if m.tools.overhead and normal.y > 0.5 and on == null:
+		var above := BuilderOps.ceiling_above(m.world, point)
+		if above < INF:
+			point.y = above
+			normal = Vector3.DOWN
+	var part := RotationParts.place(m.tools.id, point, normal, m.tools.quarter_turns(),
 			on if RotationParts.is_part(DecorShape.type_of(on)) else {})
 	if part.is_empty():
 		return [part, false]
@@ -226,32 +232,45 @@ func _trapdoor_target(hit: Picker.Hit) -> Array:
 	return [part, _why_not == ""]
 
 
-## The part in hand where the cursor is: flat on a wall's face, or standing with the
-## R rotation. [entry, whether it fits]
+## The part in hand where the cursor is, turned to suit the floor, wall or ceiling there.
+## [entry, whether it fits]
 func _target(hit: Picker.Hit) -> Array:
 	var def := MachineCatalog.parts[m.tools.id]
 	if def.kind == Part.ROTATING:
 		return _rotating_target(hit)
 	if def.kind == Part.TRAPDOOR:
 		return _trapdoor_target(hit)
-	var on_wall := absf(hit.normal.y) < 0.5
-	var snap := 0.5 if def.moves or m.tools.id in ["trap_spikes", "trap_shock"] else 0.25
+	var face := "wall" if absf(hit.normal.y) < 0.5 else "ceiling" if hit.normal.y < 0 else "floor"
+	var tiles := m.tools.id in ["trap_spikes", "trap_shock"]
+	var snap := 0.5 if def.moves or tiles else 0.25
 	var pos := hit.point.snapped(Vector3(snap, 0, snap))
-	var part: Dictionary
-	if on_wall:
+	var yaw := m.tools.quarter_turns() * PI / 2 if def.kind in [Part.TRAP, Part.TRIPWIRE, Part.ELECTRIC] else m.tools.yaw()
+	_why_not = ""
+	if face == "wall":
+		yaw = atan2(hit.normal.x, hit.normal.z)
 		if absf(hit.normal.z) > 0.5:
 			pos.z = hit.point.z
 		else:
 			pos.x = hit.point.x
 		var before := hit.point + hit.normal * 0.1
-		pos.y = maxf(m.world.terrain.height_at(before.x, before.z), snappedf(hit.point.y, 0.25) - def.size.y / 2)
-		part = MachineCatalog.part_json(m.tools.id, pos, atan2(hit.normal.x, hit.normal.z), true)
-	else:
+		var half := (def.size.z if tiles else def.size.y) / 2
+		pos.y = maxf(m.world.terrain.height_at(before.x, before.z) + half, snappedf(hit.point.y, snap))
+	elif face == "floor":
 		if hit.ground:
 			pos.y = m.world.terrain.height_at(pos.x, pos.z)
-		part = MachineCatalog.part_json(m.tools.id, pos + m.tools.nudge,
-				m.tools.quarter_turns() * PI / 2 if def.kind in [Part.TRAP, Part.TRIPWIRE, Part.ELECTRIC] else m.tools.yaw())
-	var fits := not (on_wall and def.floor_only) and hit.normal.y > -0.5 and m.world.mounted(part)
+		if m.tools.overhead and not def.floor_only:
+			var above := BuilderOps.ceiling_above(m.world, pos)
+			if above < INF:
+				face = "ceiling"
+				pos.y = above
+			else:
+				_why_not = BuildTools.NO_CEILING
+		pos += m.tools.nudge
+	if def.floor_only and face != "floor":
+		_why_not = "This part only works on a floor."
+	var part := MachineCatalog.part_json(m.tools.id, pos, yaw) if def.floor_only \
+			else MachineCatalog.face_json(m.tools.id, pos, face, yaw)
+	var fits := _why_not == "" and m.world.mounted(part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	for d: Variant in m.world.decor:
 		if not fits or MachineCatalog.def_of(d) == null:
@@ -321,8 +340,8 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 			m.tools.nudge = Vector3.ZERO
 			m.changed()
 		else:
-			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else _why_not if m.tools.id == "trap_trapdoor" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
-					else "This part needs a wall or floor behind it and free space.")
+			m.say(_misfit(target[0]) if RotationParts.is_part(m.tools.id) else _why_not if _why_not != "" else "This part stands on the floor and needs free space." if MachineCatalog.parts[m.tools.id].floor_only
+					else "This part needs a floor, wall or ceiling to hold on to and free space.")
 	elif tool == Kind.USE:
 		use(id)
 	elif id > 0:

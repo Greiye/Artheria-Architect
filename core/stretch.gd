@@ -105,7 +105,7 @@ static func target(world: BuildWorld, key: int, decor_id := 0) -> Target:
 ## The piece a target stands for.
 static func piece(world: BuildWorld, t: Target) -> SupportGraph.PieceNode:
 	var p := world.pieces[NodeKey.piece_id(t.key)]
-	return SupportGraph.PieceNode.new(p.def_id, p.mat, t.at.origin, p.yaw, p.pitch_steps, p.roll_steps, t.size)
+	return SupportGraph.PieceNode.new(p.def_id, p.mat, t.at.origin, p.yaw, p.pitch_steps, p.roll_steps, t.size, p.paint)
 
 
 ## The decor entry a target stands for.

@@ -8,6 +8,7 @@ static func run(t: TestRun) -> void:
 	_saves(t)
 	_shafts(t)
 	_exports(t)
+	_painted(t)
 
 
 static func _to(w: BuildWorld, id: int, axis: int, way: int, length: float) -> String:
@@ -172,3 +173,25 @@ static func _exports(t: TestRun) -> void:
 	works.step(0.1, PackedInt64Array(), PackedVector3Array())
 	t.check(absf(works.turning.speed_of(far)) == 24, "stretch: an exported shaft reaches its cog in a game")
 	works.free()
+
+
+## Paint and length are kept apart: changing one leaves the other.
+static func _painted(t: TestRun) -> void:
+	var w := BuildWorld.new()
+	w.place_piece("pole", "wood", Vector3(0, 1, 0))
+	w.paint([NodeKey.piece(1)], "#ff0000")
+	_to(w, 1, 1, 1, 4)
+	var kept := func(p: BuildWorld.PieceNode) -> bool: return p.paint == "#ff0000" and p.size.y == 4
+	t.check(kept.call(w.pieces[1]), "stretch: keeps the paint")
+	w.paint([NodeKey.piece(1)], null)
+	w.paint([NodeKey.piece(1)], "#ff0000")
+	t.check(kept.call(w.pieces[1]), "stretch: paint keeps the length")
+	w.replace_material([NodeKey.piece(1)], "iron")
+	t.check(kept.call(w.pieces[1]) and kept.call(w.pieces[1].moved(Vector3.RIGHT)), "stretch: another material keeps both")
+	var again := BuildWorld.new()
+	again.load_save(w.serialize())
+	t.check(kept.call(again.pieces[1]), "stretch: saved with both")
+	var id := _shaft(w, "mech_shaft", Vector3(4.25, 0.25, 0.25))
+	w.set_decor_field(id, "paint", "#ff0000")
+	w.stretch(Stretch.target(w, 0, id).to(0, 1, 3))
+	t.check(w.decor_by_id(id).get("paint") == "#ff0000", "stretch: a painted shaft too")
