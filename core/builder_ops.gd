@@ -15,6 +15,8 @@ static func cost(world: BuildWorld) -> int:
 		var part := MachineCatalog.def_of(d)
 		var def := DecorShape.def_of(d)
 		total += roundi(part.price * RotationParts.share(d)) if part != null else def.price if def != null else 0
+		if DecorShape.type_of(d) == "mech_hub":
+			total += RotationParts.sail_count(d) * MachineCatalog.parts["mech_sail"].price
 	for roof in world.roof_defs():
 		total += ceili(roof.area() * 1.5)  # same rate as the roof 45 tile
 	return total

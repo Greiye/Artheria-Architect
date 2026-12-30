@@ -21,9 +21,9 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
-			_surfaces, _liquids, _rotating, _traps, _works, _vault, _wires, _sets_parts, _castle, _flow, _crane_yard,
-			_ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _budget,
-			_saves]:
+			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
+			_flow, _crane_yard, _ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors,
+			_climbs, _budget, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -712,6 +712,46 @@ func _liquids() -> void:
 	t.check(wet.is_empty(), "liquid block: one undo step")
 
 
+func _wind_and_water() -> void:
+	_empty({"pitch": 0.1, "yaw": 0.0, "dist": 16.0, "target": Vector3(0, 4, 0)})
+	m.world.place(BuilderOps.wall_run_keys(-12, -1, 12, -1, 0, 18, false), "stone")
+	m.changed()
+	m.tools.pick(Kind.PART, "mech_hub")
+	await _click(Vector3(0.25, 5.25, 0))
+	t.check(m.world.decor.size() == 1, "sails: a hub goes on a wall")
+	if m.world.decor.is_empty():
+		return
+	var id: int = m.world.decor[0].id
+	var middle := RotationParts.shape_of(m.world.decor[0]).centre + Vector3(0, 0, 0.25)
+	var sails := func() -> Array[int]: return RotationParts.sails_of(m.world.decor_by_id(id))
+	m.tools.pick(Kind.PART, "mech_sail")
+	await _click(Vector3(-4, 2.25, 0))
+	t.check(m.ui.hint.text == "Sails go on a windmill hub.", "sails: a click beside the hub says where they go")
+	await _click(middle)
+	await _click(middle)
+	t.check(sails.call() == [1, 1], "sails: a click on the hub adds an arm")
+	await _click(middle + Vector3(0, 1, 0))
+	t.check(sails.call() == [2, 1], "sails: a click on a sail makes an arm longer")
+	t.check(m.machines.turning.net_of(id).power == 36, "sails: three give 36 power")
+	await _hold(KEY_SHIFT, true)
+	await _click(middle)
+	await _hold(KEY_SHIFT, false)
+	t.check(sails.call() == [1, 1], "sails: Shift+click takes one off")
+	await _key(KEY_Z, true)
+	t.check(sails.call() == [2, 1], "sails: Ctrl+Z puts it back")
+
+	var wheel := m.world.place_decor(RotationParts.json("mech_water_wheel", Vector3(3.25, 0.75, 0.25), Vector3.BACK))
+	m.changed()
+	var speed := func() -> float: return m.machines.turning.speed_of(wheel)
+	t.check(speed.call() == 0, "water wheel: still when dry")
+	m.world.pour_liquid([NodeKey.cell(6, 0, 0)], 0)
+	m.changed()
+	t.check(speed.call() == 6, "water wheel: water poured under it sets it going")
+	m.world.drain_liquid(NodeKey.cell(6, 0, 0))
+	m.changed()
+	t.check(speed.call() == 0, "water wheel: drained, it stops")
+
+
 func _rotating() -> void:
 	m.segment = 0
 	m.open_scene("mill")
@@ -1079,18 +1119,30 @@ func _flow() -> void:
 	t.check(m.machines.flow.ids.size() == 2, "pipes: undo takes one away")
 
 	m.open_scene("cistern")
+	# A water wheel with its lowest paddles in the top of the well.
+	var top_cell := Vector3i(-7, 20, 0)
+	while not m.world.liquids.cells.has(NodeKey.cell(top_cell.x, top_cell.y, top_cell.z)):
+		top_cell.y -= 1
+	var wheel := m.world.place_decor(RotationParts.json("mech_water_wheel", FlowParts.middle(top_cell + Vector3i.UP), Vector3.BACK))
+	m.changed()
 	await _frames(2)
 	var before := TestRun.canon(m.world.serialize())
 	m.player.start = Vector3(-1, 3, 4)
 	m.player.toggle()
 	await _frames(2)
 	t.check(m.pools.pools.size() == 3 and m.liquids.triangles() == 0, "pools: Play draws those with pipes by themselves")
+	t.check(m.machines.turning.speed_of(wheel) != 0, "pools: a water wheel in the well turns")
 	var in_well := Vector3(-3.5, 0.5, 0)  # looked at over 3 m, deeper than the well
 	var deep: float = m.pools.touching(in_well, 3).get("depth", 0.0)
 	await _frames(600)
 	var now: float = m.pools.touching(in_well, 3).get("depth", 0.0)
 	t.check(deep > 1.5 and now < deep - 0.2, "pools: the well sinks around whoever stands in it (%.2f to %.2f)" % [deep, now])
+	for pool in m.pools.pools:
+		pool.vessel.take(pool.vessel.volume / 2)
+	await _frames(2)
+	t.check(m.machines.turning.speed_of(wheel) == 0, "pools: it stops when the water sinks below it")
 	m.player.toggle()
+	t.check(m.machines.turning.speed_of(wheel) != 0, "pools: and turns again after Play")
 	await _frames(2)
 	t.check(m.pools.pools.is_empty() and m.liquids.triangles() > 0 and TestRun.canon(m.world.serialize()) == before,
 			"pools: leaving Play puts them back")

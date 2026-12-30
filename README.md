@@ -334,10 +334,11 @@ a windmill and a treadwheel that grind grain.
 
 | Group | Parts |
 |---|---|
-| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub) |
+| Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub), windmill hub and sails, small and large water wheel |
 | Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
 | Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
 | Use power | Millstone, saw bench, press, mixer |
+| Show | Speed gauge, load gauge |
 
 - **Place:** parts sit on a 0.5 m grid and hold on to each other, so click the end
   of a shaft to extend it in mid-air. R turns a part.
@@ -362,6 +363,30 @@ a windmill and a treadwheel that grind grain.
 - `machines/rotation_parts.gd` has the part table and placement, `machines/rotation_sim.gd`
   solves a network only when something in it changes, and `machines/rotation_view.gd`
   spins everything on the GPU.
+
+### Wind, water and gauges
+
+**Machines > Sources**. Open **Examples > Water mill**.
+
+- **Your own windmill:** put a hub on a wall, then pick **Sail**. Click the hub for another arm
+  (up to 8), or a sail to make the arms longer (up to 4 m). Shift+click takes one off. Each
+  sail adds 12 power, so 8 match the ready-made windmill.
+- **Wind:** normal 5 m above the ground, up to half as strong again at 10 m, and down to a
+  quarter behind a wall. It changes speed and power together, in steps of 25%.
+- **Water wheels:** liquids stand still, so what counts is where they touch the paddles.
+
+| Liquid at | Small wheel | Large wheel |
+|---|---|---|
+| The lowest paddles, axle dry (a stream) | 6 rpm, 24 power | 4 rpm, 64 power |
+| One side, at axle height or above (a fall) | 12 rpm, 48 power | 8 rpm, 128 power |
+| As high on both sides, or none | Still | Still |
+
+  A fall decides which way the wheel turns; **Adjust** reverses one in a stream. Acid works like
+  water, lava pushes three quarters as hard.
+- **Gauges** sit in a drive train like a shaft. The red on a load gauge means overloaded.
+- Saves: `mech_hub` (`sails`: how many on each arm), `mech_water_wheel`, `mech_large_water_wheel`,
+  `mech_speed_gauge`, `mech_load_gauge`. Exports add `drive`, the wind or water worked out.
+- `machines/natural_power.gd` holds the rules.
 
 ## Electricity: dynamo, cables, shock floors and turrets
 

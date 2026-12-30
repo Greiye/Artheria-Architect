@@ -25,6 +25,7 @@ var links: Array = []
 ## By part: how far it reaches, when that was worked out on export. Metres to the first
 ## obstacle for a dart, a flame or a wire, a trap's head, or the rise of a lift.
 var reaches: Dictionary[int, float] = {}
+var drives: Dictionary[int, float] = {}  ## the same for wind and water, see NaturalPower
 var swings: Dictionary[int, float] = {}  ## the same for how far a blade swings, in radians
 
 
@@ -42,6 +43,11 @@ func touches_anything(_box: AABB) -> bool:
 
 ## Height of the ground outside the building.
 func ground_at(_x: float, _z: float) -> float:
+	return 0.0
+
+
+## How hard the liquid at this point pushes a water wheel. 0 where there is none.
+func push_at(_at: Vector3) -> float:
 	return 0.0
 
 

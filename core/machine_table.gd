@@ -33,7 +33,10 @@ static func bake(world: BuildWorld) -> Dictionary:
 				part["floor"] = _floor_color(world, box)
 	if parts.is_empty():
 		return {}
-	var turning := RotationSim.new(world.decor, world.links)
+	var turning := RotationSim.new(world.decor, world.links, null, world)
+	for part in turning.ids.size():
+		if NaturalPower.is_natural(turning.shapes[part].kind):
+			known[turning.ids[part]]["drive"] = turning.drive_of(turning.ids[part])
 	for t in MechTraps.new(turning, world).traps:
 		known[t.id]["reach"] = JsonText.r4(t.reach)
 		if t.shape.kind == RotationParts.Kind.BLADE:

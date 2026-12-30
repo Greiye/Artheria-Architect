@@ -48,6 +48,8 @@ func stop() -> void:
 		for node: Node in pool.meshes.values():
 			node.queue_free()
 	pools.clear()
+	m.world.moving.clear()
+	m.machines.turning.feel(m.world)
 	m.machines.flow.stop()
 	m.machines.goods.clear()
 	m.liquids.put_back()
@@ -70,7 +72,11 @@ func _redraw(pool: Pool) -> void:
 	var up_to := vessel.layer() if vessel.volume > 0 else -1
 	if skin != pool.skin or up_to != pool.up_to:
 		for i in pool.layers.size():
-			pool.wet.edit(pool.layers[i], skin if i <= up_to else Liquids.NONE, {})
+			var here := skin if i <= up_to else Liquids.NONE
+			pool.wet.edit(pool.layers[i], here, {})
+			for k: int in pool.layers[i]:
+				m.world.moving[k] = here
+		m.machines.turning.feel(m.world)  # water wheels
 		if skin != pool.skin and skin != Liquids.NONE:
 			pool.material = LiquidRenderer.material(skin).duplicate()
 		pool.skin = skin

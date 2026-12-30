@@ -44,6 +44,7 @@ var _edges: Array[Array] = []       # rotor -> [[to, ratio, gate part or -1, cog
 var _group := PackedInt32Array()    # rotor -> group: everything that could ever be connected
 var _groups: Array[PackedInt32Array] = []
 var _dirty := {}                    # groups to solve
+var _drive := PackedFloat64Array()  # share of its speed and power that wind or water gives a source
 var _reverse := PackedByteArray()   # source turns the other way
 var _on := PackedByteArray()        # source is running, or clutch/gearshift has a signal
 var _due := {}                      # crank part -> time it stops
@@ -62,7 +63,8 @@ var _logic_seen := -1
 
 
 ## world.decor and world.links. previous: the sim before an edit, so nothing jumps.
-func _init(decor: Array, links: Array = [], previous: RotationSim = null) -> void:
+## site: where wind and water are felt; without one they have their normal strength.
+func _init(decor: Array, links: Array = [], previous: RotationSim = null, site: MachineSite = null) -> void:
 	if previous: time = previous.time
 	for d: Variant in decor:
 		if not (d is Dictionary and d.has("id") and RotationParts.is_part(d.get("type"))): continue
@@ -79,9 +81,10 @@ func _init(decor: Array, links: Array = [], previous: RotationSim = null) -> voi
 		_least.append(JsonText.num(d.get("rpm")))
 		_speed.append(RotationParts.drive_of(d, "rpm"))
 		_power.append(RotationParts.drive_of(d, "power"))
+		_drive.append(NaturalPower.drive(site, id, s, _reverse[part] == 1))
 		var hand := s.kind == RotationParts.Kind.WORKER or s.kind == RotationParts.Kind.WALKER
 		if hand and links.any(func(l: MachineSite.LogicLink) -> bool: return l.to == id and l.port == ""): _linked[part] = true
-		var on := s.kind == RotationParts.Kind.WINDMILL or hand and not _linked.has(part)
+		var on := NaturalPower.is_natural(s.kind) or hand and not _linked.has(part)
 		var was: int = previous._index.get(id, -1) if previous else -1
 		if was >= 0 and previous.shapes[was].kind != s.kind: was = -1
 		if was >= 0:
@@ -257,7 +260,7 @@ func _solve(group: PackedInt32Array) -> void:
 			want /= ratio[r]
 			if drive != 0.0 and signf(want) != signf(drive): _jam(net, "fight", r)
 			if absf(want) > absf(drive): drive = want
-			net.power += _power[part_of[r]]
+			net.power += _given(part_of[r])
 		var fastest := members[0]
 		for r in members:
 			net.load += RotationParts.PARTS[shapes[part_of[r]].type].get("load", 0.0) * absf(drive * ratio[r])
@@ -280,7 +283,27 @@ func _asked(rotor: int) -> float:
 	var part := part_of[rotor]
 	var s := shapes[part]
 	if not (_on[part] and RotationParts.is_source(s.kind)): return 0.0
-	return _speed[part] * s.dir[s.axis] * (-1.0 if _reverse[part] else 1.0)
+	if s.kind == RotationParts.Kind.HUB and s.sails.is_empty(): return 0.0
+	return _speed[part] * _drive[part] * s.dir[s.axis] * (-1.0 if _reverse[part] else 1.0)
+
+
+## Power grows with the speed, so stronger wind never overloads what turned before.
+func _given(part: int) -> float:
+	var s := shapes[part]
+	var power := _power[part] * absf(_drive[part])
+	if s.kind != RotationParts.Kind.HUB: return power
+	return power * s.sails.reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+
+
+## Blocks, ground or liquid changed around the machines.
+func feel(site: MachineSite) -> void:
+	for part in ids.size():
+		if not NaturalPower.is_natural(shapes[part].kind): continue
+		var now := NaturalPower.drive(site, ids[part], shapes[part], _reverse[part] == 1)
+		if now == _drive[part]: continue
+		_drive[part] = now
+		_dirty[_group[first[part]]] = true
+	_solve_dirty()
 
 
 func _set_speed(rotor: int, speed: float, net: Net) -> void:
@@ -373,6 +396,11 @@ func angle(rotor: int) -> float:
 	return phase[rotor] + rpm[rotor] * RATE * time
 
 
+## Share of its normal speed that wind or water gives a source; below 0 turns it round.
+func drive_of(id: int) -> float:
+	return _drive[_index[id]] if _index.has(id) else 0.0
+
+
 ## side 1 is the + end of a clutch or gearshift.
 func speed_of(id: int, side := 0) -> float:
 	return rpm[first[_index[id]] + side] if _index.has(id) else 0.0
@@ -399,6 +427,7 @@ func describe(id: int) -> String:
 		return "%s: %s." % [title, "walking" if _on[part] else "resting until the signal comes"]
 	if shapes[part].kind == RotationParts.Kind.WORKER and not _on[part]:
 		return "%s: resting until the signal comes." % title
+	var note := " " + NaturalPower.note(shapes[part], _drive[part]) if NaturalPower.is_natural(shapes[part].kind) else ""
 	match net.state:
 		State.OVERLOADED: return "%s: overloaded, needs %d power and has %d." % [title, ceili(net.load), int(net.power)]
 		State.JAMMED:
@@ -406,5 +435,5 @@ func describe(id: int) -> String:
 				"loop": "Parts in this loop need two different speeds.",
 				"fight": "Two sources turn against each other. Reverse one with Adjust.",
 				"fast": "A part would pass %d rpm." % int(MAX_RPM)}[net.why]]
-	if net.power == 0.0: return "%s: still. Nothing is driving it." % title
-	return "%s: %s rpm, using %d of %d power." % [title, String.num(absf(speed_of(id)), 1), ceili(net.load), int(net.power)]
+	if net.power == 0.0: return "%s: still.%s" % [title, note if note != "" else " Nothing is driving it."]
+	return "%s: %s rpm, using %d of %d power.%s" % [title, String.num(absf(speed_of(id)), 1), ceili(net.load), int(net.power), note]

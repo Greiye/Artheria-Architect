@@ -46,6 +46,9 @@ var roofs: Array = []:
 				_roof_defs[i] = r
 ## Still liquid. It bears nothing, so it is not part of the support graph.
 var liquids := Liquids.new()
+## In Play, the skin in each cell of the pools that pipes reach, NONE where it is dry now.
+## LivePools fills it; it is not saved.
+var moving: Dictionary[int, int] = {}
 ## Decay and overgrowth on the surfaces.
 var weathering := Weathering.new()
 ## Doorways the building made by itself, see Reactions.
@@ -316,6 +319,16 @@ func liquid_fill(at: Vector3i) -> Array[int]:
 		return open_to_liquid(k, dir) and not _piece_between(k, k + Liquids.STEPS[dir]))
 
 
+## For water wheels: how well the liquid here pushes, 0 when there is none.
+func push_at(at: Vector3) -> float:
+	var c := Vector3i((at / Catalog.CELL).floor())
+	if not Liquids.in_range(c):
+		return 0.0
+	var k := NodeKey.cell(c.x, c.y, c.z)
+	var skin: int = moving.get(k, liquids.cells.get(k, Liquids.NONE))
+	return 0.0 if skin == Liquids.NONE else Liquids.SKINS[skin].push
+
+
 ## Put liquid in these cells; those taken by blocks or ground are skipped. Returns
 ## how many changed.
 func pour_liquid(keys: Array, skin: int) -> int:
@@ -476,6 +489,17 @@ func set_decor_fields(ids: Array, key: String, value: Variant) -> bool:
 		decor[i] = _with_field(decor[i], key, value)
 	_commit()
 	return true
+
+
+## Another entry in the place of this one. It keeps the id.
+func replace_decor(id: int, entry: Dictionary) -> void:
+	var i := decor_index(id)
+	if i < 0:
+		return
+	entry["id"] = id
+	_begin()
+	decor[i] = entry
+	_commit()
 
 
 ## For RoomSettings.set_value. Entries that change must be new ones.
