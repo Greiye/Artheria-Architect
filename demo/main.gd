@@ -2,11 +2,12 @@
 ## draws it, the tools and the UI. Every edit ends in changed().
 ##
 ## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
-## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
+## C cutaway, Shift+PgUp/PgDn storey up/down while it is on, X makes an automatic doorway plain, F flip,
+## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
-## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
+## --zoom=N --walls-down --cutaway --rooms --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
 
@@ -39,6 +40,7 @@ var liquid_tools := LiquidTools.new(self)
 var weather := WeatherTools.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
+var cutaway := CutView.new(self)
 var ui := BuilderUi.new(self)
 var hidden: HiddenRoomTool  ## made in _ready: its switch goes into the UI
 var moods: RoomMoods  ## the same
@@ -46,11 +48,12 @@ var moods: RoomMoods  ## the same
 # What the decor nodes were made for; entries are replaced, never changed.
 var _decor: Array = []
 var _links: Array = []
+var _selected: Rooms.Room
 
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, doors, player,
-			sites, weather, liquid_tools, tools, reactions, ui]:
+			sites, weather, liquid_tools, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -60,6 +63,11 @@ func _ready() -> void:
 	moods.edited.connect(changed)
 	add_child(moods)
 	picker.sync(world)
+	picker.heed(cutaway.cut)
+	rooms.cut = cutaway.cut
+	cutaway.moved.connect(_apply_cutaway)
+	cutaway.room_changed.connect(rooms.redraw)
+	ui.room_panel.room_selected.connect(_room_selected)
 
 	var args := {}
 	for arg in OS.get_cmdline_user_args():
@@ -70,6 +78,8 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("cut_y", minf(cut(), 1e6))
 	rooms.hide_above = cut()
 	hidden.set_cut(cut())
+	if args.has("--cutaway"):
+		ui.cutaway_button.button_pressed = true
 	if args.has("--rooms"):
 		ui.rooms_button.button_pressed = true
 	if args.has("--tab"):
@@ -118,6 +128,7 @@ func changed() -> void:
 	rooms.refresh(world)
 	hidden.setup(world, machines.sim)
 	moods.setup(world)
+	moods.view.apply_cut(cutaway.cut)
 	ui.refresh_stats()
 	ui.refresh_segment()
 
@@ -177,6 +188,21 @@ func set_walls_down(on: bool) -> void:
 	rooms.hide_above = cut()
 	hidden.set_cut(cut())
 	changed()
+	cutaway.update()
+
+
+## Meshes ask in their shader; these are asked here.
+func _apply_cutaway() -> void:
+	machines.apply_cut()
+	flames.apply_cut(cutaway.cut)
+	moods.view.apply_cut(cutaway.cut)
+
+
+# Only a click: after an edit the selected room is selected again.
+func _room_selected(room: Rooms.Room) -> void:
+	if room != null and RoomPanel.same_room(_selected, [room] as Array[Rooms.Room]) == null:
+		cutaway.go_to(room)
+	_selected = room
 
 
 func is_night() -> bool:
@@ -186,7 +212,7 @@ func is_night() -> bool:
 func advance_segment() -> void:
 	segment = posmod(segment + 1, Stations.SEGMENTS_PER_DAY)
 	day.set_segment(segment)
-	flames.light_up(segment, machines.sim)
+	flames.light_up(segment, machines.sim, cutaway.cut)
 	pawn.note_input()
 	pawn.seek()
 	ui.refresh_segment()
@@ -338,6 +364,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			match e.keycode:
 				KEY_Z: undo()
 				KEY_Y: redo()
+			return
+		if e.keycode == KEY_C:
+			ui.cutaway_button.button_pressed = not cutaway.on
+			return
+		if cutaway.on and e.shift_pressed and e.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+			if not cutaway.climb(1 if e.keycode == KEY_PAGEUP else -1):
+				say("No storey further %s." % ("up" if e.keycode == KEY_PAGEUP else "down"))
 			return
 		if SCENE_KEYS.has(e.keycode):
 			open_scene(SCENE_KEYS[e.keycode])

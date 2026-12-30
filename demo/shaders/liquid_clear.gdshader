@@ -2,7 +2,10 @@ shader_type spatial;
 // See-through skins: water and acid. No screen or depth reads, so a pool costs
 // about as much as a plain window.
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_lambert, specular_schlick_ggx;
-#include "liquid.gdshaderinc"
+#include "res://demo/shaders/liquid.gdshaderinc"
+#ifdef CUTAWAY
+#include "res://demo/shaders/cutaway.gdshaderinc"
+#endif
 uniform float alpha = 0.72;
 uniform float speed = 1.0;
 uniform float bubbles = 0.0; // rising rings, for acid
@@ -10,6 +13,9 @@ uniform float glow = 0.0;
 
 void fragment() {
 	if (wp.y > cut_y) discard;
+#ifdef CUTAWAY
+	if (cut_away(wp)) discard;
+#endif
 	vec2 flat_p = plane();
 	vec2 p = texel(flat_p);
 	float t = TIME * speed;

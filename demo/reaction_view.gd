@@ -140,7 +140,7 @@ func under(screen: Vector2) -> Reactions.Reaction:
 	var found: Reactions.Reaction = null
 	for made: Reactions.Reaction in m.world.reactions:
 		var at: Variant = made.site.box().grow(0.02).intersects_ray(from, along)
-		if at != null and at.y < m.cut() and from.distance_to(at) < best:
+		if at != null and at.y < m.cut() and not m.cutaway.cut.hides(at) and from.distance_to(at) < best:
 			best = from.distance_to(at)
 			found = made
 	return found
