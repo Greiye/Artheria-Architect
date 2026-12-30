@@ -18,6 +18,7 @@ const SOURCES := {
 	],
 	"tavernFireplace": [[Vector3(0, 0.3, 0.1), 0.9, 0.9, true]],
 	"tavernCauldron": [[Vector3(0, 0.3, 0), 1.0, 0.5, true]],
+	"marketFireBasket": [[Vector3(0, 0.4, 0), 0.42, 0.55, true]],
 }
 
 

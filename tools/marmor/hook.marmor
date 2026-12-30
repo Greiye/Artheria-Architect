@@ -1,0 +1,4 @@
+# Wall hook: wall at y = 0, room toward -Y. What hangs on it rests 0.045 m from the wall.
+plate = box(0.035,0.01,0.05) | move(0,-0.005,0) | mat("iron",color=(0.29,0.305,0.335))
+peg = cyl(0.007,0.085,segs=6,axis=y) | move(0,-0.045,0) | mat("iron",color=(0.29,0.305,0.335))
+tip = cyl(0.007,0.035,segs=6) | move(0,-0.085,0.012) | mat("iron",color=(0.29,0.305,0.335))

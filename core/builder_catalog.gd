@@ -170,6 +170,20 @@ static func _decor() -> Dictionary[String, DecorDef]:
 		"caveVines": d("Vine curtain", "floor", 17, 1, 5.5, 60, "#527a3e", {model = "cave/vine-curtain", group = "Cave", flat = true}),
 		"fernCluster": d("Fern cluster", "floor", 4, 4, 0.95, 20, "#527a3e", {model = "cave/fern-cluster", group = "Cave"}),
 		"mossBoulder": d("Moss boulder", "floor", 3, 2, 0.85, 30, "#527a3e", {model = "cave/moss-boulder", group = "Cave"}),
+		# Armory and market: modelled in Marmor, see tools/gen-marmor-props.mjs.
+		"armoryLongsword": d("Longsword", "wall", 1, 1, 1.12, 60, "#6f747c", {model = "armory/armory-longsword", group = "Armory"}),
+		"armoryDaggers": d("Crossed daggers", "wall", 1, 1, 0.4, 30, "#6f747c", {model = "armory/armory-daggers", group = "Armory"}),
+		"armorySpear": d("Spear", "wall", 4, 1, 0.09, 35, "#6f747c", {model = "armory/armory-spear", group = "Armory"}),
+		"armoryAxe": d("Axe", "wall", 1, 1, 0.73, 40, "#6f747c", {model = "armory/armory-axe", group = "Armory"}),
+		"armoryStaff": d("Carved staff", "wall", 1, 1, 1.8, 45, "#6f747c", {model = "armory/armory-staff", group = "Armory"}),
+		"armoryShield": d("Shield", "wall", 1, 1, 0.8, 45, "#6f747c", {model = "armory/armory-shield", group = "Armory"}),
+		"armoryBow": d("Bow", "wall", 1, 1, 1.36, 40, "#6f747c", {model = "armory/armory-bow", group = "Armory"}),
+		"armoryWarhammer": d("Spiked warhammer", "wall", 1, 1, 1.62, 90, "#6f747c", {model = "armory/armory-warhammer", group = "Armory"}),
+		"armoryRack": d("Weapon rack", "floor", 3, 1, 2.15, 220, "#5c4026", {model = "armory/armory-rack", group = "Armory"}),
+		"armoryPlate": d("Plate armor", "floor", 2, 2, 2.0, 300, "#6b7078", {model = "armory/armory-plate", group = "Armory"}),
+		"marketStall": d("Market stall", "floor", 7, 4, 2.9, 120, "#8c1f1a", {model = "market/market-stall", group = "Market"}),
+		"marketSign": d("Armaments sign", "wall", 1, 3, 0.5, 40, "#80592f", {model = "market/market-sign", group = "Market"}),
+		"marketFireBasket": d("Fire basket", "floor", 1, 1, 0.74, 35, "#4a4e55", {model = "market/market-fire-basket", group = "Market"}),
 	}
 
 
