@@ -19,7 +19,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _stretches, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
 			_castle, _pawn, _rooms, _hidden_rooms, _moods, _plays, _climbs, _saves]:
 		await part.call()
@@ -231,6 +231,35 @@ func _edits() -> void:
 	t.check(not m.world.walls.has(wall) and m.world.walls.size() == before - 1, "carve: takes one wall away")
 	await _key(KEY_Z, true)
 	t.check(m.world.walls.has(wall), "carve: undone")
+
+
+func _stretches() -> void:
+	_empty()
+	m.world.place_piece("beam", "wood", Vector3(0, 0.1, 0))
+	m.changed()
+	m.tools.pick(Kind.STRETCH, "stretch")
+	var top := Vector3(0.9, 0.2, 0)
+	await _drag(top, top + Vector3(2.02, 0, 0))
+	var p := m.world.pieces[1]
+	t.check(p.size == Vector3(4, 0.2, 0.2) and p.pos.is_equal_approx(Vector3(1, 0.1, 0)), "stretch: the dragged end moves, the other stays")
+	await _drag(Vector3(-0.9, 0.2, 0), Vector3(0.12, 0.2, 0))
+	t.check(m.world.pieces[1].box.position.is_equal_approx(Vector3(0, 0, -0.1)), "stretch: the other end, shorter")
+	await _key(KEY_Z, true)
+	await _key(KEY_Z, true)
+	t.check(m.world.pieces[1].size.x == 2, "stretch: a drag is one undo step")
+	await _key(KEY_Y, true)
+	m.tools.copy_piece(_at(top))
+	await _click(Vector3(0, 0, 3))
+	t.check(m.world.pieces.size() == 2 and m.world.pieces[2].size.x == 4, "stretch: a copied beam keeps its length")
+	m.tools.pick(Kind.PIECE, "beam")
+	await _click(Vector3(0, 0, 5))
+	t.check(m.world.pieces[3].size.x == 2, "stretch: a new one has the usual length")
+	_empty()
+	m.tools.pick(Kind.PART, "mech_shaft")
+	await _click(Vector3(0.25, 0, 0.25))
+	m.tools.pick(Kind.STRETCH, "stretch")
+	await _drag(Vector3(0.45, 0.35, 0.25), Vector3(1.95, 0.35, 0.25))
+	t.check(m.world.decor.size() == 1 and absf(DecorShape.bounds(m.world.decor[0]).size.x - 2) < 1e-4, "stretch: a shaft")
 
 
 func _furnishes() -> void:

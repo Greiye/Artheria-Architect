@@ -44,7 +44,7 @@ static func build_chunk(world: BuildWorld, chunk: int, hide_above := INF, trims 
 	for k: int in world.chunks.get(chunk, {}):
 		if k >= NodeKey.PIECE:
 			var p := world.pieces[k - NodeKey.PIECE]
-			if p.pos.y - Catalog.pieces[p.def_id].size.y / 2 >= hide_above:
+			if p.pos.y - p.size.y / 2 >= hide_above:
 				continue
 			if Catalog.pieces[p.def_id].kind == "stairs":
 				stairs.append(p)
@@ -165,7 +165,7 @@ const CHANNEL := [[1, 2, 3, 4, 0], [6, 5, 9, 8, 7], [0, 1, 6, 5], [1, 2, 7, 6], 
 
 
 static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2, open := 0) -> void:
-	var size := Catalog.pieces[p.def_id].size
+	var size := p.size
 	var h := size / 2
 	var solid := func(corners: Array, faces: Array, interior: Vector3) -> void:
 		m.polyhedron(p.at * PackedVector3Array(corners), faces, p.at * interior, color, uv)
@@ -200,9 +200,9 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 
 static func _add_stairs(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: Vector2) -> void:
 	var def := Catalog.pieces[p.def_id]
-	m.ramps.hexahedron(AABB(-def.size / 2, def.size), p.at, color, uv)
+	m.ramps.hexahedron(AABB(-p.size / 2, p.size), p.at, color, uv)
 	var level := p.at * Transform3D(Basis(Vector3.RIGHT, -def.pitch), Vector3.ZERO)
-	for step in Ladders.stair_steps(def.size, def.pitch):
+	for step in Ladders.stair_steps(p.size, def.pitch):
 		m.hexahedron(step, level, color, uv)
 
 

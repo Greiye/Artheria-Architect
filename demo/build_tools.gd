@@ -10,6 +10,7 @@ enum Kind {
 	PART, LINK, ADJUST, USE,  # Machines
 	FILL, POUR, RESKIN, DRAIN,  # LiquidTools
 	WEATHER,  # WeatherTools
+	STRETCH,  # StretchTool
 }
 
 const NUDGES := {
@@ -42,6 +43,7 @@ var yaw_steps := 0
 var pitch_steps := 0
 var roll_steps := 0
 var nudge := Vector3.ZERO
+var size := Vector3.ZERO  ## of a stretched piece that was copied; zero: the usual
 var mouse := Vector2.ZERO
 
 var _drag_from: Variant = null  # Vector2i while a wall, room or floor is dragged
@@ -58,6 +60,7 @@ func pick(p_kind: Kind, p_id: String) -> void:
 	kind = p_kind
 	id = p_id
 	nudge = Vector3.ZERO
+	size = Vector3.ZERO
 	if kind == Kind.ROOF and mat == "plaster":  # the default material makes a poor roof
 		mat = "thatch"
 	if _stands_upright():
@@ -76,6 +79,7 @@ func cancel() -> void:
 	m.machines.cancel()
 	m.liquid_tools.cancel()
 	m.weather.cancel()
+	m.stretching.cancel()
 	forget_ghost()
 
 
@@ -136,6 +140,7 @@ func copy_piece(screen: Vector2) -> bool:
 	var p := m.world.pieces[NodeKey.piece_id(hit.key)]
 	pick(Kind.PIECE, p.def_id)
 	mat = p.mat
+	size = p.size
 	yaw_steps = posmod(roundi(p.yaw / BuildWorld.STEP_RAD), 24)
 	pitch_steps = posmod(p.pitch_steps, 24)
 	roll_steps = posmod(p.roll_steps, 24)
@@ -147,7 +152,7 @@ func copy_piece(screen: Vector2) -> bool:
 
 func _click(pressed: bool) -> void:
 	var hit := hit_at(mouse)
-	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) \
+	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) or m.stretching.click(hit, pressed) \
 			or m.liquid_tools.click(hit, pressed):
 		pass
 	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
@@ -243,7 +248,7 @@ func _use(hit: Picker.Hit) -> void:
 				m.say_why_not()
 				return
 			var p := _piece(hit)
-			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps)
+			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, p.size)
 			nudge = Vector3.ZERO
 			m.changed()
 			m.say_why_not()
@@ -298,7 +303,7 @@ func _keys(hit: Picker.Hit) -> Array[int]:
 
 func _probe(pos: Vector3) -> BuildWorld.PieceNode:
 	var upright := _stands_upright()
-	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps)
+	return BuildWorld.PieceNode.new(id, mat, pos, yaw(), 0 if upright else pitch_steps, 0 if upright else roll_steps, size)
 
 
 ## Where a window or door in hand would go in the wall under the cursor, or null. Half
@@ -338,15 +343,15 @@ func _ladder(hit: Picker.Hit) -> BuildWorld.PieceNode:
 	if wall == null or not _is_block(wall.key) or wall.normal.y != 0:
 		return null
 	var n := wall.normal
-	var size := Catalog.pieces[id].size
+	var tall := _probe(Vector3.ZERO).size
 	var pos := wall.point.snapped(Vector3(0.5, 0, 0.5))
 	var axis := n.abs().max_axis_index()
-	pos[axis] = wall.point[axis] + n[axis] * size.z / 2
+	pos[axis] = wall.point[axis] + n[axis] * tall.z / 2
 	var foot := m.picker.cast(Vector3(pos.x, hit.point.y + 0.01, pos.z) + n * 0.2, Vector3.DOWN, m.cut())
 	if foot == null:
 		return null
-	pos.y = foot.point.y + size.y / 2
-	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z))
+	pos.y = foot.point.y + tall.y / 2
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z), 0, 0, size)
 
 
 static func _is_block(key: int) -> bool:
@@ -419,6 +424,9 @@ func show_ghost() -> void:
 	if kind == Kind.FLOOR and _drag_from != null:
 		_show_dragged_floor()
 		return
+	if m.stretching.dragging():
+		m.stretching.show_drag()
+		return
 	var hit := hit_at(mouse)
 	if hit == null:
 		forget_ghost()
@@ -428,7 +436,7 @@ func show_ghost() -> void:
 	if now == _shown:
 		return
 	_shown = now
-	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) \
+	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) or m.stretching.show_ghost(hit) \
 			or m.liquid_tools.show_ghost(hit):
 		return
 	match kind:
