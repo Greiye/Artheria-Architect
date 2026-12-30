@@ -33,6 +33,10 @@ func forget_structure() -> void:
 	_structure = {}
 
 
+func busy() -> bool:
+	return _rect_from != null
+
+
 func cancel() -> void:
 	_rect_from = null
 	m.ground.hide_brush()
@@ -105,7 +109,7 @@ func _finish(a: Vector2i, b: Vector2i) -> void:
 		var problem := m.world.dig_cellar(a.x, a.y, b.x, b.y, m.tools.height * 2, m.tools.mat)
 		if problem == "":
 			m.changed()
-			problem = "Cellar dug, %d m deep. Carve a hole in the floor above and add stairs to get down." % m.tools.height
+			problem = "Cellar dug, %d m deep. Delete a 1 x 1 m hole in the floor above and add stairs to get down." % m.tools.height
 		m.say(problem)
 
 
@@ -117,6 +121,14 @@ func _keep(b: Blueprint, how: String) -> void:
 		m.ui.rebuild_tools()
 		problem = "%s \"%s\". Click to place it, R turns it." % [how, b.name]
 	m.say(problem)
+
+
+## Copy these nodes and what belongs to them, and take the copy in hand.
+func copy_nodes(keys: Array) -> void:
+	var copy := Blueprint.make(m.world, keys, blueprints.free_name(m.file.name))
+	if copy != null:
+		m.ui.tab = "Blueprints"
+		_keep(copy, "Copied")
 
 
 func import_blueprint(path: String) -> void:

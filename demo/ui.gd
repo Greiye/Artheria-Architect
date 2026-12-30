@@ -9,14 +9,15 @@ const BUTTON := Color(0.14, 0.17, 0.18, 0.95)
 const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
 const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
-const NOT_YET: Array[String] = ["Power", "Generate"]
+const NOT_YET: Array[String] = ["Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
-	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
+	"Machines": ["Signals", "Rotation", "Moving", "Traps"],
+	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
-const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, carve a 1 x 1 m hole above it. Ladders stack."
+const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, delete a 1 x 1 m hole above it. Ladders stack."
 const STRUCTURE: Array[String] = [
 	"floor", "floorS", "wall", "halfWall", "beam", "pole", "poleS", "roof30", "roof45",
 	"stairs", "stairs1", "stairsHalf", "ladder", "ladder3",
@@ -41,7 +42,7 @@ const EXAMPLES := {
 
 var m: Main
 var tab := "Build"
-var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals"}  ## chosen group per tab
+var group := {"Build": "Structure", "Furnish": "House", "Machines": "Signals", "Power": "Wiring"}  ## chosen group per tab
 var hint: Label
 var top_left: HBoxContainer
 var top_right: HBoxContainer
@@ -62,6 +63,7 @@ var _tool_grid: HFlowContainer
 var _choices: Array = []  # [button, value, Callable that gives the current value]
 var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
+var _selected: HBoxContainer
 var _rows: Dictionary[String, Control] = {}  # options that only some tools have
 var _files := FileDialog.new()
 var _on_file: Callable
@@ -276,6 +278,10 @@ func _build_dock(root: Control) -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	halves.add_child(left)
 	var tabs := _row(left)
+	_always(tabs, "Select", Kind.SELECT, "select",
+			"Click something, or drag a rectangle. Delete removes it, drag or arrow keys move it, Shift adds, double-click takes the whole wall or floor.")
+	_always(tabs, "Delete", Kind.CARVE, "carve", "Click to delete. What nothing holds up any more falls. Ctrl+Z brings it back.")
+	tabs.add_child(VSeparator.new())
 	for t in TABS:
 		var b := _choice(tabs, t, t, func() -> String: return tab, func(v: String) -> void: tab = v, rebuild_tools)
 		if t in NOT_YET:
@@ -321,6 +327,10 @@ func _build_dock(root: Control) -> void:
 	var w := m.weather
 	_options(right, "Size", {"Small": "small", "Medium": "medium", "Large": "large"}, w, "size")
 	_options(right, "Speed", {"Gentle": 0.25, "Medium": 0.5, "Strong": 1.0}, w, "strength")
+	_selected = _row(right, 5)
+	for b: Array in [["Delete", m.select.delete, "Delete key"], ["Copy", m.select.copy, "Takes a copy in hand"],
+			["Whole building", m.select.whole_building, "Select everything it belongs to"]]:
+		_selected.add_child(button(b[0], b[1], b[2]))
 	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(hint)
@@ -335,6 +345,20 @@ func _choice(parent: Control, text: String, value: Variant, current: Callable, c
 	_choices.append([b, value, current])
 	parent.add_child(b)
 	return b
+
+
+## A tool that is there on every tab.
+func _always(parent: Control, text: String, kind: Kind, id: String, tip: String) -> void:
+	_choice(parent, text, [kind, id], func() -> Array: return [m.tools.kind, m.tools.id], func(_v: Array) -> void:
+		m.tools.pick(kind, id)
+		m.say(tip)).tooltip_text = tip
+
+
+## Tells what is selected and offers what to do with it.
+func refresh_selection() -> void:
+	var some := m.select.count() > 0
+	for b: Button in _selected.get_children():
+		b.disabled = not some
 
 
 ## A labelled row of choices for one property of a tool node.
@@ -362,8 +386,8 @@ func _tools() -> Array:
 				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, LADDER_HINT if ladder else PIECE_HINT])
 		["Build", "Roofs"]:
 			tools = [
-				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Carve removes a roof."],
-				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Carve removes a roof."],
+				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Delete removes a roof."],
+				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Delete removes a roof."],
 			]
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
@@ -372,7 +396,7 @@ func _tools() -> Array:
 				[Kind.FILL, "fill", "Fill basin", "Click inside a basin: it fills up to that level. Each click on the surface adds half a metre."],
 				[Kind.POUR, "pour", "Liquid block", "Click for one block, or drag a rectangle. Liquid stays where you put it."],
 				[Kind.RESKIN, "reskin", "Change liquid", "Click a pool to turn all of it into the liquid chosen here."],
-				[Kind.DRAIN, "drain", "Drain", "Click a pool to empty it. Carve takes one block."],
+				[Kind.DRAIN, "drain", "Drain", "Click a pool to empty it. Delete takes one block."],
 			]
 		["Build", "Parkour"]:
 			tools = _stamps("parkour", func(id: String) -> String:
@@ -384,7 +408,6 @@ func _tools() -> Array:
 			tools = [
 				[Kind.PAINT, "paint", "Paint", "Click a block/wall to paint it the material colour."],
 				[Kind.REPLACE, "replace", "Replace", "Click to change a node's material."],
-				[Kind.CARVE, "carve", "Carve", "Click to remove. Unsupported structure collapses."],
 				[Kind.WEATHER, "decay", "Decay", "Hold and drag over walls and floors: grime, cracks and worn patches. Shift cleans."],
 				[Kind.WEATHER, "overgrowth", "Overgrowth", "Hold and drag over walls and floors: moss, thickest on top. Shift cleans."],
 				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],
@@ -394,15 +417,11 @@ func _tools() -> Array:
 				var def := BuilderCatalog.decor[id]
 				if def.group == group.Furnish:
 					tools.append([Kind.DECOR, id, def.name, _decor_hint(def)])
-		["Machines", _]:
-			tools = [
-				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
-				[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope."],
-				[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
-			]
+		["Machines", _], ["Power", _]:
+			tools = _machine_tools()
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				if _machine_group(id, def.kind) != group.Machines:
+				if id == Wires.TYPE or not group[tab] in _machine_groups(id, def.kind):
 					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
@@ -430,9 +449,37 @@ func _tools() -> Array:
 	return tools
 
 
+## Use, Link and Adjust, with Wire where it belongs.
+func _machine_tools() -> Array:
+	var wire := [Kind.WIRE, "wire", "Wire", MachineCatalog.parts[Wires.TYPE].hint + " Shift takes it up."]
+	var tools := [
+		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
+		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope. Gates join a wire this way: gate to wire, or wire to gate."],
+		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, treadwheel or windmill, sets when a trap is ready again, and holds a door open until its signal."],
+	]
+	if tab == "Power" and group.Power == "Wiring":
+		tools.push_front(wire)
+	elif group[tab] in ["Signals", "Switches"]:
+		tools.append(wire)
+	return tools
+
+
+## Where a part is listed: one group of Machines, and maybe one of Power.
+static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[String]:
+	const POWER := {
+		"mech_dynamo": "Supply", "elec_battery": "Supply", "mech_windmill": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply",
+		"elec_relay": "Switches", "logic_lever": "Switches", "logic_button": "Switches", "logic_night": "Switches", "logic_plate": "Switches",
+		"trap_shock": "Devices", "trap_turret": "Devices", "elec_insulator": "Wiring",
+	}
+	var groups: Array[String] = [_machine_group(id, kind)]
+	if POWER.has(id):
+		groups.append(POWER[id])
+	return groups
+
+
 static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
-	if id == "mech_dynamo" or id.begins_with("elec_"):
-		return "Electric"
+	if id.begins_with("elec_"):
+		return ""
 	if not Traps.row_of(id).is_empty() or kind in [MachineCatalog.Kind.TRIPWIRE, MachineCatalog.Kind.CHEST,
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
@@ -469,7 +516,7 @@ func rebuild_tools() -> void:
 				m.sites.import_blueprint), "Add a blueprint file, also one downloaded from the web version"))
 		_tool_grid.add_child(button("Open folder", m.sites.blueprints.show_in_file_manager,
 				"The saved blueprint files, to rename or share"))
-		var trash := button("Delete", m.sites.trash_blueprint, "Move the selected blueprint to the trash")
+		var trash := button("Delete blueprint", m.sites.trash_blueprint, "Move the selected blueprint to the trash")
 		trash.disabled = m.tools.kind != Kind.BLUEPRINT or not m.sites.blueprints.items.has(m.tools.id)
 		_tool_grid.add_child(trash)
 	for tool: Array in _tools():
@@ -497,7 +544,9 @@ func refresh_buttons() -> void:
 	var brush := kind == Kind.TERRAIN
 	_rows.Liquid.visible = kind in LiquidTools.TOOLS and kind != Kind.DRAIN
 	_rows.Height.visible = not kind in LiquidTools.TOOLS and not kind in [Kind.ROOF, Kind.TERRAIN, Kind.COPY, Kind.BLUEPRINT, Kind.FOUNDATION, Kind.FLOOR,
-			Kind.WEATHER]
+			Kind.WEATHER, Kind.SELECT, Kind.CARVE]
+	_selected.visible = kind == Kind.SELECT
+	refresh_selection()
 	_rows.Thickness.visible = _rows.Height.visible and kind != Kind.CELLAR
 	_rows.Pitch.visible = kind == Kind.ROOF
 	_rows.Brush.visible = brush

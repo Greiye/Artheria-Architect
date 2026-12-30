@@ -6,6 +6,7 @@ extends MachineWorks
 
 const Kind := BuildTools.Kind
 const TOOLS := [Kind.PART, Kind.LINK, Kind.ADJUST, Kind.USE]
+const TABS := ["Machines", "Power"]
 const LINK_WIDTH := 0.045
 const HARM_NAMES := {"pierce": "piercing", "fire": "fire", "slash": "slashing", "crush": "crushing", "shock": "shock"}
 
@@ -76,6 +77,7 @@ func apply_cut() -> void:
 	view.set_cut(minf(m.cut(), 1e6))
 	traps.set_cut(m.cut())
 	wiring.set_cut(m.cut())
+	wire_view.set_cut(m.cut())
 	lifting.set_cut(m.cut())
 
 
@@ -125,7 +127,7 @@ func _process(delta: float) -> void:
 		hits = 0
 		lost = 0
 		traps.forget()
-	_links.visible = m.ui.tab == "Machines" and not _playing
+	_links.visible = m.ui.tab in TABS and not _playing
 	traps.show_zones(_links.visible)
 	if m.tools.kind != Kind.LINK or not _links.visible:
 		cancel()
@@ -150,7 +152,7 @@ func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> vo
 
 ## While H is held: how the part under the cursor works, or else the one in hand.
 func _show_demo() -> void:
-	if m.player.playing or m.ui.tab != "Machines" or not Input.is_physical_key_pressed(KEY_H) \
+	if m.player.playing or not m.ui.tab in TABS or not Input.is_physical_key_pressed(KEY_H) \
 			and not Input.is_key_pressed(KEY_H):
 		demo.close()
 		return
@@ -163,6 +165,10 @@ func _show_demo() -> void:
 
 
 # ---------- tools ----------
+func busy() -> bool:
+	return _link_from != 0
+
+
 func cancel() -> void:
 	_link_from = 0
 	_preview.visible = false
@@ -205,7 +211,7 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 		var box := DecorShape.bounds(part)
 		fits = fits and box.position.y > m.world.terrain.highest_under(box)
 	for d: Variant in m.world.decor:
-		if fits and MachineCatalog.def_of(d) != null and RotationParts.clash(part, d):
+		if fits and MachineCatalog.def_of(d) != null and not Wires.is_wire(d) and RotationParts.clash(part, d):
 			fits = false
 	return [part, fits]
 
@@ -217,7 +223,7 @@ func _trapdoor_target(hit: Picker.Hit) -> Array:
 	_why_not = "A trapdoor goes in a floor." if hit.normal.y < 0.5 else Trapdoors.problem(m.world, part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	if _why_not == "" and m.world.decor.any(func(d: Variant) -> bool:
-			return MachineCatalog.def_of(d) != null and DecorShape.bounds(d).intersects(box)):
+			return MachineCatalog.def_of(d) != null and not Wires.is_wire(d) and DecorShape.bounds(d).intersects(box)):
 		_why_not = "Something is in the way."
 	return [part, _why_not == ""]
 
@@ -250,7 +256,7 @@ func _target(hit: Picker.Hit) -> Array:
 	var fits := not (on_wall and def.floor_only) and hit.normal.y > -0.5 and m.world.mounted(part)
 	var box := DecorShape.bounds(part).grow(-0.005)
 	for d: Variant in m.world.decor:
-		if not fits or MachineCatalog.def_of(d) == null:
+		if not fits or MachineCatalog.def_of(d) == null or Wires.is_wire(d):
 			continue
 		if RotationParts.clash(d, part) if RotationParts.is_part(d.type) else DecorShape.bounds(d).grow(-0.005).intersects(box):
 			fits = false
@@ -277,6 +283,8 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		if tool == Kind.USE:
 			ok = _usable(id)
 			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id)]).strip_edges()
+			if wires.run_of.has(id):
+				state = _describe_wire(id)
 			if state != "":
 				m.say(state)
 		elif tool == Kind.LINK and _link_from != 0:
@@ -324,6 +332,18 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 	elif id > 0:
 		_adjust(id, Input.is_key_pressed(KEY_SHIFT))
 	return true
+
+
+func _describe_wire(id: int) -> String:
+	var run := wires.run_of[id]
+	var text := "Wire, %.1f m." % (run.tiles.size() * Wires.TILE)
+	var net := power.net_of(id)
+	if net.supply > 0 or net.room > 0 or net.demand > 0:
+		text += " Power: makes %d, uses %d%s." % [roundi(net.supply), roundi(net.demand),
+				", not enough" if net.state == ElectricSim.State.SHORT else ""]
+	if not run.senders.is_empty():
+		text += " Signal: %s, to %d parts." % ["on" if wires.signal_on(id, sim) else "off", run.takers.size()]
+	return text if text.contains(":") else text + " Nothing on it makes power or sends a signal yet."
 
 
 func _misfit(part: Dictionary) -> String:

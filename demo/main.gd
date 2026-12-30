@@ -3,7 +3,7 @@
 ##
 ## Keys: 0 to 9 open the built-in scenes (SCENE_KEYS), R yaw15 (Shift back), T/G pitch, V roll,
 ## X makes an automatic doorway plain, F flip, arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
-## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
+## Delete removes the selection or what is under the cursor, Esc goes back to Select, Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|
 ## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --rooms --minimal-ui --demo-edit --capture-frames=N
@@ -36,6 +36,8 @@ var player := Player.new(self)
 var sites := SiteTools.new(self)
 var liquid_tools := LiquidTools.new(self)
 var weather := WeatherTools.new(self)
+var select := SelectTool.new(self)
+var wire_tool := WireTool.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
 var ui := BuilderUi.new(self)
@@ -49,7 +51,7 @@ var _links: Array = []
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, ghost, camera, flames, rooms, machines, pawn, player,
-			sites, weather, liquid_tools, tools, reactions, ui]:
+			sites, weather, liquid_tools, select, wire_tool, tools, reactions, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)
@@ -113,6 +115,7 @@ func changed() -> void:
 	if player.playing:
 		make_solid()
 	sites.forget_structure()
+	select.prune()
 	pawn.forget_ways()
 	rooms.refresh(world)
 	hidden.setup(world, machines.sim)
@@ -265,8 +268,8 @@ func open_scene(name: String) -> void:
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
-		ui.tab = "Machines"
-		ui.group.Machines = "Electric"
+		ui.tab = "Power"
+		ui.group.Power = "Wiring"
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Press Play and walk right (D). The lever on the wall cuts the power (E). Point at a part to read its network.")

@@ -32,6 +32,8 @@ var power := ElectricSim.new([])
 var movers := Movers.new(turning)
 var view := RotationView.new()
 var wiring := ElectricView.new(self)
+var wires := Wires.new([], [])
+var wire_view := WireView.new()
 var lifting := MoverView.new()
 var traps := TrapView.new(self)
 ## The bodies of this step: any numbers that tell them apart (in a game their instance ids), and where their feet are.
@@ -66,7 +68,7 @@ var _lamp_off := StandardMaterial3D.new()
 
 
 func _init() -> void:
-	for child: Node3D in [_root, view, traps, wiring, lifting]:
+	for child: Node3D in [_root, view, traps, wiring, wire_view, lifting]:
 		add_child(child)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
@@ -93,10 +95,11 @@ func load_table(table: Variant, night := false, mask := 1) -> bool:
 func set_up(new_site: MachineSite, night := false) -> void:
 	var same := site == new_site
 	site = new_site
-	sim = LogicSim.new(site, night, sim)
+	wires = Wires.new(site.decor, site.links)
+	sim = LogicSim.new(site, night, sim, wires.links)
 	turning = RotationSim.new(site.decor, site.links, turning if same else null)
 	mech = MechTraps.new(turning, site, mech if same else null)
-	power = ElectricSim.new(site.decor, site.links, power if same else null)
+	power = ElectricSim.new(site.decor, wires.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
 	view.rebuild(turning, site.decor, site.links)
 	_shown = -1
@@ -110,7 +113,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	for d: Variant in site.decor:
 		var def := MachineCatalog.def_of(d)
 		var box := PartShape.saved_bounds(d)
-		if def == null or not PartShape.has_bounds(box):
+		if def == null or not PartShape.has_bounds(box) or Wires.is_wire(d):
 			continue
 		var id := PartShape.id_of(d)
 		if d.type == "mech_treadwheel":
@@ -124,9 +127,11 @@ func set_up(new_site: MachineSite, night := false) -> void:
 		_build(node, id, def, d, box)
 	traps.finish()
 	wiring.finish()
+	wire_view.rebuild(wires, site)
 	lifting.rebuild(movers, site.decor, true)
 	marks = marks
 	_show_signals()
+	wire_view.refresh(power, sim)
 
 
 static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
@@ -290,6 +295,7 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 		wiring.refresh(delta)
 	if sim.count() > 0:
 		_step_signals(delta)
+	wire_view.refresh(power, sim)
 	traps.refresh(delta)
 
 

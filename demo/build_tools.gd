@@ -1,4 +1,4 @@
-## The tool in hand: walls, rooms, floors, stamps, pieces, furniture, paint and carve, with
+## The tool in hand: walls, rooms, floors, stamps, pieces, furniture, paint and delete, with
 ## the ghost that shows what a click will do. SiteTools and Machines take the clicks
 ## of their own tools.
 class_name BuildTools
@@ -10,6 +10,8 @@ enum Kind {
 	PART, LINK, ADJUST, USE,  # Machines
 	FILL, POUR, RESKIN, DRAIN,  # LiquidTools
 	WEATHER,  # WeatherTools
+	SELECT,  # SelectTool
+	WIRE,  # WireTool
 }
 
 const NUDGES := {
@@ -76,7 +78,41 @@ func cancel() -> void:
 	m.machines.cancel()
 	m.liquid_tools.cancel()
 	m.weather.cancel()
+	m.select.clear()
+	m.wire_tool.cancel()
 	forget_ghost()
+
+
+## Half-way through a drag or a link?
+func _busy() -> bool:
+	return _drag_from != null or m.sites.busy() or m.machines.busy() or m.liquid_tools.busy() or m.wire_tool.busy()
+
+
+## The Delete key: the selection, or else what is under the cursor.
+func _delete() -> void:
+	if m.select.count() > 0:
+		m.select.delete()
+		return
+	var hit := hit_at(mouse, false, true)
+	if hit == null or hit.ground:
+		m.say("Point at something to delete it, or select it first.")
+		return
+	remove(hit)
+	m.changed()
+
+
+func remove(hit: Picker.Hit) -> bool:
+	if hit.decor_id > 0:
+		return m.world.remove_decor(hit.decor_id)
+	if hit.roof >= 0:
+		return m.world.remove_roof(hit.roof)
+	if hit.liquid != Picker.NOTHING:
+		m.world.pour_liquid([hit.liquid], Liquids.NONE)
+	elif hit.key != Picker.NOTHING:
+		m.world.carve([hit.key])
+	else:
+		return false
+	return true
 
 
 func forget_ghost() -> void:
@@ -92,9 +128,13 @@ func yaw() -> float:
 	return yaw_steps * BuildWorld.STEP_RAD
 
 
-func hit_at(screen: Vector2, ground_only := false) -> Picker.Hit:
+## Most tools go through wire to what it lies on, and Wire itself through all parts.
+func hit_at(screen: Vector2, ground_only := false, wires := false) -> Picker.Hit:
 	return m.picker.cast(m.camera.project_ray_origin(screen), m.camera.project_ray_normal(screen),
-			m.cut(), ground_only, LiquidTools.hits_liquid(kind))
+			m.cut(), ground_only, LiquidTools.hits_liquid(kind),
+			Picker.See.BUILT if kind == Kind.WIRE and not wires
+			else Picker.See.ALL if wires or kind in [Kind.SELECT, Kind.CARVE, Kind.LINK, Kind.USE, Kind.ADJUST]
+			else Picker.See.NO_WIRE)
 
 
 # ---------- input ----------
@@ -105,13 +145,15 @@ func take(e: InputEvent) -> void:
 		m.reactions.point(mouse)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		mouse = e.position
-		_click(e.pressed)
+		_click(e.pressed, e.double_click)
 	elif e is InputEventKey and e.pressed:
 		_key(e)
 
 
 func _key(e: InputEventKey) -> void:
 	var step := -1 if e.shift_pressed else 1
+	if m.select.key(e):
+		return
 	match e.keycode:
 		KEY_R: yaw_steps = posmod(yaw_steps + step * (1 if kind == Kind.PIECE else 6), 24)
 		KEY_T: pitch_steps = posmod(pitch_steps + 1, 24)
@@ -121,7 +163,14 @@ func _key(e: InputEventKey) -> void:
 		KEY_X:
 			m.reactions.toggle_plain(mouse)
 			return
-		KEY_ESCAPE: cancel()
+		KEY_ESCAPE:
+			if _busy() or kind == Kind.SELECT:
+				cancel()
+			else:
+				pick(Kind.SELECT, "select")
+				m.ui.refresh_buttons()
+				m.say("Click something to select it, or drag a rectangle.")
+		KEY_DELETE, KEY_BACKSPACE: _delete()
 		_ when NUDGES.has(e.keycode): nudge += NUDGES[e.keycode]
 		_: return
 	_shown = []
@@ -145,10 +194,11 @@ func copy_piece(screen: Vector2) -> bool:
 	return true
 
 
-func _click(pressed: bool) -> void:
+func _click(pressed: bool, twice := false) -> void:
 	var hit := hit_at(mouse)
 	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) \
-			or m.liquid_tools.click(hit, pressed):
+			or m.liquid_tools.click(hit, pressed) or m.select.click(hit, pressed, twice) \
+			or m.wire_tool.click(hit, pressed):
 		pass
 	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
 		_finish_floor()
@@ -261,14 +311,8 @@ func _use(hit: Picker.Hit) -> void:
 			m.world.paint([hit.key], Catalog.materials[mat].color)
 		Kind.REPLACE when node:
 			m.world.replace_material([hit.key], mat)
-		Kind.CARVE when hit.decor_id > 0:
-			m.world.remove_decor(hit.decor_id)
-		Kind.CARVE when hit.roof >= 0:
-			m.world.remove_roof(hit.roof)
-		Kind.CARVE when hit.liquid != Picker.NOTHING:
-			m.world.pour_liquid([hit.liquid], Liquids.NONE)
-		Kind.CARVE when node:
-			m.world.carve([hit.key])
+		Kind.CARVE when remove(hit):
+			pass
 		_:
 			return
 	m.changed()
@@ -425,11 +469,11 @@ func show_ghost() -> void:
 		return
 	var now := [kind, id, mat, height, thin, yaw_steps, pitch_steps, roll_steps, nudge, hit.point.snappedf(0.1),
 			hit.key, hit.decor_id, _drag_from, m.sites.ghost_state(), m.weather.size, hit.liquid, m.liquid_tools.skin]
-	if now == _shown:
+	if now == _shown and not m.select.dragging() and kind != Kind.WIRE:
 		return
 	_shown = now
 	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) \
-			or m.liquid_tools.show_ghost(hit):
+			or m.liquid_tools.show_ghost(hit) or m.select.show_ghost(hit) or m.wire_tool.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:
@@ -456,7 +500,9 @@ func show_ghost() -> void:
 			m.ghost.show_decor(id, spot.pos, spot.yaw, spot.ok)
 		Kind.CARVE when hit.liquid != Picker.NOTHING:
 			m.ghost.show_box(m.world.liquids.box_of(hit.liquid).grow(0.005), false)
-		_ when hit.key != Picker.NOTHING:  # paint, replace, carve
+		Kind.CARVE when hit.decor_id > 0:
+			m.ghost.show_box(m.picker.box_of_decor(hit.decor_id).grow(0.02), false)
+		_ when hit.key != Picker.NOTHING:  # paint, replace, delete
 			m.ghost.show_box(m.world.box_of(hit.key).grow(0.005), kind != Kind.CARVE)
 		_:
 			m.ghost.clear()

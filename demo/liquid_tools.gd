@@ -20,6 +20,10 @@ func _init(main: Main) -> void:
 	m = main
 
 
+func busy() -> bool:
+	return _from != null
+
+
 func cancel() -> void:
 	_from = null
 

@@ -112,6 +112,8 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"elec_relay": _m("Relay", Kind.ELECTRIC, 0.35, 0.35, 0.15, 30,
 				"Lets power through while its signal is on. Invert it to cut power on a signal."),
 		"elec_insulator": _m("Insulator", Kind.ELECTRIC, 0.14, 0.2, 0.14, 5, "Leads cables round corners."),
+		"elec_wire": _m("Wire", Kind.ELECTRIC, 0.5, 0.03, 0.5, 2,
+				"Drag along a floor, wall or ceiling. Joins every part it touches: power between electrical parts, signals from levers and sensors to doors, traps and lights."),
 		"trap_shock": _m("Shock floor", Kind.ELECTRIC, 1, 0.03, 1, 90,
 				"Hurts whoever stands on it while it has power. With a link, only while that is on too."),
 		"trap_turret": _m("Turret", Kind.ELECTRIC, 0.5, 0.6, 0.5, 150,
@@ -119,7 +121,7 @@ static func _parts() -> Dictionary[String, MachineDef]:
 	}
 	all["trap_spikes"].floor_only = true
 	all["trap_shock"].floor_only = true
-	for type: String in ["elec_battery", "elec_insulator"]:
+	for type: String in ["elec_battery", "elec_insulator", "elec_wire"]:
 		all[type].has_input = false
 	for type: String in RotationParts.PARTS:
 		all[type] = _rotating(type)
