@@ -12,7 +12,7 @@ const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints
 const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
-	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
+	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave", "Armory", "Market"],
 	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."

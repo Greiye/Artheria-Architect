@@ -51,9 +51,11 @@ through the shared building-file contract.
 
 ## Furniture models
 
-Furnish has five groups: House and Work (24 models made here by
-`tools/gen-furniture.mjs`), and Dungeon, Tavern and Cave (35 models from the web
-version, same ids and sizes, so web saves load with their props). Floor pieces
+Furnish has seven groups: House and Work (24 models made here by
+`tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models from the web
+version, same ids and sizes, so web saves load with their props), and Armory and
+Market (13 models made in Marmor: `tools/marmor/*.marmor`, put together by
+`tools/gen-marmor-props.mjs`). Floor pieces
 snap to the half-metre grid, wall pieces hang flat on the wall you click and face
 the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
