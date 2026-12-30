@@ -54,6 +54,7 @@ static func run(t: TestRun) -> void:
 	_carries(t)
 	_careful(t)
 	_rides(t)
+	_in_a_game(t)
 	_signals(t)
 	_edits(t)
 	_placing(t)
@@ -219,6 +220,27 @@ static func _rides(t: TestRun) -> void:
 		if r.cranes.riding.has(0):
 			r.bodies[0] = r.cranes.riding[0]
 	t.check(from.distance_to(r.bodies[0]) > 0.5 and (crate.place() * off).distance_to(r.bodies[0]) < 0.02, "rider: a crate that swings takes along who stands on it")
+
+
+## A game's crates are solid bodies: whoever looks up from the very top of one sees only it.
+class GameSite extends MachineSite:
+	var crate: Cranes.Crate
+
+	func clear_way(from: Vector3, dir: Vector3, reach: float) -> float:
+		var box := crate.box().grow(0.001)
+		return 0.0 if box.has_point(from) and not box.grow(-0.01).has_point(from) else reach
+
+
+static func _in_a_game(t: TestRun) -> void:
+	var r := Rig.new()
+	r.crate(Vector3(3.25, 0, 0.25))
+	r.start()
+	var site := GameSite.new()
+	site.crate = r.cranes.crates[0]
+	r.cranes._site = site
+	r.work("down", 12)
+	r.work("up", 4)
+	t.check(site.crate.held and site.crate.pos.y > 0.5, "crane: lifts a crate that is solid, too (%.2f)" % site.crate.pos.y)
 
 
 static func _signals(t: TestRun) -> void:

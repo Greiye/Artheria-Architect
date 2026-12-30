@@ -206,7 +206,8 @@ func _raise(c: Crane, step: float, bodies: Array[Vector3]) -> void:
 	step = minf(step, c.drop - SHORTEST)
 	if c.load != null and _someone(AABB(c.load.box().position + Vector3(0, SIZE - 0.1, 0), Vector3(SIZE, 0.2, SIZE)), bodies):
 		c.why = "someone on the crate"
-	elif c.load != null and step > 0 and _site.clear_way(c.load.pos + Vector3(0, SIZE, 0), Vector3.UP, step + 0.02) < step:
+	# From inside the crate: a game's ray would meet its lid, but never sees the body it starts in.
+	elif c.load != null and step > 0 and _site.clear_way(c.load.box().get_center(), Vector3.UP, SIZE / 2 + step + 0.02) < SIZE / 2 + step:
 		c.why = "something above the crate"
 	else:
 		c.drop -= step
