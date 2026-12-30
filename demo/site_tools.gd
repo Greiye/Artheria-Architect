@@ -150,7 +150,7 @@ func _stamp(hit: Picker.Hit) -> void:
 		return
 	var fell := m.world.stamp(_turned, at)
 	m.changed()
-	m.say("Placed \"%s\"." % m.tools.id if fell.is_empty() else
+	m.say(("Placed \"%s\". %s" % [m.tools.id, ExampleMachines.ABOUT.get(m.tools.id, "")]).strip_edges() if fell.is_empty() else
 			"Placed \"%s\", but %d parts had no support and fell." % [m.tools.id, fell.size()])
 
 

@@ -21,7 +21,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _edits, _furnishes, _shapes_ground, _weathers,
 			_reacts, _hangs_windows, _roofs_and_blueprints, _machines, _liquids, _rotating, _traps, _works, _vault,
-			_castle, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
+			_castle, _ready_made, _pawn, _rooms, _cutaway, _hidden_rooms, _moods, _plays, _opens_doors, _climbs, _saves]:
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -752,6 +752,37 @@ func _arrival() -> void:
 		await _frames()
 		if i > 60 and m.pawn._search == null and m.pawn._path.is_empty():
 			return
+
+
+## Ready-made machines: placed, worked and taken apart by hand.
+func _ready_made() -> void:
+	_empty()
+	m.ui.tab = "Machines"
+	m.ui.group.Machines = "Ready-made"
+	m.ui.rebuild_tools()
+	t.check(m.ui._tools().filter(func(tool: Array) -> bool: return tool[0] == Kind.BLUEPRINT).size() == ExampleMachines.ABOUT.size(),
+			"ready-made: a button each")
+	m.tools.pick(Kind.BLUEPRINT, "Hand mill")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.decor.size() == 8 and m.ui.hint.text.contains("Use the crank"), "ready-made: one click places it and says what to do")
+	var of := func(type: String) -> int:
+		return DecorShape.id_of(m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0])
+	m.tools.pick(Kind.USE, "use")
+	await _click(m.picker.box_of_decor(of.call("mech_crank")).get_center())
+	await _frames(10)
+	t.check(absf(m.machines.turning.speed_of(of.call("mech_millstone"))) == 6, "ready-made: the crank turns the stone")
+	m.tools.pick(Kind.CARVE, "carve")
+	await _click(m.picker.box_of_decor(of.call("mech_crank")).get_center())
+	t.check(m.world.decor.size() == 7, "ready-made: Carve takes one part out")
+
+	_empty()
+	m.tools.pick(Kind.BLUEPRINT, "Treadwheel saw")
+	await _click(Vector3(0, 0, 0))
+	m.player.toggle()
+	m.player.position = DecorShape.bounds(m.world.decor_by_id(of.call("mech_treadwheel"))).get_center() - Vector3(0, 1.1, 0)
+	await _frames(30)
+	t.check(absf(m.machines.turning.speed_of(of.call("mech_saw"))) == 16, "ready-made: walking in the wheel turns the saw")
+	await _key(KEY_ESCAPE)
 
 
 func _pawn() -> void:

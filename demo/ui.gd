@@ -13,7 +13,7 @@ const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Roofs", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
-	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric"],
+	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric", "Ready-made"],
 }
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, carve a 1 x 1 m hole above it. Ladders stack."
@@ -424,6 +424,10 @@ func _tools() -> Array:
 				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
 						if def.floor_only else " Click a wall or floor to place.")])
+			if group.Machines == "Ready-made":
+				for name: String in ExampleMachines.ABOUT:
+					if not m.sites.blueprints.items.has(name):
+						tools.append([Kind.BLUEPRINT, name, name, "Click to place it, R turns it 90°. " + ExampleMachines.ABOUT[name]])
 		["Blueprints", _]:
 			tools = [[Kind.COPY, "copy", "Copy", "Click a building to copy all of it, or drag a rectangle to copy one room."]]
 			for name: String in m.sites.blueprints.templates():

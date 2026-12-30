@@ -170,6 +170,10 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 | Memory, time | Latch (set/reset, reset wins), toggle, delay, pulse |
 | Outputs | Swing door (1 m gap), portcullis (2 m gap), torch, lantern |
 
+- **Ready-made** holds ten small working machines, from a night lamp to a windmill lift.
+  Click to place one in your building, work it, then carve, adjust or relink its parts.
+  They are built from the real parts in `demo/example_machines.gd`; a new one is a
+  function there, a line in `ABOUT` and a check in `tests/example_tests.gd`.
 - **Link:** drag from a sender to the part it drives. Repeat to remove the
   link; on a latch, repeat steps through set, reset, none. Several links into
   one door, light, timer or latch count as OR. An unlinked torch stays lit.
