@@ -91,13 +91,16 @@ furniture, so it can be changed like anything else.
 
 ## Furniture models
 
-Furnish has twelve groups: House and Stations (24 models made here by
-`tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models from the web
-version, same ids and sizes, so web saves load with their props), Armory, Smithy and
-Market (28 models made in Marmor: `tools/marmor/*.marmor`, put together by
+Furnish sorts everything by what it is, in twelve groups (`group` in
+`core/builder_catalog.gd`), and its search box looks through all of them by name, kind,
+station and set. The sets (`theme`) say where the models come from: House and Stations
+(24 models made here by `tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models
+from the web version, same ids and sizes, so web saves load with their props), Armory,
+Smithy and Market (28 models made in Marmor: `tools/marmor/*.marmor`, put together by
 `tools/gen-marmor-props.mjs`; new ones are plain boxes only, at most 20 of them or 240
 triangles, and the script refuses more), and Plants, Props, Loot and Yard (see "Plants,
-props and stations"). Floor pieces
+props and stations"). A button's picture is drawn once from the model itself
+(`demo/thumbs.gd`), so a new piece needs only its row and a group. Floor pieces
 snap to the half-metre grid, wall pieces hang flat on the wall you click and face
 the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.

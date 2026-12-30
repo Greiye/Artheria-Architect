@@ -6,11 +6,12 @@ extends VBoxContainer
 const LACKS := Color(0.95, 0.68, 0.22)
 const SPARE := Color(0.45, 0.85, 0.55)
 const QUIET := Color(0.72, 0.75, 0.77)
-const HEIGHT := 330.0  ## more than this scrolls: the dock is below
+const HEIGHT := 330.0  ## more than this scrolls: the dock is below. See set_height
 
 var day: Trades.Day
 
 var _m: Main
+var _height := HEIGHT
 var _scroll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
 
@@ -23,8 +24,17 @@ func _init(main: Main) -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_rows)
 	add_child(_scroll)
-	_rows.minimum_size_changed.connect(func() -> void: _scroll.custom_minimum_size.y = minf(HEIGHT, _rows.get_combined_minimum_size().y))
+	_rows.minimum_size_changed.connect(_fit)
 	visibility_changed.connect(refresh)
+
+
+func set_height(most: float) -> void:
+	_height = most
+	_fit()
+
+
+func _fit() -> void:
+	_scroll.custom_minimum_size.y = minf(_height, _rows.get_combined_minimum_size().y)
 
 
 func refresh() -> void:

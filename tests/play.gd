@@ -137,8 +137,16 @@ func _fits_the_window() -> void:
 	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
 	t.check(root.get_visible_rect().encloses(ui.budget.get_global_rect()), "panels: the budget meter is on screen")
 	root.size = Vector2i(1280, 720)
+	ui.tab = "Furnish"
+	ui.trades_button.button_pressed = true
+	ui.find("barrel")
+	await _frames(3)
+	t.check(ui._tool_buttons.size() >= 5 and ui._tool_buttons[0][0].text == "Barrel", "furnish: the search lists barrels from every group")
+	t.check(ui.trade_panel.get_global_rect().end.y <= ui.dock.global_position.y, "furnish: the trades stay above the taller dock")
+	ui.trades_button.button_pressed = false
+	ui.find("")
 	await _frames(2)
-	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
+	ui.group.merge({"Build": "Structure", "Furnish": "Tables & seats", "Machines": "Signals"}, true)
 	ui.tab = "Build"
 	ui.rebuild_tools()
 

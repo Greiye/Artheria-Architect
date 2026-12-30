@@ -222,7 +222,7 @@ const STATIONS = {
   } },
 };
 
-const SURF = 'pickupable = true', LOOT = 'pickupable = true, group = "Loot"';
+const SURF = 'pickupable = true', LOOT = 'pickupable = true, theme = "Loot"';
 const PROPS = {
   // ----- Dungeon
   cage: { n: 'Cage', p: 90, g: 'Dungeon', b(m) {
@@ -442,7 +442,7 @@ if (process.argv.includes('--rows')) {
     const cells = k => max(1, ceil(max(-a.min[k], a.max[k]) * 4 - 0.1));
     const [w, dep] = d.fp ?? (rule === 'wall' ? [cells(0), 1] : [cells(0), cells(2)]);
     const h = +(rule === 'ceiling' ? -a.min[1] : rule === 'wall' ? a.max[1] - a.min[1] : a.max[1]).toFixed(2);
-    const more = [`model = "${kit}/${id}"`, /group = /.test(d.x ?? '') ? '' : `group = "${d.g ?? group}"`, d.x ?? ''].filter(Boolean).join(', ');
+    const more = [`model = "${kit}/${id}"`, /theme = /.test(d.x ?? '') ? '' : `theme = "${d.g ?? group}"`, d.x ?? ''].filter(Boolean).join(', ');
     console.log(`\t\t"${id}": d(${JSON.stringify(d.n)}, "${rule}", ${w}, ${dep}, ${h}, ${d.p}, "${color}", {${more}}),`);
   }
 } else for (const [kit, [models]] of Object.entries(KITS)) writeKit(kit, Object.fromEntries(Object.entries(models).map(([id, d]) => [id, d.b])));

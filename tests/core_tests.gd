@@ -281,8 +281,14 @@ static func _stations(t: TestRun) -> void:
 			== ["weave", "blacksmith", "doctor", "bake", "cook"], "work: crafts fill the free hours of mid-day")
 	for id: String in BuilderCatalog.decor:
 		var def := BuilderCatalog.decor[id]
-		if def.group == "Stations" and not def.station in ["blacksmith", "doctor"]:
+		if def.theme == "Stations" and not def.station in ["blacksmith", "doctor"]:
 			t.check(def.station in Stations.CRAFT_TAGS and def.rule == "floor", "work: the pawn knows the trade of %s" % id)
+	t.check(BuilderCatalog.decor.values().all(func(def: BuilderCatalog.DecorDef) -> bool: return def.group in BuilderUi.GROUPS.Furnish),
+			"furnish: everything is in a group of the palette")
+	t.check(BuilderCatalog.fit("barrel", "barrel") > BuilderCatalog.fit("tavernBarrelStack", "Barrel")
+			and BuilderCatalog.fit("propKeg", "dungeon") > BuilderCatalog.fit("cage", "dungeon")
+			and BuilderCatalog.fit("cage", "dungeon") > 0 and BuilderCatalog.fit("torch", "wall fire") > 0
+			and BuilderCatalog.fit("cage", "dungeon oak") == 0, "furnish: the search takes sets and kinds, names first")
 	for id: String in ["tallGrass", "flowers", "wheat", "ritualCircle"]:
 		t.check(DecorShape.solid_boxes(BuilderOps.decor_json(id, Vector3.ZERO, 0)).is_empty(), "plants: %s can be walked through" % id)
 	t.check(DecorShape.solid_boxes(BuilderOps.decor_json("oak", Vector3.ZERO, 0))[0].size.x < 1, "plants: only a tree's trunk is solid")
