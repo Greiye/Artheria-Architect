@@ -11,6 +11,8 @@ static func run(t: TestRun) -> void:
 	_jobs(t)
 	_scene(t)
 	_looks(t)
+	_goods(t)
+	_bakery(t)
 
 
 static func _placing(t: TestRun) -> void:
@@ -94,3 +96,66 @@ static func _looks(t: TestRun) -> void:
 	t.check(thinner and is_equal_approx(last, WorkView.THICK[-1]), "press: each blow flattens the metal")
 	t.check(clear, "press: the hammer never goes through it")
 	t.check(WorkView.press_state(0.1 / 3 + 1e-4).y - WorkView.THICK[1] < 0.01, "press: the hammer touches it at the blow")
+
+
+## A machine between two belts, with a cask of each thing it takes, run for a while.
+static func _goods(t: TestRun) -> void:
+	for type: String in TYPES + ["mech_millstone"]:
+		var recipe: Dictionary = Workshop.RECIPES[RotationParts.PARTS[type].kind]
+		var works := MachineWorks.new()
+		var mill := _rig(type)
+		# Beside the machine, a pipe into it that makes it a joined one, and one it can't fill.
+		var box := RotationParts.bounds_of(mill[1])
+		var beside := FlowParts.cell_at(Vector3(box.get_center().x, box.position.y, box.end.z + 0.01))
+		if type == "mech_sawmill":
+			beside = FlowParts.cell_at(box.position + Vector3(0.1, 0.1, -0.1))
+		mill.append(FlowParts.json("flow_valve", FlowParts.middle(beside)).merged({"id": 3}))
+		var site := BakedSite.read({"version": 1, "parts": mill, "links": []})
+		works.set_up(site)
+		var job := works.workshop.jobs[0]
+		t.check(job.joined and job.has_work(), "%s: a valve joins it, and it works for show while building" % type)
+		works.flow.start()
+		var seconds: float = Workshop.TURNS[job.shape.kind] * 5
+		var run := func(time: float) -> void:
+			for i in int(time * 20): works.step(0.05, [], [])
+		run.call(seconds * 1.5)
+		t.check(job.done == 0 and not job.has_work() and works.workshop.describe(2).begins_with("Waits for"), "%s: waits without goods" % type)
+		var amount := 0.0
+		for kind: String in recipe.takes:
+			t.check(works.flow.give(2, kind, 0.2), "%s: takes %s" % [type, kind])
+			amount += recipe.takes[kind]
+		var before := works.flow.total()
+		run.call(seconds * 1.2)
+		var out := works.flow.output(2)
+		t.check(job.done == 1 and out.kind == recipe.makes and absf(out.volume - amount) < 1e-6, "%s: makes %s" % [type, recipe.makes])
+		works.set_up(site)
+		job = works.workshop.jobs[0]
+		t.check(job.done == 1 and job.loaded and job.part > 0.1, "%s: an edit loses no work" % type)
+		run.call(seconds * 6)
+		var fits := mini(roundi(0.2 / amount), 4)
+		t.check(job.done == fits and absf(works.flow.output(2).volume - fits * amount) < 1e-6, "%s: %d jobs from what it got and has room for" % [type, fits])
+		if fits < 4:
+			t.check(works.workshop.describe(2) == "Its output is full.", "%s: says its output is full" % type)
+			works.flow.output(2).take(1)
+			run.call(seconds)
+			t.check(job.done > fits, "%s: goes on once there is room" % type)
+		else:
+			t.check(absf(works.flow.total() - before) < 1e-6, "%s: nothing is lost" % type)
+		works.flow.stop()
+		works.step(0.05, [], [])
+		t.check(not job.real and job.has_work() and works.flow.output(2).volume == 0, "%s: for show again after Play" % type)
+		works.free()
+
+
+static func _bakery(t: TestRun) -> void:
+	var works := MachineWorks.new()
+	works.set_up(Scenes.make("bakery").world)
+	works.flow.start()
+	var dough := 0.0
+	for i in 2400:
+		works.step(0.05, [], [])
+	for d: Variant in works.site.decor:
+		if PartShape.type_of(d) == "flow_cask" and works.flow.output(PartShape.id_of(d)).kind == "dough":
+			dough = works.flow.output(PartShape.id_of(d)).volume
+	t.check(dough >= 0.2, "bakery: grain and water become dough in a cask (%d l in two minutes)" % roundi(dough * 1000))
+	works.free()

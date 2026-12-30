@@ -342,7 +342,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), cranes.describe(id), flow.describe(id)]).strip_edges()
+			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), cranes.describe(id), workshop.describe(id), flow.describe(id)]).strip_edges()
 			if wires.run_of.has(id):
 				state = _describe_wire(id)
 			if state != "":

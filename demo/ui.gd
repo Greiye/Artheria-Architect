@@ -47,6 +47,7 @@ const EXAMPLES := {
 	"cranes": "Crane yard: workers turn a crane and a mill",
 	"cistern": "Cistern: a windmill pumps a well dry, and a lever floods a pit",
 	"workshop": "Workshop: a mixer, a press and a saw bench on one windmill",
+	"bakery": "Bakery: belts carry grain to a millstone, flour to a mixer and dough to a cask",
 }
 
 var m: Main

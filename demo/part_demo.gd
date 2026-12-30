@@ -316,10 +316,10 @@ static func scene_of(type: String) -> Dictionary:
 		RotationParts.Kind.PRESS:
 			return {"parts": from_above + [_part(9, type, Vector3(0, -1, 0), Y)],
 				"lines": ["Drive a press from above. The hammer falls once a turn.",
-					"Three blows make a plate.", "It needs a lot of power: a windmill turns two."], "act": both}
+					"Three blows make a plate out of ore.", "It needs a lot of power: a windmill turns two."], "act": both}
 		RotationParts.Kind.MIXER:
 			return {"parts": from_above + [_part(9, type, Vector3(0, -0.5, 0), Y)],
-				"lines": ["Drive a mixer from above.", "The paddles break up the lumps. %d turns make a batch."
+				"lines": ["Drive a mixer from above.", "The paddles stir flour and water into dough. %d turns make a batch."
 					% int(Workshop.TURNS[RotationParts.Kind.MIXER])], "act": both}
 		RotationParts.Kind.SAW:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, type, X * 2, X), _part(4, "mech_shaft", X * 3, X)],

@@ -1,6 +1,7 @@
 ## What moves in workshop machines besides their shafts: the timber on a saw bench, the
 ## head of a press and the metal under it, the lumps in a mixer. RotationView draws the
-## frames. A piece only moves in a frame in which its machine worked.
+## frames. A piece only moves in a frame in which its machine worked, and is hidden while
+## the machine waits for goods.
 class_name WorkView
 
 const Kind := RotationParts.Kind
@@ -57,8 +58,12 @@ func build(parent: Node3D, job: Workshop.Job) -> void:
 ## Call after Workshop.update.
 func refresh() -> void:
 	for i in _jobs.size():
-		if _jobs[i].part != _shown[i]:
+		if _key(_jobs[i]) != _shown[i]:
 			_show(i)
+
+
+static func _key(job: Workshop.Job) -> float:
+	return job.part if job.has_work() else -1.0
 
 
 ## How thick the metal is, and how high the head's underside, both above the anvil.
@@ -73,21 +78,25 @@ static func press_state(part: float) -> Vector2:
 func _show(i: int) -> void:
 	var part := _jobs[i].part
 	var nodes := _pieces[i]
-	_shown[i] = part
+	_shown[i] = _key(_jobs[i])
+	var loaded := _jobs[i].has_work()
 	match _jobs[i].shape.kind:
 		Kind.SAWMILL:
 			# In one piece until it is past the blade, then the halves part.
 			var apart := TIMBER.z / 2 + 0.05 * smoothstep(0.7, 1.0, part)
 			for side in 2:
+				nodes[side].visible = loaded
 				nodes[side].position = Vector3(part - 0.5, 1.05 + TIMBER.y / 2, apart if side else -apart)
 		Kind.PRESS:
 			var state := press_state(part)
 			nodes[0].position.y = ANVIL + state.y + 0.15
 			nodes[1].position.y = nodes[0].position.y + 0.425
 			var wide := BILLET * sqrt(THICK[0] / state.x)  # as much metal as before
+			nodes[2].visible = loaded
 			nodes[2].scale = Vector3(wide, state.x, wide)
 			nodes[2].position = Vector3(0.4 * smoothstep(0.88, 1.0, part), ANVIL + state.x / 2, 0)  # out of the way
 		Kind.MIXER:
+			nodes[0].visible = loaded
 			nodes[0].rotation.y = part * Workshop.TURNS[Kind.MIXER] * TAU * 0.75  # a little behind the paddles
 			for k in range(1, nodes.size()):
 				nodes[k].scale = Vector3.ONE * lerpf(1.0, 0.25, part)

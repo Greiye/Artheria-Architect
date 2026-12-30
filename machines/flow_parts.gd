@@ -11,6 +11,11 @@ const SIZES := {"flow_pipe": Vector3(0.5, 0.5, 0.5), "flow_valve": Vector3(0.5, 
 ## FlowSim.output(id) itself.
 const STORES := {
 	"flow_cask": {into = [[1.0, []]]},
+	# Workshop turns the one into the other.
+	"mech_millstone": {into = [[0.2, ["grain"]]], out = [0.2, ["flour"]]},
+	"mech_sawmill": {into = [[0.2, ["timber"]]], out = [0.2, ["plank"]]},
+	"mech_press": {into = [[0.2, ["ore"]]], out = [0.2, ["plate"]]},
+	"mech_mixer": {into = [[0.2, ["flour"]], [0.2, ["water"]]], out = [0.2, ["dough"]]},
 }
 const PUMP := "mech_pump"
 const HOSE := "mech_hose"

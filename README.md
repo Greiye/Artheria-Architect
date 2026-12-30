@@ -348,9 +348,13 @@ a windmill and a treadwheel that grind grain.
   256 rpm jam and show red. Point at a part with **Use** to read its numbers.
 - **Workshop:** a saw bench cuts a timber in two every 2 turns, a press flattens hot metal with 3
   blows of one turn each, a mixer finishes a batch in 4 turns. Open **Examples > Workshop**: one
-  windmill runs all three, and a lever stops each. They only show their work so far, they take
-  and give no items. `machines/workshop.gd` works out the jobs from the turns made, and
-  `MachineWorks.worked(id, done)` tells when one is finished.
+  windmill runs all three, and a lever stops each.
+- **Goods:** in Play, a machine that a belt, pipe or pump joins takes what it needs and hands on
+  what it makes: grain to flour (millstone), timber to planks, ore to plates, flour and water to
+  dough. It waits when something is missing or its output is full; **Use** says which. One with
+  nothing joined works for show. Open **Examples > Bakery**. Recipes are in
+  `machines/workshop.gd`, stores in `FlowParts.STORES`, and `MachineWorks.worked(id, done)`
+  tells when a job is finished.
 - **Link** drags a belt between two pulleys in line, up to 10 m. **Adjust** reverses a source and
   steps a sensor through its speeds.
 - Saves: decor entries `mech_*` (optional `up`, `inv`, `rpm`); a belt is a link

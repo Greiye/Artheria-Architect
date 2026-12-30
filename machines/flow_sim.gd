@@ -18,6 +18,11 @@ const KINDS := {
 	"acid": {name = "acid", goods = false, color = Color("7fbf2a")},
 	"grain": {name = "grain", goods = true, color = Color("d9b356")},
 	"ore": {name = "ore", goods = true, color = Color("6d6a72")},
+	"timber": {name = "timber", goods = true, color = Color("7a5432")},
+	"plank": {name = "planks", goods = true, color = Color("c79a62")},
+	"plate": {name = "metal plates", goods = true, color = Color("b4b8c2")},
+	"flour": {name = "flour", goods = true, color = Color("ede6d3")},
+	"dough": {name = "dough", goods = true, color = Color("dcbf8a")},
 }
 const TICK := 0.1
 const PUMP_RATE := 0.02  ## cubic metres a second for each rpm
@@ -579,6 +584,22 @@ func output(id: int) -> Vessel:
 func store_at(cell: Vector3i) -> int:
 	var node: int = _at.get(cell, -1)
 	return ids[node] if _built.has(node) else 0
+
+
+## Does a pipe, pump or carrying belt meet this store?
+func is_joined(id: int, belts: Conveyors) -> bool:
+	var node: int = _index.get(id, -1)
+	for next in _next:
+		if next.has(node):
+			return true
+	for pump in pumps:
+		if store_at(pump.cell + Vector3i.UP) == id or pump.hose == null and store_at(pump.cell + Vector3i.DOWN) == id:
+			return true
+	for row in belts.rows:
+		var way := Vector3i(row.along)
+		if id in [store_at(row.first - way), store_at(row.last + way)]:
+			return true
+	return false
 
 
 ## Put exactly this much into a store, or nothing.

@@ -10,7 +10,7 @@ extends Node3D
 signal harmed(id: int, body: int, harm: String, amount: float, first: bool)
 ## A trapdoor starts to open under a body.
 signal dropped(id: int, body: int)
-## A saw bench, press or mixer finished a job: its done-th.
+## A millstone, saw bench, press or mixer finished a job: its done-th.
 signal worked(id: int, done: int)
 ## Something made a noise at a place in this node's space. what: click (a plate or tripwire), lever, chest, warn (a trap about
 ## to strike), spikes, darts, flame, blade, crush, boulder (it ran into something), shot, door, door_shut, gate, gate_shut or lid.
@@ -129,12 +129,12 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	sim = LogicSim.new(site, night, sim, wires.links)
 	turning = RotationSim.new(site.decor, wires.links, turning if same else null)
 	mech = MechTraps.new(turning, site, mech if same else null)
-	workshop = Workshop.new(turning)
 	power = ElectricSim.new(site.decor, wires.links, power if same else null)
 	movers = Movers.new(turning, site.decor, site.links, site, movers if same else null)
 	cranes = Cranes.new(turning, site.decor, wires.links, site, cranes if same else null)
 	flow = FlowSim.new(site.decor, site, flow if same else null)
 	goods = Conveyors.new(turning, flow, goods if same else null)
+	workshop = Workshop.new(turning, flow, goods, workshop if same else null)
 	view.rebuild(turning, site.decor, site.links)
 	_shown = -1
 	_root.queue_free()

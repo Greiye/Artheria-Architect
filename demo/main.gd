@@ -276,7 +276,7 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-7, 0, 8))
 	elif name == "cranes":
 		pawn.put(Vector3(-4, 0, 6.5))
-	elif name == "workshop":
+	elif name in ["workshop", "bakery"]:
 		pawn.put(Vector3(-2, 0, 4))
 	open(Scenes.make(name), Scenes.VIEWS.get(name, Scenes.VIEWS.seed))
 	if name == "gatehouse":
@@ -310,6 +310,12 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Advance the day to night: the bridge goes up and the gate comes down. In Play, the levers by the tower (E) call the lift.")
+	elif name == "bakery":
+		player.start = Vector3(-1, 0.05, 3)
+		ui.tab = "Machines"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play: the grain is ground, mixed with water and carried to the cask on the right.")
 	elif name == "cranes":
 		player.start = Vector3(0.25, 0.05, 6.5)
 		ui.tab = "Machines"
