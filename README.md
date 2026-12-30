@@ -446,6 +446,26 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
 - New meshes (`core/roof_def.gd`, `core/terrain_mesh.gd`) wind clockwise seen from
   outside, Godot's front face.
 
+## Build budget
+
+The bar at the top right shows how heavy the building is for the games: points against
+a cap of 1,000. It turns amber at 80% and red over the cap. It only warns; you can still
+build and export. Point at the bar to see what the points went to, or at a tool for what
+one of those costs.
+
+| Part | Points |
+|---|---|
+| Blocks and walls | 1 per box after joining: a plain wall of any size is 1 |
+| Each different colour or material | 10 |
+| Wall, beam, roof tile and other pieces | 1; stairs, ladders, doors and windows 3 |
+| Furniture | 3, plus 1 per 100 triangles of its model |
+| Machine parts | 3 per moving or lit mesh: shaft 3, lever 12, drawbridge 39 |
+| Smooth roof | 1 per box of the block shell in the export |
+
+- Liquids, weathering and terrain are free, because no game draws them from the file.
+- The tavern has about 700 points. The cap and weights are constants in `core/budget.gd`.
+- Only changed chunks are counted again after an edit.
+
 ## Reacting doorways
 
 Paint a path (Terrain tab) up to a building and a doorway opens where it meets the
