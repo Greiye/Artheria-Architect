@@ -210,6 +210,13 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
   change its time; Shift+click inverts a timed part.
 - **Use:** click a lever or button. In Play, E works the nearest one. A swing door with no
   link opens by hand; a linked one only follows its signal.
+- **Floor, wall, ceiling:** a part turns to suit the surface you click. Levers, buttons,
+  gates and jets lie flat facing up or down; spikes and shock plates cover a wall or
+  ceiling; a turret hangs or sits on an arm. Torches, lanterns and banners get a post or
+  bracket. **F** hangs the part from the ceiling above the cursor, so you need not look
+  from below. Doors, plates, chests and trapdoors only work on a floor. The choice is
+  the decor field `face` (`floor`, `wall`, `ceiling`); entries without it look as before.
+  `MachineCatalog.frame` and `BuilderCatalog.HOLDERS` hold the variants.
 - Parts need a wall, floor or piece to hold on to and go when it goes. Doors
   never shut on the player or the pawn.
 - `machines/logic_sim.gd` runs 20 steps a second with one step of delay
@@ -263,7 +270,7 @@ to the chest at the far end.
 | Group | Parts |
 |---|---|
 | Hidden triggers | Tripwire (its wire runs to the wall opposite, up to 6 m), hidden plate (looks like the floor it lies on), rigged chest (on while open) |
-| Signal traps | Floor spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
+| Signal traps | Spikes, dart launcher (12 m), flame jet (3 m), trapdoor (cuts its own hole in a block floor) |
 | Doors | **Adjust** a door or portcullis to hold it open until its signal comes, so it shuts behind you |
 
 - A trap warns, strikes, and is ready again after its time. **Adjust** steps that time;
@@ -318,7 +325,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 | Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
 | Relay | Passes power. A signal switches it; **Adjust** picks on or off |
 | Insulator | Holds a cable up |
-| Shock floor | Uses 4. While live, 25 shock damage a second |
+| Shock plate | Uses 4. While live, 25 shock damage a second |
 | Turret | Uses 4. While live, turns to the player it can see within 9 m and shoots, 10 a hit |
 
 - **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
@@ -462,6 +469,13 @@ world's smooth roofs; `terrain` stays in saves and is left out of exports. Reade
   that run on. It plays nothing itself.
 - Files without `machines` load as before, and readers that don't know it can skip it.
 - Torches switched by a link keep that link only in `world.links`.
+
+## Floors
+
+**Build > Floors**: drag a floor of any size, or click **floor blocks** of 0.5, 1, 2 or 4 m.
+Both lie flush with the ground or on a wall top. Blocks snap to a grid of their own size,
+fill only what is empty, and carry a floor on when you click its side. Red means part of
+it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`.
 
 ## Stairs, ladders and templates
 

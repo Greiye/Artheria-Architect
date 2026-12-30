@@ -11,7 +11,7 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const NOT_YET: Array[String] = ["Power", "Generate"]
 const GROUPS := {
-	"Build": ["Structure", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
+	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["House", "Work", "Dungeon", "Tavern", "Cave"],
 	"Machines": ["Signals", "Rotation", "Moving", "Traps", "Electric", "Ready-made"],
 }
@@ -419,6 +419,13 @@ func _tools() -> Array:
 			for id in STRUCTURE:
 				var ladder := Catalog.pieces[id].shape == "ladder"
 				tools.append([Kind.PIECE, id, Catalog.pieces[id].name, LADDER_HINT if ladder else PIECE_HINT])
+		["Build", "Floors"]:
+			tools = [[Kind.FLOOR, "floor", "Drag a floor", "Drag a rectangle to lay one floor. Start on a floor to extend it, or on a wall top for the next storey."]]
+			for id: String in FloorDrag.BLOCKS:
+				tools.append([Kind.FLOOR, id, FloorDrag.BLOCK_NAMES[id],
+						"Click to lay it: flush with the ground, or on a wall top. Click the side of a floor to carry it on."])
+			for id: String in ["floor", "floorS"]:
+				tools.append([Kind.PIECE, id, "Thin " + Catalog.pieces[id].name.to_lower(), PIECE_HINT])
 		["Build", "Roofs"]:
 			tools = [
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Carve removes a roof."],
@@ -456,7 +463,7 @@ func _tools() -> Array:
 			for id in BuilderCatalog.decor:
 				var def := BuilderCatalog.decor[id]
 				if def.group == group.Furnish:
-					tools.append([Kind.DECOR, id, def.name, _decor_hint(def)])
+					tools.append([Kind.DECOR, id, def.name, _decor_hint(def, id)])
 		["Machines", _]:
 			tools = [
 				[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part to read its speed and power."],
@@ -469,7 +476,7 @@ func _tools() -> Array:
 					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
-						if def.floor_only else " Click a wall or floor to place.")])
+						if def.floor_only else " Click a floor, wall or ceiling: it turns to suit it. F hangs it from the ceiling above the cursor, R turns it.")])
 			if group.Machines == "Ready-made":
 				for name: String in ExampleMachines.ABOUT:
 					if not m.sites.blueprints.items.has(name):
@@ -519,7 +526,9 @@ static func _stamps(of: String, hint_for: Callable) -> Array:
 			).map(func(id: String) -> Array: return [Kind.STAMP, id, BuilderCatalog.stamps[id].name, hint_for.call(id)])
 
 
-static func _decor_hint(def: BuilderCatalog.DecorDef) -> String:
+static func _decor_hint(def: BuilderCatalog.DecorDef, id := "") -> String:
+	if BuilderCatalog.HOLDERS.has(id):
+		return "Click a floor, wall or ceiling: it gets the post or bracket for it. F hangs it from the ceiling above the cursor, R turns it."
 	if def.station != "":
 		return "Station: %s. Click to place. R rotates. Pawn/NPCs use it on the segment clock." % def.station
 	if def.pickupable:

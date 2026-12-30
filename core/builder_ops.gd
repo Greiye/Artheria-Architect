@@ -70,7 +70,7 @@ static func stamp_keys(stamp: BuilderCatalog.StampDef, at: Vector3i, turns: int)
 
 
 ## A decor entry as the web version writes it. place_decor adds the id.
-static func decor_json(type: String, pos: Vector3, yaw: float) -> Dictionary:
+static func decor_json(type: String, pos: Vector3, yaw: float, face := "") -> Dictionary:
 	var def := BuilderCatalog.decor[type]
 	var turned := absf(sin(yaw)) > 0.5
 	var w := (def.fp_d if turned else def.fp_w) * Catalog.CELL
@@ -85,6 +85,8 @@ static func decor_json(type: String, pos: Vector3, yaw: float) -> Dictionary:
 	}
 	if def.pickupable:
 		entry["pickupable"] = true
+	if face != "":
+		entry["face"] = face
 	return entry
 
 

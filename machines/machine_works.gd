@@ -136,7 +136,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 		var node := Node3D.new()
 		node.position = Vector3(box.get_center().x, box.position.y, box.get_center().z)
 		if def.kind != Part.ROTATING:
-			node.rotation.y = PartShape.yaw_of(d)
+			node.transform = MachineCatalog.frame(d)
 		_root.add_child(node)
 		_nodes[id] = node
 		if def.kind in [Part.PLATE, Part.TRIPWIRE]:
