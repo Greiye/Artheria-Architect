@@ -1,9 +1,0 @@
-# Standing temple brazier. The fire itself is Architect's.
-foot = revolve([(0,0),(0.24,0),(0.22,0.04),(0.09,0.08),(0,0.08)],segs=10) | mat("iron",color=(0.29,0.305,0.335))
-stem = revolve([(0,0.08),(0.05,0.08),(0.035,0.4),(0.06,0.48),(0.035,0.56),(0.05,0.9),(0,0.9)],segs=8) | mat("iron",color=(0.29,0.305,0.335))
-knot = revolve([(0,0.44),(0.07,0.46),(0.075,0.48),(0.07,0.5),(0,0.52)],segs=8) | mat("brass",color=(0.75,0.57,0.25))
-bowl = revolve([(0,0.9),(0.1,0.9),(0.26,1.0),(0.34,1.12),(0.36,1.18),(0.33,1.18),(0.3,1.12),(0,1.04)],segs=12) | mat("brass",color=(0.75,0.57,0.25))
-rim = pipe(0.37,0.32,0.03,segs=12) | move(0,0,1.18) | mat("iron",color=(0.29,0.305,0.335))
-coals = icosphere(0.27,1) | scale(1,1,0.3) | move(0,0,1.13) | mat("coal",color=(1,0.36,0.1))
-_chain = tube([(0.35,0,1.17),(0.4,0,1.0),(0.33,0,0.86)],r=0.008,segs=4) | mat("iron",color=(0.29,0.305,0.335))
-inst(_chain, at=[(0,0,0) for k in range(3)], rot=[(0,0,120*k) for k in range(3)], name="chain")

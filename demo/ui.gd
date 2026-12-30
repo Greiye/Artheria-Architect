@@ -11,7 +11,7 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
-	"Furnish": ["House", "Stations", "Props", "Loot", "Plants", "Yard", "Dungeon", "Tavern", "Cave", "Armory", "Smithy", "Temple", "Market"],
+	"Furnish": ["House", "Stations", "Props", "Loot", "Plants", "Yard", "Dungeon", "Tavern", "Cave", "Armory", "Smithy", "Market"],
 	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
