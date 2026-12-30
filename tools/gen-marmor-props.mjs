@@ -1,4 +1,4 @@
-// The Armory and Market furniture, modelled in Marmor (https://github.com/AndreaDev3D/Marmor, GPL-3.0; a tool
+// The Armory, Smithy, Temple and Market furniture, modelled in Marmor (https://github.com/AndreaDev3D/Marmor, GPL-3.0; a tool
 // run here, none of it is in the game). tools/marmor/*.marmor are the models, each a set of named parts; this puts
 // them together into furniture: vertex colours from their materials, one mesh, origin at the floor centre or the
 // wall face, +Z front.
@@ -26,6 +26,25 @@ const PROPS = {
   'armory/armory-rack': [['weapon-rack', [0, 0, 0]], ['spear', [-0.52, 1.02, 0.02]], ['longsword', [-0.26, 1.1, 0.02], [0, 0, 180]], ['staff', [0, 0.79, 0.02]],
     ['axe', [0.26, 0.76, 0.02], [0, 0, 0]], ['warhammer', [0.52, 0.84, 0.03], [0, 90, 0]]],
   'armory/armory-plate': [['armor-stand', [0, 0.05, 0]], ['plate-armor', [0, 0.05, 0]]],
+  'armory/armory-mace': [['mace', [0, -0.2, 0.105]], ['hook', [-0.03, 0.2, 0], [0, 0, 0], 1.5], ['hook', [0.03, 0.2, 0], [0, 0, 0], 1.5]],
+  'armory/armory-halberd': [['halberd', [-0.57, 0, HANG], [0, 0, -90]], hook(-0.8, -0.022), hook(0.35, -0.022)],
+  'armory/armory-crossbow': [['crossbow', [0, -0.1, HANG + 0.02]], hook(-0.15, 0.272), hook(0.15, 0.272)],
+  'armory/armory-pistol': [['pistol', [0.1, 0, HANG], [0, 0, 90]], hook(-0.1, -0.024), hook(0.05, -0.024)],
+  'armory/armory-hammer': [['hammer', [0, -0.1, HANG]], hook(-0.03, 0.1), hook(0.03, 0.1)],
+  'armory/armory-round-shield': [['round-shield', [0, 0, 0.05]], hook(0, 0.2)],
+  'armory/armory-kite-shield': [['kite-shield', [0, 0.1, 0.05]], hook(0, 0.3)],
+  'armory/armory-leather': [['armor-stand', [0, 0.05, 0]], ['stand-head', [0, 0.05, 0]], ['leather-armor', [0, 0.05, 0]], ['helmet', [0, 0.05, 0]]],
+  'armory/armory-helmet': [['helmet', [0, -1.6, 0]]],
+  'smithy/smithy-forge': [['forge', [0, 0, 0]]],
+  'smithy/smithy-anvil': [['anvil', [0, 0, 0]]],
+  'smithy/smithy-grinder': [['grinder', [0, 0, 0]]],
+  'smithy/smithy-bellows': [['bellows', [0, 0, 0]]],
+  'temple/temple-altar': [['altar', [0, 0, 0]]],
+  'temple/temple-statue': [['statue', [0, 0, 0]]],
+  'temple/temple-brazier': [['brazier', [0, 0, 0]]],
+  'temple/temple-chest': [['treasure-chest', [0, 0, 0]]],
+  'market/market-tankard': [['tankard', [0, 0, 0]]],
+  'market/market-bottles': [['bottles', [0, 0, 0]]],
   'market/market-fire-basket': [['fire-basket', [0, 0, 0]]],
   'market/market-sign': [['armaments-sign', [0, 0, 0]]],
   'market/market-stall': [['market-stall', [0, 0, 0]]],
