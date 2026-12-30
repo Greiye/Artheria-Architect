@@ -5,6 +5,7 @@
 // models draw single-sided.
 // Run: node tools/gen-furniture.mjs && node tools/texture-props.mjs && node tools/gen-prop-table.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 let seed = 1;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -329,11 +330,20 @@ function writeGlb(path, mesh, name) {
   writeFileSync(path, Buffer.concat([head, body]));
 }
 
-const out = new URL('../assets/props/furniture/', import.meta.url);
-mkdirSync(out, { recursive: true });
-for (const [name, build] of Object.entries(MODELS)) {
-  seed = [...name].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 2147483647, 7); // stable per model
-  const m = new Mesh(); build(m);
-  writeGlb(new URL(`${name}.glb`, out), m, name);
-  console.log(name.padEnd(14), String(m.tris).padStart(5), 'tris');
+// Builds every model of a kit into assets/props/<kit>/. Other generators use it too.
+function writeKit(kit, models) {
+  const out = new URL(`../assets/props/${kit}/`, import.meta.url);
+  mkdirSync(out, { recursive: true });
+  for (const [name, build] of Object.entries(models)) {
+    seed = [...name].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 2147483647, 7); // stable per model
+    const m = new Mesh(); build(m);
+    writeGlb(new URL(`${name}.glb`, out), m, name);
+    console.log(name.padEnd(16), String(m.tris).padStart(5), 'tris');
+  }
 }
+if (import.meta.url === pathToFileURL(process.argv[1]).href) writeKit('furniture', MODELS);
+
+export {
+  rnd, rr, pick, col, shade, sub, cross, dot, norm, Mesh, rotate, box, rod, post, legs, planks, books, leaves, bottle, writeKit,
+  WOOD, DARK, STONE, IRON, BRASS, LINEN, LEAF, FIRE, CLAY, WAX, SPINES,
+};

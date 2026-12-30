@@ -274,6 +274,18 @@ static func _stations(t: TestRun) -> void:
 	found = Stations.derive(w)
 	t.check([2, 3, 4, 9].map(func(s: int) -> String: return Stations.pawn_tag(s, found))
 			== ["storage", "blacksmith", "doctor", "sleep"], "work: forge and doctor's cot at mid-day")
+	w.place_decor(BuilderOps.decor_json("loom", Vector3(0, 0, 4), 0))
+	w.place_decor(BuilderOps.decor_json("bakeOven", Vector3(0, 0, -4), 0))
+	found = Stations.derive(w)
+	t.check([2, 3, 4, 5, 6].map(func(s: int) -> String: return Stations.pawn_tag(s, found))
+			== ["weave", "blacksmith", "doctor", "bake", "cook"], "work: crafts fill the free hours of mid-day")
+	for id: String in BuilderCatalog.decor:
+		var def := BuilderCatalog.decor[id]
+		if def.group == "Stations" and not def.station in ["blacksmith", "doctor"]:
+			t.check(def.station in Stations.CRAFT_TAGS and def.rule == "floor", "work: the pawn knows the trade of %s" % id)
+	for id: String in ["tallGrass", "flowers", "wheat", "ritualCircle"]:
+		t.check(DecorShape.solid_boxes(BuilderOps.decor_json(id, Vector3.ZERO, 0)).is_empty(), "plants: %s can be walked through" % id)
+	t.check(DecorShape.solid_boxes(BuilderOps.decor_json("oak", Vector3.ZERO, 0))[0].size.x < 1, "plants: only a tree's trunk is solid")
 	w.place([NodeKey.cell(0, 0, 0)], "stone")
 	var text := BuildingExport.export_text(_file(w))
 	t.check("\"tag\":\"blacksmith\"" in text and "\"tag\":\"doctor\"" in text, "work: both in the export")

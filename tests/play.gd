@@ -1304,6 +1304,14 @@ func _pawn() -> void:
 	m.advance_segment()  # the forge, outside
 	await _arrival()
 	t.check(m.ui._status.text.contains("Pawn: at blacksmith (forge)"), "pawn: out of the door to the forge")
+	m.segment = 1
+	m.open_scene("garden")
+	m.advance_segment()  # mid-day with crafts about: the tanning rack by the hedge
+	await _arrival()
+	t.check(m.ui._status.text.contains("Pawn: at tan (tanningRack)"), "pawn: works a craft station in the garden (%s)" % m.ui._status.text.get_slice("\n", 1))
+	m.segment = 0
+	m.open_scene("seed")
+	await _arrival()
 	m.segment = 0
 
 

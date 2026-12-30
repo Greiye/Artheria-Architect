@@ -14,8 +14,16 @@ const ALL: Array[Dictionary] = [
 	{id = "cottage", name = "Cottage room", needs = [[["bed", 1]], [["cooker", 1]], [["table", 1]]], extras = ["storage", "rug", "seat", "light"], space = 16.0},
 	{id = "bedroom", name = "Bedroom", needs = [[["bed", 1]]], extras = ["chest", "rug", "light"], space = 6.0},
 	{id = "kitchen", name = "Kitchen", needs = [[["cooker", 1]]], extras = ["shelf", "barrel", "table"], space = 6.0},
-	{id = "smithy", name = "Smithy", needs = [[["forge", 1]]], extras = ["workbench", "barrel", "shelf", "chest"], space = 9.0},
+	{id = "smithy", name = "Smithy", needs = [[["forge", 1]]], extras = ["workbench", "barrel", "shelf", "chest", "grinder", "bucket"], space = 9.0},
 	{id = "infirmary", name = "Infirmary", needs = [[["cot", 1]]], extras = ["shelf", "light", "plant"], space = 6.0},
+	{id = "bakery", name = "Bakery", needs = [[["oven", 1]]], extras = ["table", "shelf", "sack", "barrel"], space = 6.0},
+	{id = "chapel", name = "Chapel", needs = [[["altar", 1]]], extras = ["pew", "light", "statue", "glass"], space = 9.0},
+	{id = "laboratory", name = "Laboratory", needs = [[["alchemy", 1]]], extras = ["bookshelf", "shelf", "light", "plant"], space = 6.0},
+	{id = "weavery", name = "Weaving room", needs = [[["loom", 1]]], extras = ["chest", "shelf", "light", "basket"], space = 6.0},
+	{id = "tannery", name = "Tannery", needs = [[["tanrack", 1]]], extras = ["barrel", "bucket", "shelf"], space = 6.0},
+	{id = "pottery", name = "Pottery", needs = [[["wheel", 1]]], extras = ["shelf", "bucket", "table"], space = 6.0},
+	{id = "scriptorium", name = "Scriptorium", needs = [[["desk", 1]]], extras = ["bookshelf", "light", "seat"], space = 6.0},
+	{id = "butchery", name = "Butchery", needs = [[["block", 1]]], extras = ["meat", "barrel", "shelf"], space = 6.0},
 	{id = "taproom", name = "Taproom", needs = [[["bar", 1]]], extras = ["barrel", "table", "seat"], space = 20.0},
 	{id = "dining", name = "Dining room", needs = [[["table", 1]], [["seat", 1]]], extras = ["fire", "seat"], space = 6.0},
 	{id = "workshop", name = "Workshop", needs = [[["workbench", 1]]], extras = ["shelf", "light"], space = 6.0},
@@ -29,26 +37,44 @@ const KINDS := {
 	table = ["table", "propTableLong", "tavernRoundTable", "tavernLongTable"],
 	seat = ["chair", "propChair", "propStool", "tavernBench", "tavernStool"],
 	forge = ["forge"],
+	oven = ["bakeOven"],
+	altar = ["altar"],
+	alchemy = ["alchemyTable"],
+	loom = ["loom"],
+	tanrack = ["tanningRack"],
+	wheel = ["potteryWheel"],
+	desk = ["scribeDesk"],
+	block = ["butcherBlock"],
+	grinder = ["grindstone"],
+	pew = ["pew"],
+	statue = ["statue", "gargoyle"],
+	glass = ["stainedGlass"],
+	sack = ["sack", "sackPile"],
+	basket = ["basket"],
+	bucket = ["quenchBucket"],
+	meat = ["hangingMeat"],
 	cot = ["doctorTable"],
-	workbench = ["workbench"],
+	workbench = ["workbench", "carpenterBench"],
 	bookshelf = ["bookshelf"],
 	bar = ["tavernBarCounter"],
 	shelf = ["storageShelf"],
-	chest = ["chest", "propChest", "propTrunk"],
+	chest = ["chest", "propChest", "propTrunk", "wardrobe"],
 	barrel = ["barrel", "propBarrel", "propKeg", "tavernBarrel", "tavernBarrelStack", "tavernBarrelShelf"],
 	storage = ["storageShelf", "chest", "propChest", "propTrunk", "propCrate", "barrel", "propBarrel",
 		"propKeg", "tavernBarrel", "tavernBarrelStack", "tavernBarrelShelf"],
 	fire = ["hearth", "tavernFireplace", "tavernDragonHead"],
 	light = ["torch", "lantern", "chandelier", "candle", "propCandles", "tavernLantern",
-		"hearth", "tavernFireplace", "tavernDragonHead"],
-	plant = ["fern", "pot", "fernCluster"],
+		"hearth", "tavernFireplace", "tavernDragonHead", "candelabra", "brazier"],
+	plant = ["fern", "pot", "fernCluster", "planter"],
 	rug = ["rug"],
 }
 
-const WORDS := {shelf = "storage shelf", fire = "hearth", storage = "chest, barrel or crate"}
+const WORDS := {shelf = "storage shelf", fire = "hearth", storage = "chest, barrel or crate", glass = "stained glass",
+	grinder = "grindstone", bucket = "water bucket", meat = "hanging meat"}
 
 ## Furniture that alone is a reason for a room. Barrels, chairs and bookshelves are not.
-const MAKERS := ["bed", "cooker", "table", "forge", "cot", "workbench", "bar", "shelf"]
+const MAKERS := ["bed", "cooker", "table", "forge", "cot", "workbench", "bar", "shelf",
+	"oven", "altar", "alchemy", "loom", "tanrack", "wheel", "desk", "block"]
 
 
 static func makes_room(decor_type: String) -> bool:

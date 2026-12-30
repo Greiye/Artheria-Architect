@@ -7,7 +7,7 @@
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|hideout|
-## features|roofkit|rotation|fourstory --building=<file> --tab=<name> --segment=N --use=<ids>
+## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D
