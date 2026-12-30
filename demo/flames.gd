@@ -26,6 +26,8 @@ class Flame:
 	var light: OmniLight3D  ## or null
 	var type: String
 	var id: int
+	var anchor: Vector3  ## of its decor, see Cutaway.anchor
+	var lit := true
 
 
 var _flames: Array[Flame] = []
@@ -53,6 +55,7 @@ func sync(world: BuildWorld) -> void:
 			var f := Flame.new()
 			f.type = type
 			f.id = DecorShape.id_of(d)
+			f.anchor = Cutaway.anchor(d)
 			f.quad = MeshInstance3D.new()
 			f.quad.mesh = _quad
 			f.quad.position = DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d)) * (src[0] as Vector3)
@@ -70,13 +73,19 @@ func sync(world: BuildWorld) -> void:
 
 ## A stove burns while its cook segments are open; a linked torch while its signal
 ## is on.
-func light_up(segment: int, sim: LogicSim) -> void:
+func light_up(segment: int, sim: LogicSim, cut: Cutaway) -> void:
 	for f in _flames:
-		var on := sim.light_on(f.id) and (f.type != "stove"
+		f.lit = sim.light_on(f.id) and (f.type != "stove"
 				or segment in BuilderCatalog.decor["stove"].open_segments)
-		f.quad.visible = on
 		if f.light != null:
-			f.light.visible = on
+			f.light.visible = f.lit
+	apply_cut(cut)
+
+
+## A flame goes with its torch; the light stays.
+func apply_cut(cut: Cutaway) -> void:
+	for f in _flames:
+		f.quad.visible = f.lit and not cut.hides(f.anchor)
 
 
 func _process(delta: float) -> void:

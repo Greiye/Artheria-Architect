@@ -6,9 +6,16 @@ uniform vec3 tint = vec3(1.0);
 uniform vec3 glow = vec3(0.0);
 global uniform float cut_y; // walls-down plane, as in building.gdshader
 varying float wy;
+#ifdef CUTAWAY
+#include "res://demo/shaders/cutaway.gdshaderinc"
+#endif
 
 void vertex() {
 	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+#ifdef CUTAWAY
+	// Goes whole or not at all. The ghost and what the player holds have no anchor (w = 0).
+	if (INSTANCE_CUSTOM.w > 0.5 && cut_away_or_unshadow(INSTANCE_CUSTOM.xyz, IN_SHADOW_PASS)) VERTEX = vec3(0.0);
+#endif
 }
 
 void fragment() {

@@ -22,10 +22,17 @@ var _world: BuildWorld
 var _decor: Array[AABB] = []
 var _decor_ids: Array[int] = []
 var _wires: Dictionary[int, bool] = {}
+var _anchors: Array[Vector3] = []
+var _cutaway := Cutaway.new()
 
 
 func use(world: BuildWorld) -> void:
 	_world = world
+
+
+## What it hides can't be clicked.
+func heed(cutaway: Cutaway) -> void:
+	_cutaway = cutaway
 
 
 ## Call when the decor changed.
@@ -34,6 +41,7 @@ func sync(world: BuildWorld) -> void:
 	_decor.clear()
 	_decor_ids.clear()
 	_wires.clear()
+	_anchors.clear()
 	for d: Variant in world.decor:
 		var box := DecorShape.bounds(d)
 		if not DecorShape.has_bounds(box):
@@ -47,6 +55,7 @@ func sync(world: BuildWorld) -> void:
 		for b in boxes:
 			_decor.append(b)
 			_decor_ids.append(DecorShape.id_of(d))
+			_anchors.append(Cutaway.anchor(d))
 
 
 func box_of_decor(id: int) -> AABB:
@@ -58,7 +67,7 @@ func box_of_decor(id: int) -> AABB:
 func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := false, see := See.NO_WIRE) -> Hit:
 	var hit: Hit = null
 	var best := _world.terrain.raycast(o, d, REACH)
-	if best < INF:
+	if best < INF and not _cutaway.hides_ground(o + d * best):
 		hit = Hit.new()
 		hit.ground = true
 	else:
@@ -73,7 +82,7 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 		var roofs := _world.roofs_by_index()
 		for i in roofs:
 			var t := roofs[i].raycast(o, d, best)
-			if t < best:
+			if t < best and not _cutaway.hides(o + d * t):
 				best = t
 				hit = Hit.new()
 				hit.roof = i
@@ -81,7 +90,7 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 	var box := DecorShape.NONE
 	for id in _world.pieces:
 		var t := _enter(_world.pieces[id].box, from, d) + skip
-		if t < best:
+		if t < best and not _cutaway.hides(o + d * t):
 			best = t
 			box = _world.pieces[id].box
 			hit = Hit.new()
@@ -90,7 +99,7 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 		if see == See.BUILT or see == See.NO_WIRE and _wires.has(_decor_ids[i]):
 			continue
 		var t := _enter(_decor[i], from, d) + skip
-		if t < best:
+		if t < best and not _cutaway.hides(_anchors[i]):
 			best = t
 			box = _decor[i]
 			hit = Hit.new()
@@ -112,14 +121,14 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 	while t_in < best:
 		if cell.y >= -128 and cell.y < 383 and absi(cell.x) < 1000 and absi(cell.z) < 1000:
 			var k := NodeKey.cell(cell.x, cell.y, cell.z)
-			if mats.has(k):
+			if mats.has(k) and not _cutaway.hides(o + d * t_in):
 				best = t_in
 				found = k
 				break
 			for w: int in [-2 * k - 1, -2 * k - 2, -2 * (k + NodeKey.DZ) - 1, -2 * (k + NodeKey.DX) - 2]:
 				if mats.has(w):
 					var t := _enter(_world.box_of(w), from, d) + skip
-					if t < best:
+					if t < best and not _cutaway.hides(o + d * t):
 						best = t
 						found = w
 		var a := next.min_axis_index()
@@ -132,7 +141,7 @@ func cast(o: Vector3, d: Vector3, cut := INF, ground_only := false, liquids := f
 		box = _world.box_of(found)
 	if liquids:
 		var wet := _world.liquids.raycast(from, d, best - skip)
-		if not wet.is_empty():
+		if not wet.is_empty() and not _cutaway.hides(from + d * wet.t):
 			best = wet.t + skip
 			hit = Hit.new()
 			hit.liquid = wet.key
