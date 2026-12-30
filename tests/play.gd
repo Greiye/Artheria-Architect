@@ -132,9 +132,9 @@ func _fits_the_window() -> void:
 			if ui.dock.size.x > root.size.x:
 				wide.append([tab, group])
 	t.check(wide.is_empty(), "panels: every tab fits a 1152 px window %s" % [wide])
+	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
 	root.size = Vector2i(1280, 720)
 	await _frames(2)
-	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
 	ui.group.merge({"Build": "Structure", "Furnish": "House", "Machines": "Signals"}, true)
 	ui.tab = "Build"
 	ui.rebuild_tools()

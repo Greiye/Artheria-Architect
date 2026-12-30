@@ -223,6 +223,10 @@ func _build_top(root: Control) -> void:
 	top_right.add_child(button("Load", _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Building file / save",
 			m.open_path)))
 	top_right.add_child(button("Export building", _show_export))
+	for bar: HBoxContainer in [top_left, top_right]:  # both have to fit in 1152 px
+		bar.add_theme_constant_override("separation", 3)
+		for part: Control in bar.get_children():
+			part.add_theme_font_size_override("font_size", 14)
 
 	_perf = label("", 12)
 	_perf.set_anchors_preset(Control.PRESET_TOP_RIGHT)
