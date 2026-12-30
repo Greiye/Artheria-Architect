@@ -31,6 +31,9 @@ static func bake(world: BuildWorld) -> Dictionary:
 				part["floor"] = _floor_color(world, MachineCatalog.behind(d))
 			"trap_trapdoor":
 				part["floor"] = _floor_color(world, box)
+			Steam.BOILER:
+				if Steam.over_lava(world, d):
+					part["hot"] = true
 	if parts.is_empty():
 		return {}
 	var turning := RotationSim.new(world.decor, world.links, null, world)

@@ -25,6 +25,7 @@ const SUITES := {
 	"workshop": preload("workshop_tests.gd"),
 	"electric": preload("electric_tests.gd"),
 	"flow": preload("flow_tests.gd"),
+	"steam": preload("steam_tests.gd"),
 	"conveyors": preload("conveyor_tests.gd"),
 	"wires": preload("wire_tests.gd"),
 	"movers": preload("mover_tests.gd"),

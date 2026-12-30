@@ -172,6 +172,9 @@ func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> vo
 	var d: Dictionary = m.world.decor_by_id(id)
 	hits += int(first)
 	lost += amount
+	if d.type == Steam.BOILER:
+		m.say("The boiler burst: %d %s damage. Hits: %d, health lost: %d." % [amount, HARM_NAMES[harm], hits, roundi(lost)])
+		return
 	m.say("%s: %s. Hits: %d, health lost: %d." % [name_of(id),
 			("%d %s damage" if Traps.row_of(d.type).has("hit") else "%d %s damage a second") % [Traps.hurt_of(d), HARM_NAMES[harm]],
 			hits, roundi(lost)])
@@ -243,6 +246,9 @@ func _rotating_target(hit: Picker.Hit) -> Array:
 		if above < INF:
 			point.y = above
 			normal = Vector3.DOWN
+	if m.tools.id == "mech_engine" and DecorShape.type_of(on) == Steam.BOILER and absf(normal.y) < 0.5:
+		# Not into the floor that its stack stands on.
+		point.y = maxf(point.y, steam.foot_of(DecorShape.id_of(on)) + 0.6)
 	var part := RotationParts.place(m.tools.id, point, normal, m.tools.quarter_turns(),
 			on if RotationParts.is_part(DecorShape.type_of(on)) else {})
 	return [part, not part.is_empty() and _fits(part)]
@@ -256,6 +262,10 @@ func _flow_target(hit: Picker.Hit) -> Array:
 		var space := RotationParts.hold_box(on)
 		var axis := hit.normal.abs().max_axis_index()
 		point[axis] = space.end[axis] if hit.normal[axis] > 0 else space.position[axis]
+	if m.tools.id.begins_with("steam_") and DecorShape.type_of(on) in [Steam.BOILER, Steam.FIREBOX] and absf(hit.normal.y) > 0.5:
+		var under := DecorShape.bounds(on).get_center()  # square on top of it or below it
+		point.x = under.x
+		point.z = under.z
 	var part := FlowParts.place(m.tools.id, point, hit.normal)
 	return [part, _fits(part)]
 
@@ -391,7 +401,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), cranes.describe(id), workshop.describe(id), flow.describe(id)]).strip_edges()
+			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), cranes.describe(id), workshop.describe(id), steam.describe(id), flow.describe(id)]).strip_edges()
 			if wires.run_of.has(id):
 				state = _describe_wire(id)
 			if state != "":
@@ -552,6 +562,13 @@ func _adjust(id: int, shift: bool) -> void:
 		return
 	if NaturalPower.is_water(kind) and NaturalPower.falls(turning.drive_of(id)):
 		m.say("%s: the liquid falling on it decides which way it turns." % def.name)
+		return
+	if def != null and FlowParts.HOLDS.has(m.world.decor_by_id(id).type):
+		var fills: String = FlowParts.HOLDS[m.world.decor_by_id(id).type]
+		var full := FlowSim.holds_of(m.world.decor_by_id(id)) == ""
+		m.world.set_decor_field(id, "holds", fills if full else null)
+		m.changed()
+		m.say("%s: starts %s." % [def.name, "full of " + FlowSim.KINDS[fills].name if full else "empty"])
 		return
 	if def != null and _flows(id) and not shift and def.has_output:
 		var kind_next := FlowSim.next_kind(FlowSim.holds_of(m.world.decor_by_id(id)))
