@@ -786,6 +786,18 @@ ends at 14.5 m and flat stone 1.5 m out. These two pass on more.
 - Saves: pieces `buttress`, `arch2`, `arch4` and `arch6`, with their boxes as round walls have.
 - `core/braces.gd` has the shapes and the numbers, `SupportGraph._across` asks it.
 
+### Dormers, chimneys and spires
+
+In **Build > Castle**, the first two in **Roofs** as well. Material sets the covering.
+
+- **Dormer**: click a slope of 30, 45 or 60 degrees, of a smooth roof or of roof tiles. It takes the slope's pitch and looks down it.
+  Its walls are plaster. It needs about 1.6 m of roof above its foot, or it would stick out at the top.
+- **Chimney**: click a roof, or anything flat. **Spire**: click a round tower, and it lands on the highest ring, as wide as the tower. Both stretch upwards.
+- They are the only pieces a smooth roof carries, and they fall when it goes. A new roof in the same place takes the
+  dormers with it and leaves the chimneys that still fit.
+- Saves: pieces `dormer30`, `dormer45`, `dormer60`, `chimney`, `spire4`, `spire6` and `spire8`. Their `parts` are boxes, so in
+  the games a spire is stepped. `core/rooftops.gd` has the shapes and rules.
+
 ## Stairs, ladders and templates
 
 - **Stairs** (Build, Structure) rise 2, 1 or 0.5 m, to add up to any floor height.

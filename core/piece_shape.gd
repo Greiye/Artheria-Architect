@@ -64,6 +64,12 @@ static func _make(d: Catalog.PieceDef, size: Vector3) -> Array:
 			return frame
 		"buttress":
 			return Braces.buttress_boxes(size).map(func(b: AABB) -> Part: return Part.new(b))
+		"spire":
+			return [Part.new(box, Rooftops.spire_slopes(size))]
+		"dormer":
+			return [Part.new(box, Rooftops.dormer_slopes(size))]
+		"chimney":
+			return Rooftops.chimney_boxes(size).map(func(b: AABB) -> Part: return Part.new(b))
 		"compound":
 			return d.solids.map(_solid)
 	return [Part.new(box)]
@@ -97,7 +103,10 @@ static func open_leaves(size: Vector3) -> Array[AABB]:
 
 ## What a piece is drawn from whose boxes go by its size.
 static func built(def_id: String, size: Vector3) -> Array[AABB]:
-	return grate_bars(size) if Catalog.pieces[def_id].shape == "grate" else Braces.buttress_boxes(size)
+	match Catalog.pieces[def_id].shape:
+		"grate": return grate_bars(size)
+		"chimney": return Rooftops.chimney_boxes(size)
+	return Braces.buttress_boxes(size)
 
 
 ## The bars of a grate: upright ones about 0.35 m apart, with crossbars about 0.5 m apart

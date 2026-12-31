@@ -27,6 +27,10 @@ const STRUCTURE: Array[String] = [
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
 	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
+const ROOFTOPS := [
+	[BuildTools.Kind.PIECE, "dormer45", "Dormer", "Click a slope of 30, 45 or 60 degrees: a window with a little roof looks down it. Material sets its covering."],
+	[BuildTools.Kind.PIECE, "chimney", "Chimney", "Click a roof or anything flat. Edit > Stretch makes it higher."],
+]
 const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "zipLine"]
 
 ## Colours of the paint tool. None may equal a material's: BuilderCatalog.look reads
@@ -510,10 +514,14 @@ func _tools() -> Array:
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Delete removes a roof."],
 				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Delete removes a roof."],
 			]
+			tools.append_array(ROOFTOPS)
 		["Build", "Castle"]:
 			tools = TowerTool.tools()
 			tools.append([Kind.PIECE, "grate", "Grate", "Click to place, best in iron. Edit > Stretch makes it up to 10 m wide and high. Machines > Attach hangs it on a piston, which slides it."])
 			tools.append([Kind.PIECE, "buttress", "Buttress", "Click a wall as high as it should hold: it rises to there from the floor. A wall can go on from its top as if that were the ground."])
+			tools.append([Kind.PIECE, "spire4", "Spire", "Click a round tower: it goes on top, as wide as the tower. Material sets the covering. Edit > Stretch makes it higher."])
+			for row: Array in ROOFTOPS:
+				tools.append(row)
 			for span in Braces.SPANS:
 				tools.append([Kind.PIECE, "arch%d" % span, "Flying arch %d m" % span,
 						"Click a wall where its top should meet it, or a pier for its foot (R turns it). It carries support across, and two make a full arch."])

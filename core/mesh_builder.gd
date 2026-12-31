@@ -205,7 +205,9 @@ static func _add_piece(m: MeshData, p: BuildWorld.PieceNode, color: Color, uv: V
 		"door", "doorOpen", "window":
 			for b in frame_boxes(p.def_id, open, leaves):
 				m.hexahedron(b, p.at, color, uv)
-		"grate", "buttress":
+		"spire", "dormer":
+			Rooftops.draw(m, p, color, uv)
+		"grate", "buttress", "chimney":
 			for b in PieceShape.built(p.def_id, size):
 				m.hexahedron(b, p.at, color, uv)
 		"ladder":

@@ -20,7 +20,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _furnishes,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _rooftops, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
@@ -458,6 +458,30 @@ func _braces() -> void:
 	await _click(Vector3(4.25, 2, 4.75))
 	p = m.world.pieces[3]
 	t.check(absf(p.box.position.y - 2) < 0.01 and absf(p.box.end.z - 5) < 0.01 and absf(p.box.position.x - 4) < 0.01, "arch: or its foot stands on a pier %s" % p.box)
+
+
+func _rooftops() -> void:
+	_empty({dist = 24.0})
+	m.world.place(BuilderOps.room_keys(-8, -6, 8, 6, 0, 6, false), "stone")
+	m.world.place_roof(RoofDef.make(false, Rect2(-4, -3, 8, 6), 3, 45, "x"))
+	m.changed()
+	var roof: RoofDef = m.world.roof_defs()[0]
+	var on := func(x: float, z: float) -> Vector3: return Vector3(x, roof.top_at(x, z), z)
+	m.tools.mat = "tile"
+	m.tools.pick(Kind.PIECE, "dormer45")
+	await _click(on.call(-1.5, 2.5))
+	t.check(m.world.pieces.size() == 1 and m.world.pieces[1].def_id == "dormer45" and m.world.pieces[1].yaw == 0, "dormer: placed on a slope")
+	await _click(on.call(1.5, 0.5))
+	t.check(m.world.pieces.size() == 1, "dormer: not right under the ridge")
+	m.tools.pick(Kind.PIECE, "chimney")
+	await _click(on.call(1.5, 1))
+	t.check(m.world.pieces.size() == 2, "chimney: placed on a slope")
+	m.world.place_round(RoundTower.tower(4, "stone", Vector3(8, 0, 0), 3, true))
+	m.changed()
+	m.tools.pick(Kind.PIECE, "spire4")
+	await _click(Vector3(8, 1.5, 2))
+	var top: BuildWorld.PieceNode = m.world.pieces.values()[-1]
+	t.check(top.def_id == "spire4" and absf(top.box.position.y - 3) < 0.01, "spire: a click on a round tower puts it on top")
 
 
 func _stretches() -> void:

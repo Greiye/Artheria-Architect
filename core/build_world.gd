@@ -45,6 +45,9 @@ var roofs: Array = []:
 			var r := RoofDef.from_json(roofs[i])
 			if r != null:
 				_roof_defs[i] = r
+		for id in pieces:  # what stands on them
+			if Rooftops.is_one(pieces[id].def_id):
+				_changed[NodeKey.piece(id)] = true
 ## Still liquid. It bears nothing, so it is not part of the support graph.
 var liquids := Liquids.new()
 ## In Play, the skin in each cell of the pools that pipes reach, NONE where it is dry now.
@@ -1357,6 +1360,11 @@ func roofs_by_index() -> Dictionary[int, RoofDef]:
 	return _roof_defs
 
 
+## A smooth roof carries what is made to stand on it.
+func piece_grounded(p: PieceNode) -> bool:
+	return super(p) or Rooftops.is_one(p.def_id) and _roof_defs.values().any(Rooftops.rests_on.bind(p))
+
+
 ## Exported roof shells go when the smooth roof they stand for is here.
 func drop_baked_roofs() -> void:
 	if _roof_defs.is_empty():
@@ -1427,8 +1435,7 @@ func place_roof(roof: RoofDef) -> int:
 			continue
 		_set_node(NodeKey.piece(id), null)
 		replaced += 1
-	if replaced > 0:
-		_settle()
+	_settle()
 	_commit()
 	return replaced
 
@@ -1444,6 +1451,7 @@ func remove_roof(index: int) -> bool:
 	var keep := roofs.duplicate()
 	keep.remove_at(index)
 	roofs = keep
+	_settle()
 	_commit()
 	return true
 
@@ -1767,6 +1775,10 @@ func serialize(include_extra := true) -> Dictionary:
 			elif def.shape in ["grate", "buttress"]:
 				meta["parts"] = PieceShape.built(p.def_id, p.size).map(func(b: AABB) -> Array: return RuinPieces.row([b.get_center(), b.size]))
 				meta["solids"] = [RuinPieces.row([Vector3.ZERO, p.size])] if def.shape == "grate" else meta.parts
+			elif Rooftops.is_one(p.def_id):
+				var boxes := Rooftops.rows(p)
+				meta["parts"] = boxes[0].map(RuinPieces.row)
+				meta["solids"] = boxes[1].map(RuinPieces.row)
 		if p.paint:
 			meta["paint"] = p.paint
 		if not meta.is_empty():
@@ -1779,6 +1791,8 @@ func serialize(include_extra := true) -> Dictionary:
 	for i in range(named, mat_count.size()):
 		if mat_count[i] > 0:
 			named = i + 1
+	for p: PieceNode in pieces.values():  # those aren't in the count
+		named = maxi(named, mat_index[p.mat] + 1)
 	var save := {
 		"format": "build-world", "version": 3, "cell": Catalog.CELL, "thin": thin,
 		"mats": Array(Catalog.MATERIAL_ORDER.slice(0, named)), "cells": cell_rows, "walls": wall_rows, "pieces": piece_rows,
