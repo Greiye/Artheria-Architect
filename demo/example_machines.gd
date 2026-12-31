@@ -20,7 +20,7 @@ const ABOUT := {
 	"Hand mill": "Use the crank. Two pairs of cogs slow it to a quarter, which makes it strong enough. Try: turn the stone without them.",
 	"Treadwheel saw": "Walk in the wheel in Play. A belt and two cogs turn the saw at twice the speed. Try: take off the belt.",
 	"Crank gate": "Use the crank twice to raise the gate, then the lever and the crank to lower it. Try: swap the gearshift for a plain shaft.",
-	"Counterweight bridge": "Use the counterweight: it pulls the bridge up as it drops. Use the crank twice to lower the bridge, which winds the stone up again. Try: link a lever to the counterweight.",
+	"Counterweight bridge": "Use the drop weight: it pulls the bridge up as it drops. Use the crank twice to lower the bridge, which winds the stone up again. Try: link a lever to the weight.",
 	"Windmill lift": "Either lever sends the lift to the other floor. Try: Adjust the lift to change how high it goes.",
 	"Trapped chest": "Opening the chest sets off spikes and fire. The lever makes it safe. Try: put a delay between chest and spikes.",
 	"Shock floor": "The lever lets the battery's power onto the floor, and the crank refills it. Try: run a cable on to a turret.",
@@ -219,7 +219,7 @@ static func _counterweight_bridge(b: Bench) -> void:
 	b.fill(2, 8, 1, 10, 10, 12, "stone")  # the far side
 	b.turning("bridge", 4, 9, 2, X)
 	b.shafts(Vector3i(5, 9, 2), Vector3i(9, 9, 2))
-	b.turning("hanging_weight", 10, 9, 2, X)
+	b.adjust(b.turning("weight", 10, 9, 2, X), "rise", 8.0)
 	b.turning("shaft", 11, 9, 2, X)
 	b.adjust(b.turning("crank", 12, 9, 2, X), "inv", true)
 

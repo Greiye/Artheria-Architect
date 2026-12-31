@@ -82,7 +82,7 @@ static func _rotating(type: String) -> MachineDef:
 	var m := _m(row.name, Kind.ROTATING, row.w, row.w, row.d, row.price, row.hint)
 	m.has_input = RotationParts.takes_signal(row.kind)
 	m.has_output = row.kind in [RotationParts.Kind.SENSOR, RotationParts.Kind.HOURGLASS, RotationParts.Kind.CAM]
-	m.usable = row.kind in [RotationParts.Kind.CRANK, RotationParts.Kind.HOURGLASS, RotationParts.Kind.WEIGHT, RotationParts.Kind.WATER_CLOCK, RotationParts.Kind.HANGING_WEIGHT]
+	m.usable = row.kind in [RotationParts.Kind.CRANK, RotationParts.Kind.HOURGLASS, RotationParts.Kind.WEIGHT, RotationParts.Kind.WATER_CLOCK]
 	return m
 
 

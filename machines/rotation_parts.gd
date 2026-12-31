@@ -15,8 +15,7 @@ enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		SAWMILL, PRESS, MIXER,
 		HUB, SAIL, WATER_WHEEL, LARGE_WATER_WHEEL, SPEED_GAUGE, LOAD_GAUGE,
 		BEARING, PISTON, ENGINE,
-		TREADLE, WEIGHT, BELL, HOURGLASS, WATER_CLOCK, RATCHET, COUNTERWEIGHT, CAM, ROD, ESCAPEMENT, GOVERNOR, BLOCK, SLUICE,
-		HANGING_WEIGHT }
+		TREADLE, WEIGHT, BELL, HOURGLASS, WATER_CLOCK, RATCHET, COUNTERWEIGHT, CAM, ROD, ESCAPEMENT, GOVERNOR, BLOCK, SLUICE }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -86,8 +85,6 @@ const PARTS := {
 		"load": 2.0, "hint": "Turns the blocks you Attach to its face. Adjust sets how far: a quarter, a half, or on and on."},
 	"mech_piston": {"kind": Kind.PISTON, "name": "Piston", "w": 0.5, "d": 0.5, "price": 80,
 		"load": 2.0, "hint": "Pushes the blocks you Attach to its face out, and pulls them back. Adjust sets how far."},
-	"mech_hanging_weight": {"kind": Kind.HANGING_WEIGHT, "name": "Hanging counterweight", "w": 0.5, "d": 0.5, "price": 90,
-		"rpm": 16.0, "power": 64.0, "hint": "Hang it high. Use it to let the stone drop: that turns its shaft until it lands or you use it again. Turn the shaft back to wind it up. With a link it drops while that is on. Winches, bridges, lifts, bearings and pistons on its shafts need half the power."},
 	# A hub's power is per sail, so eight sails match the ready-made windmill.
 	"mech_hub": {"kind": Kind.HUB, "name": "Windmill hub", "w": 0.5, "d": 0.5, "price": 40,
 		"rpm": 12.0, "power": 12.0, "hint": "The start of your own windmill. Put it high on a wall, then add sails."},
@@ -119,8 +116,8 @@ const PARTS := {
 	# Clockwork: what these do is in Clockwork.
 	"mech_treadle": {"kind": Kind.TREADLE, "name": "Treadle plate", "w": 0.5, "d": 0.5, "price": 60,
 		"rpm": 32.0, "power": 48.0, "hint": "Whoever steps on its plate, or a crate, turns its shaft three times. Off again, it turns back. No signal needed: put a winch on its shaft."},
-	"mech_weight": {"kind": Kind.WEIGHT, "name": "Drop weight", "w": 0.5, "d": 0.5, "price": 50,
-		"rpm": 16.0, "power": 48.0, "hint": "Hang it high. A signal, for example from a tripwire, lets it fall, and it turns its shaft once a metre. Turn the shaft to wind it up again."},
+	"mech_weight": {"kind": Kind.WEIGHT, "name": "Drop weight", "w": 0.5, "d": 0.5, "price": 70,
+		"rpm": 16.0, "power": 64.0, "hint": "Hang it high. Use it, or send a signal, for example from a tripwire, and it falls and turns its shaft once a metre. Use it again to stop it. Turn the shaft to wind it up. As a counterweight it halves the power that winches, bridges, lifts, bearings, pistons and rods on its shafts need."},
 	"mech_bell": {"kind": Kind.BELL, "name": "Tower bell", "w": 0.5, "d": 0.5, "price": 90,
 		"load": 1.0, "hint": "Hangs from a level shaft and rings once a turn. Gear a windmill down to ring it slowly."},
 	"mech_hourglass": {"kind": Kind.HOURGLASS, "name": "Hourglass", "w": 1.5, "d": 0.5, "price": 70,
@@ -171,7 +168,7 @@ static func is_part(type: Variant) -> bool:
 
 
 static func takes_signal(kind: int) -> bool:
-	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE, Kind.ENGINE, Kind.WEIGHT, Kind.HANGING_WEIGHT]
+	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE, Kind.ENGINE, Kind.WEIGHT]
 
 
 ## Sources that run by themselves until something is linked to them: then only on its signal.
@@ -190,7 +187,7 @@ static func stands(type: Variant) -> bool:
 
 
 static func is_source(kind: int) -> bool:
-	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WORKER, Kind.ENGINE, Kind.HANGING_WEIGHT] or is_clock_source(kind) or NaturalPower.is_natural(kind)
+	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WORKER, Kind.ENGINE] or is_clock_source(kind) or NaturalPower.is_natural(kind)
 
 
 ## Sources that Clockwork starts and stops.
@@ -202,7 +199,7 @@ static func is_clock_source(kind: int) -> bool:
 static func is_level(kind: int) -> bool:
 	return kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR, Kind.SAWMILL,
 			Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL, Kind.TREADLE, Kind.WEIGHT, Kind.BELL, Kind.HOURGLASS, Kind.WATER_CLOCK,
-			Kind.COUNTERWEIGHT, Kind.CAM, Kind.ROD, Kind.ESCAPEMENT, Kind.SLUICE, Kind.HANGING_WEIGHT]
+			Kind.COUNTERWEIGHT, Kind.CAM, Kind.ROD, Kind.ESCAPEMENT, Kind.SLUICE]
 
 
 ## Which way a bearing, piston or rod carries its load.
