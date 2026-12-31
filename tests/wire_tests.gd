@@ -133,12 +133,16 @@ static func _rune_line(t: TestRun) -> void:
 	t.check(_runs(w) == 1 and works.power.live(shock) and works.power.net_of(battery) == works.power.net_of(shock), "rune line: joins wire and carries power")
 	t.check(works.sim.openness(door) == 1, "rune line: carries a signal")
 	var view := works.wire_view
-	var strokes: Array = range(view._tile_of.size()).filter(func(i: int) -> bool: return view._runes.has(view._tile_of[i]))
-	t.check(view._runes.size() == 4 and strokes.size() >= 12 and strokes.size() <= 16, "rune line: a rune of 3 or 4 strokes on each tile (%d)" % strokes.size())
-	for i: int in strokes:
-		var tile: AABB = works.wires.boxes[view._tile_of[i]]
-		if not tile.grow(0.001).encloses(view._at[i] * AABB(-Vector3.ONE / 2, Vector3.ONE)):
-			t.check(false, "rune line: stays on its tile")
+	var line := range(view._tile_of.size()).filter(func(i: int) -> bool: return view._runes.has(view._tile_of[i]))
+	t.check(view._runes.size() == 4 and line.all(func(i: int) -> bool: return is_equal_approx(view._at[i].basis.x.length(), WireView.STROKE)),
+			"rune line: one thin line with its strokes")
+	var straight: int = w.decor[-2].id
+	w.place_all_decor([Wires.entry(Vector3(8.25, 0, 8.25), Vector3.UP, Wires.RUNE)])
+	var lone: int = w.decor[-1].id
+	works.set_up(w)
+	view = works.wire_view
+	t.check(view._through(straight, works.wires.boxes[straight].get_center(), Vector3.UP) == Vector3.RIGHT
+			and view._through(lone, works.wires.boxes[lone].get_center(), Vector3.UP) == Vector3.ZERO, "rune line: the strokes follow the line, a knot stands where it has no way")
 	var copy := BuildWorld.new()
 	copy.load_save(JsonText.parse(JsonText.stringify(w.serialize())))
 	t.check(TestRun.canon(copy.serialize()) == TestRun.canon(w.serialize()), "rune line: saved")

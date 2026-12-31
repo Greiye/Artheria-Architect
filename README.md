@@ -507,7 +507,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 |---|---|
 | Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
 | Wire | Half-metre tiles along floors, walls and ceilings. Carries power, or a signal, to what it touches |
-| Rune line | The same as wire, drawn as runes that glow while it carries something. Joins wire |
+| Rune line | The same as wire, drawn as a thin line with rune strokes that glows while it carries something. Joins wire |
 | Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
 | Mana crystal | Stores 300. Fills from what is left once the batteries are full, starts empty. Gives power only while its signal is on, or always without a link |
 | Relay | Passes power. A signal switches it; **Adjust** picks on or off |
