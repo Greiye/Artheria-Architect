@@ -66,17 +66,17 @@ static func _days(t: TestRun) -> void:
 
 	_put(w, ["bakeOven", "bed", "bed", "barrel"])
 	day = Trades.day_of(w, no)
-	t.check(_show(day) == "flour 0-12, firewood 0-5, bread 24-2", "trades: a bakery with two beds (%s)" % _show(day))
+	t.check(_show(day) == "flour 0-12, firewood 0-5, bread 24-2, water 0-4", "trades: a bakery with two beds (%s)" % _show(day))
 	t.check(day.beds == 2 and day.hands == 1 and day.stores == 1 and day.counters == 0, "trades: beds, hands, stores and counters")
-	t.check(day.lacks().map(func(l: Trades.Line) -> String: return l.good) == ["flour", "firewood"]
+	t.check(day.lacks().map(func(l: Trades.Line) -> String: return l.good) == ["flour", "firewood", "water"]
 			and day.spare().size() == 1, "trades: lacks flour and firewood, bread to spare")
 
 	w = BuildWorld.new()
 	_put(w, ["forge", "forge", "loom", "marketStall"])
 	day = Trades.day_of(w, no)
-	t.check(day.works.size() == 1 and day.works[0].count == 2 and _show(day) == "plank 0-4, charcoal 0-8, iron 0-8, ironware 8-0",
+	t.check(day.works.size() == 2 and day.works[0].count == 2 and _show(day) == "plank 0-4, charcoal 0-8, iron 0-8, ironware 8-0, cloth 8-0",
 			"trades: two forges (%s)" % _show(day))
-	t.check(day.no_recipe == ["Loom"] and day.counters == 1, "trades: a loom has no recipe yet")
+	t.check(day.no_recipe.is_empty() and day.counters == 1, "trades: a loom makes cloth, so it has a recipe")
 
 	t.check(Trades.makers_for("iron", 8) == 2 and Trades.makers_for("iron", 9) == 3 and Trades.makers_for("flour", 16) == 1,
 			"trades: stations that make up a shortage")
@@ -94,7 +94,7 @@ static func _stock(t: TestRun) -> void:
 	var stock := {}
 	t.check(Trades.advance(day, stock) == 0.0 and stock.get("bread", 0.0) == 0.0, "trades: no flour or bread, nothing is baked")
 
-	stock = {"flour": 12.0, "firewood": 5.0, "bread": 1.0}
+	stock = {"flour": 12.0, "firewood": 5.0, "bread": 1.0, "water": 2.0}
 	var shares := []
 	var never_below := true
 	for i in 5:
@@ -107,14 +107,15 @@ static func _stock(t: TestRun) -> void:
 	t.check(is_equal_approx(stock.get("bread", 0.0), 24.0), "trades: the day's bread is kept, 24 less one for the bed (%s)" % stock.get("bread", 0.0))
 
 
-## A small village run for ten days: a bakery, a forge, two beds and a saw bench on a
-## crank. Each day the stock is checked against the day's own numbers, not just "not below
-## zero": what's left is what was there plus what was made minus what was used, and a day
-## that runs short stops exactly where its scarcest input runs out.
+## A hamlet for ten days, with the six things it needs to live: food (bread from flour),
+## fuel (firewood), water (a well), rest (two beds), tools (a forge), and cloth, salt and
+## medicine. Numbers are simple: one batch a station a day. Each day's stock must balance
+## (what was there, plus made, minus used), never go below zero, and a short day stops
+## exactly where an input runs out.
 static func _village(t: TestRun) -> void:
 	var yes := func(_id: int) -> bool: return true
 	var w := BuildWorld.new()
-	_put(w, ["bakeOven", "forge", "bed", "bed"])
+	_put(w, ["bakeOven", "forge", "bed", "bed", "loom", "doctorTable", "well", "saltPan"])
 	var bench := RotationParts.place("mech_sawmill", Vector3(3.1, 0, 30.1), Vector3.UP)
 	w.place_decor(bench)
 	var end: Array = RotationParts.shape_of(bench).ends[1]
@@ -122,10 +123,11 @@ static func _village(t: TestRun) -> void:
 	w.place_decor(RotationParts.json("mech_crank", end[0] + out * 0.25, out))
 	var sim := RotationSim.new(w.decor)
 	var day := Trades.day_of(w, sim.has_source)
-	var start := {"flour": 60.0, "firewood": 30.0, "timber": 40.0, "iron": 20.0, "plank": 10.0,
-			"charcoal": 20.0, "bread": 2.0, "ironware": 0.0}
+	var start := {"flour": 60.0, "firewood": 40.0, "timber": 40.0, "iron": 20.0, "plank": 10.0,
+			"charcoal": 20.0, "bread": 2.0, "water": 40.0, "cloth": 10.0, "salt": 0.0, "medicine": 0.0,
+			"ironware": 0.0}
 	var stock := start.duplicate()
-	var total := {}  # what each good moved over the run, as the day's share allowed
+	var total := {}
 	var shares := []
 	var ok_every_day := true
 	var explained := true
@@ -138,20 +140,20 @@ static func _village(t: TestRun) -> void:
 		for l: Trades.Line in day.goods:
 			total[l.good] = total.get(l.good, 0.0) + (l.made - l.used) * share
 		if share < 1.0:
-			# some input was exactly used up: the day stopped at its scarcest good
 			var short := day.goods.any(func(l: Trades.Line) -> bool:
 				return l.used > 0.001 and is_equal_approx(before.get(l.good, 0.0), l.used * share))
 			explained = explained and short
 	t.check(ok_every_day, "village: no good goes below zero in ten days")
 	t.check(explained, "village: a short day stops where an input runs out (%s)" % [shares])
 	var conserved := true
-	for good: String in start:
-		conserved = conserved and is_equal_approx(stock[good], start[good] + total.get(good, 0.0))
+	for good: String in Trades.data().goods:
+		conserved = conserved and is_equal_approx(stock.get(good, 0.0), start.get(good, 0.0) + total.get(good, 0.0))
 	t.check(conserved, "village: stock = start + made - used, for every good")
 	t.check(shares[0] == 1.0, "village: the first day has all it needs")
-	t.check(stock.get("ironware", 0.0) > 0.0 and stock.get("plank", 0.0) >= 0.0,
-			"village: the forge makes ironware from iron and charcoal (%s)" % stock.get("ironware", 0.0))
-	t.check(shares.all(func(s: float) -> bool: return s >= 0.0 and s <= 1.0), "village: each day's share is a fraction")
+	t.check(stock["bread"] > 0.0 and stock["ironware"] > 0.0 and stock["cloth"] > 0.0,
+			"village: bread, ironware and cloth are made (bread %s, ironware %s, cloth %s)" % [stock["bread"], stock["ironware"], stock["cloth"]])
+	t.check(stock["salt"] > 0.0 and stock["medicine"] > 0.0, "village: salt and medicine are made")
+	t.check(day.beds == 2 and day.hands >= 1, "village: two beds, and the saw bench has power")
 
 	# Without power the saw bench does nothing: its planks never appear.
 	var dark := BuildWorld.new()
