@@ -4,6 +4,7 @@ class_name PropModels
 ## Path under assets/props without the extension: [min, max, triangles]
 ## (metres, unscaled, origin at the mount point).
 const ALL := {
+	"armory/armory-armor-rack": [Vector3(-1, 0, -0.26), Vector3(1, 2.065, 0.26), 3922],
 	"armory/armory-axe": [Vector3(-0.115, -0.435, 0), Vector3(0.178, 0.34, 0.092), 304],
 	"armory/armory-bow": [Vector3(-0.093, -0.683, 0), Vector3(0.075, 0.683, 0.092), 360],
 	"armory/armory-crossbow": [Vector3(-0.366, -0.475, 0), Vector3(0.366, 0.455, 0.107), 428],

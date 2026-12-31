@@ -25,6 +25,7 @@ const PROPS = {
   'armory/armory-warhammer': [['warhammer', [0, -0.2, 0.125]], ['hook', [-0.05, 0.38, 0], [0, 0, 0], 1.7], ['hook', [0.05, 0.38, 0], [0, 0, 0], 1.7]],
   'armory/armory-rack': [['weapon-rack', [0, 0, 0]], ['spear', [-0.52, 1.02, 0.02]], ['longsword', [-0.26, 1.1, 0.02], [0, 0, 180]], ['staff', [0, 0.79, 0.02]],
     ['axe', [0.26, 0.76, 0.02], [0, 0, 0]], ['warhammer', [0.52, 0.84, 0.03], [0, 90, 0]]],
+  'armory/armory-armor-rack': [['armor-rack', [0, 0, 0]], ['plate-armor', [-0.48, 0.1, 0]], ['stand-head', [0.48, 0.1, 0]], ['leather-armor', [0.48, 0.1, 0]], ['helmet', [0.48, 0.1, 0]]],
   'armory/armory-plate': [['armor-stand', [0, 0.05, 0]], ['plate-armor', [0, 0.05, 0]]],
   'armory/armory-mace': [['mace', [0, -0.2, 0.105]], ['hook', [-0.03, 0.2, 0], [0, 0, 0], 1.5], ['hook', [0.03, 0.2, 0], [0, 0, 0], 1.5]],
   'armory/armory-halberd': [['halberd', [-0.57, 0, HANG], [0, 0, -90]], hook(-0.8, -0.022), hook(0.35, -0.022)],
