@@ -478,7 +478,7 @@ the work here, so most of it needs no signal.
 | Part | What it does |
 |---|---|
 | Treadle plate | Pawn, player or a crate on it turns its shaft 3 times; it turns back when they step off |
-| Drop weight | A signal (a tripwire) or Use lets it fall up to 8 m, one turn a metre. Turn its shaft to wind it up |
+| Drop weight | A signal (a tripwire) or Use lets it fall up to 8 m, one turn a metre, at 16 rpm with 64 power. Use stops it. Turn its shaft, either way, to wind it up |
 | Tower bell | Rings once a turn |
 | Hourglass | Half a turn of its shaft, or Use, turns it over. Sends a signal when the sand has run out |
 | Water clock | A float turns its shaft at 4 rpm until the water is out. Pipe water in, or Use |
@@ -491,6 +491,8 @@ the work here, so most of it needs no signal.
 | Pulley block | Leads a winch's rope round a corner. Each halves the load and the speed |
 | Sluice gate | Goes on a wall one block thick. Two turns open it and water runs through |
 
+- Where something else turns a drop weight's shaft, it goes along, and adds its power if it falls that way. Old saves
+  with a hanging counterweight (`mech_hanging_weight`) load as drop weights that fall 8 m.
 - **Adjust** or the settings change times, speeds and distances. Leaving Play puts weights, glasses and
   sluices back as they were.
 - Saves: decor `mech_*` with optional `time`, `rise`, `rpm`, `lobes`, `push`, `inv`; ropes over a pulley block
@@ -531,7 +533,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
   `machines/turret.gd` aims, `machines/electric_view.gd` draws. `machines/wires.gd` turns runs
   of wire into plain links for both sims, `machines/wire_view.gd` draws them.
 
-## Moving structures: winch, drawbridge, lift and counterweight
+## Moving structures: winch, drawbridge and lift
 
 **Machines > Moving**. Open **Examples > Castle** (key 9): the bridge and gate shut at night, and two
 levers call a lift up the tower.
@@ -541,18 +543,14 @@ levers call a lift up the tower.
 | Winch | **Link** its rope to a portcullis, up to 10 m. Raises it 1 m a turn; signals no longer move that gate |
 | Drawbridge | A 2.5 x 4 m deck, flush with the part's top. Up or down in 3 turns |
 | Lift | A 2.5 x 2 m platform, 1.5 m a turn. **Adjust** sets 2 to 10 m; it stops with headroom under a ceiling |
-| Hanging counterweight | A stone on a rope that turns the shaft as it drops, a metre a turn, up to 8 m, at 16 rpm with 64 power. Hang it high |
 
-- **Use** (E in Play) lets a counterweight go, and stops it. It lands by itself, and any crank, wheel or mill that
-  turns its shaft the other way winds it up again. With a link it drops only while that is on. Where something else
-  turns the shaft it goes along, and helps when it is let go. The winches, bridges, lifts, bearings and pistons
-  on its shafts need half the power, so one hand crank moves a drawbridge. **Ready-made > Counterweight bridge** shows it.
-- A bridge that waits for someone does not hold the stone back: it may land first. Crank the bridge the rest of the way.
+- A **drop weight** (see Clockwork) on their shafts is a counterweight: winches, bridges, lifts, bearings, pistons and
+  rods then need half the power, so one hand crank moves a drawbridge. **Ready-made > Counterweight bridge** shows it.
 - A shaft turning one way moves them out, the other way back, and they stay where it stops. Put a
   gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
-- Nothing closes on the player or the pawn: a gate, bridge, lift or counterweight waits until they have moved. A lift
+- Nothing closes on the player or the pawn: a gate, bridge, lift or drop weight waits until they have moved. A lift
   carries the player in Play. The pawn does not plan its way over these bridges or lifts yet.
-- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift`, `mech_hanging_weight` (optional `inv`, `rise`); a rope is a link
+- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 
