@@ -27,7 +27,7 @@ const TURNS_DOWN := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)  # front do
 const STICKS_OUT := TURNS_DOWN  # foot on the wall behind it
 const HANGS := Basis(Vector3.LEFT, Vector3.DOWN, Vector3.BACK)  # foot up, front as it was
 ## Made to stand on their foot; the other parts are made to hang with their back on a wall.
-const STANDING: Array[String] = ["elec_battery", "elec_insulator", "elec_wire", "trap_turret", "trap_spikes", "trap_shock"]
+const STANDING: Array[String] = ["elec_battery", "elec_crystal", "elec_insulator", "elec_wire", "trap_turret", "trap_spikes", "trap_shock"]
 
 
 ## Local +z is the front. Wall-mounted parts sit with their back on the wall.
@@ -92,6 +92,8 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"logic_button": _m("Button", Kind.BUTTON, 0.25, 0.25, 0.1, 10,
 				"On for its set time after each press.", 1),
 		"logic_plate": _m("Pressure plate", Kind.PLATE, 0.9, 0.06, 0.9, 15, "On while someone stands on it."),
+		"logic_glyph": _m("Glyph plate", Kind.PLATE, 0.9, 0.06, 0.9, 20,
+				"On while someone stands on it. Its rune glows while it is on."),
 		"logic_night": _m("Night sensor", Kind.NIGHT_SENSOR, 0.35, 0.35, 0.12, 25,
 				"On at night. Invert it for day."),
 		"logic_and": _m("AND gate", Kind.AND, 0.45, 0.35, 0.12, 15, "On when every input is on."),
@@ -122,6 +124,8 @@ static func _parts() -> Dictionary[String, MachineDef]:
 		"mech_crate": _m("Crate", Kind.LOAD, 1, 1, 1, 15, "A crane can lift, carry and stack it."),
 		"elec_battery": _m("Battery", Kind.ELECTRIC, 0.5, 0.6, 0.4, 80,
 				"Stores what a dynamo makes and nobody uses. Starts full."),
+		"elec_crystal": _m("Mana crystal", Kind.ELECTRIC, 0.6, 0.9, 0.6, 120,
+				"Stores spare power once the batteries are full. Gives it back while its signal is on, or always without a link. Starts empty and glows brighter as it fills."),
 		"elec_relay": _m("Relay", Kind.ELECTRIC, 0.35, 0.35, 0.15, 30,
 				"Lets power through while its signal is on. Invert it to cut power on a signal."),
 		"elec_insulator": _m("Insulator", Kind.ELECTRIC, 0.14, 0.2, 0.14, 5, "Leads cables round corners."),
@@ -198,7 +202,7 @@ static func _turn(type: String, face: String) -> Basis:
 	match face:
 		"floor" when not stands and type != "logic_tripwire":  # its wire runs level
 			return TURNS_FLAT
-		"wall" when type in ["elec_insulator", "elec_wire", "trap_spikes", "trap_shock"]:
+		"wall" when type in ["elec_crystal", "elec_insulator", "elec_wire", "trap_spikes", "trap_shock"]:
 			return STICKS_OUT
 		"ceiling" when type != "elec_battery":
 			return HANGS if stands else TURNS_DOWN

@@ -1,11 +1,11 @@
 ## Machines in exported files: a game that reads one must see what the editor shows.
 extends RefCounted
 
-const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "castle", "workshop", "bakery", "hideout"]
+const SCENES := ["gatehouse", "mill", "traps", "works", "vault", "arcane", "castle", "workshop", "bakery", "hideout"]
 const BODY := 7
 const NOISES := {
 	"gatehouse": ["click", "lever", "gate", "door", "door_shut"], "traps": ["click", "lever", "chest", "warn", "spikes", "darts", "flame", "lid"],
-	"works": ["saw:", "blade", "crush", "boulder:"], "vault": ["shock:"], "mill": [], "castle": [], "workshop": [], "bakery": [], "hideout": [],
+	"works": ["saw:", "blade", "crush", "boulder:"], "vault": ["shock:"], "arcane": ["click"], "mill": [], "castle": [], "workshop": [], "bakery": [], "hideout": [],
 }
 
 
@@ -66,7 +66,7 @@ static func run(t: RefCounted) -> void:
 		var box := AABB()
 		for d: Variant in site.decor:
 			box = box.merge(PartShape.saved_bounds(d)) if box.has_surface() else PartShape.saved_bounds(d)
-		var plates: Array = site.decor.filter(func(d: Dictionary) -> bool: return d.type in ["logic_plate", "logic_hidden_plate"])
+		var plates: Array = site.decor.filter(func(d: Dictionary) -> bool: return d.type in ["logic_plate", "logic_glyph", "logic_hidden_plate"])
 		var floor_y: float = PartShape.pos_of(plates[0]).y if not plates.is_empty() else 0.0
 		var path := func(i: int) -> Vector3:
 			return Vector3(lerpf(box.position.x, box.end.x, fmod(i / 90.0, 1)), floor_y, lerpf(box.position.z, box.end.z, fmod(i / 1200.0, 1)))

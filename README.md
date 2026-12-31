@@ -508,6 +508,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 | Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
 | Wire | Half-metre tiles along floors, walls and ceilings. Carries power, or a signal, to what it touches |
 | Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
+| Mana crystal | Stores 300. Fills from what is left once the batteries are full, starts empty. Gives power only while its signal is on, or always without a link |
 | Relay | Passes power. A signal switches it; **Adjust** picks on or off |
 | Insulator | Holds a cable up |
 | Shock plate | Uses 4. While live, 25 shock damage a second |
@@ -517,6 +518,9 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
   it up. Tiles that touch are one run, also from a floor up a wall. A lever, button, plate
   or sensor touching a run drives every door, trap, clutch and lamp that touches it. Gates
   and timers join a run only by **Link**, so their inputs and outputs stay clear.
+- **Glyph plate** (Switches): a pressure plate whose rune glows while it is on. **Examples > Mana vault**:
+  a crank fills a crystal, and the plate looses it on two shock floors. A crystal that keeps its power
+  still passes on what a dynamo makes; link the plate to the floors as well to keep them off meanwhile.
 - **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
 - A network short of power with empty batteries goes dark until it has enough again.
 - Point at a part with **Use** to read what its network makes, uses and stores.

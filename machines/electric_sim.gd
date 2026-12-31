@@ -1,5 +1,5 @@
-## A small electrical system: dynamos make power, cables carry it, batteries store it,
-## relays switch it, and shock floors and turrets use it. Everything joined by cables
+## A small electrical system: dynamos make power, cables carry it, batteries and mana
+## crystals store it, relays switch it, and shock floors and turrets use it. Everything joined by cables
 ## (and closed relays) is one network. A network is worked out only when a dynamo,
 ## switch or cable in it changes; until then a battery's charge is a straight line, so
 ## a frame costs one comparison per network. No scene nodes.
@@ -10,11 +10,14 @@ enum State { IDLE, OK, SHORT }  ## nothing asked for, enough power, too little
 const MAX_CABLE := 10.0
 const DYNAMO := 2.0  ## power per rpm
 const CAPACITY := 300.0  ## of a battery: power times seconds
+const FULL := 0.001  ## this close to full is full
 const RESTART := 0.1  ## a drained network starts again at this much charge
+
+const CRYSTAL := "elec_crystal"  ## stores as much as a battery, gives only while switched on
 
 ## power: what a part draws while it is switched on.
 const PARTS := {
-	"mech_dynamo": {}, "elec_battery": {}, "elec_relay": {}, "elec_insulator": {}, "elec_wire": {},
+	"mech_dynamo": {}, "elec_battery": {}, CRYSTAL: {}, "elec_relay": {}, "elec_insulator": {}, "elec_wire": {},
 	"trap_shock": {power = 4.0}, "trap_turret": {power = 4.0},
 }
 
@@ -24,11 +27,16 @@ class Net:
 	var supply := 0.0
 	var demand := 0.0
 	var charge := 0.0  ## at time `since`
-	var room := 0.0  ## all its batteries together
+	var room := 0.0  ## all that gives power together: batteries, and crystals switched on
+	var kept := 0.0  ## at time `since`, in crystals that are switched off
+	var kept_room := 0.0
+	var kept_flow := 0.0  ## what those take in a second
 	var since := 0.0
 	var flow := 0.0  ## charge a second
-	var due := INF  ## when a battery runs dry or a drained net can start again
+	var due := INF  ## when its stores run dry or full, or a drained net can start again
 	var members := PackedInt32Array()
+	var gives := PackedInt32Array()  ## its batteries, and crystals switched on
+	var keeps := PackedInt32Array()  ## its crystals switched off
 
 
 var time := 0.0
@@ -103,9 +111,11 @@ func _init(decor: Array, links: Array = [], previous: ElectricSim = null) -> voi
 func _bank() -> void:
 	for net in nets:
 		var full := charge_of(net) / net.room if net.room > 0 else 0.0
-		for i in net.members:
-			if types[i] == "elec_battery":
-				_charge[i] = full * CAPACITY
+		var kept := kept_of(net) / net.kept_room if net.kept_room > 0 else 0.0
+		for i in net.gives:
+			_charge[i] = full * CAPACITY
+		for i in net.keeps:
+			_charge[i] = kept * CAPACITY
 
 
 func _solve(previous: ElectricSim = null) -> void:
@@ -137,9 +147,14 @@ func _solve(previous: ElectricSim = null) -> void:
 			_net_of[a] = net
 			starved = starved or was_short.has(ids[a])
 			net.supply += _supply[a]
-			net.charge += _charge[a]
-			if types[a] == "elec_battery":
+			if types[a] == "elec_battery" or types[a] == CRYSTAL and _on[a]:
+				net.gives.append(a)
+				net.charge += _charge[a]
 				net.room += CAPACITY
+			elif types[a] == CRYSTAL:
+				net.keeps.append(a)
+				net.kept += _charge[a]
+				net.kept_room += CAPACITY
 			if _on[a]:
 				net.demand += PARTS[types[a]].get("power", 0.0)
 			for b in _wires[a]:
@@ -161,7 +176,14 @@ func _settle(net: Net, starved: bool) -> void:
 	var runs := enough or net.charge > start + 1e-6
 	net.state = State.IDLE if net.demand == 0 else State.OK if runs else State.SHORT
 	net.flow = net.supply - (net.demand if net.state == State.OK else 0.0)
+	net.kept_flow = 0.0
 	net.due = INF
+	if net.flow > 0 and net.kept < net.kept_room - FULL:  # crystals switched off come after the rest
+		if net.charge >= net.room - FULL:
+			net.kept_flow = net.flow
+			net.flow = 0.0
+		else:
+			net.due = time + (net.room - net.charge) / net.flow
 	if net.state == State.OK and net.flow < 0:
 		net.due = time + net.charge / -net.flow
 	elif net.state == State.SHORT and net.flow > 0 and net.room > 0:
@@ -170,6 +192,10 @@ func _settle(net: Net, starved: bool) -> void:
 
 func charge_of(net: Net) -> float:
 	return clampf(net.charge + net.flow * (time - net.since), 0, net.room)
+
+
+func kept_of(net: Net) -> float:
+	return clampf(net.kept + net.kept_flow * (time - net.since), 0, net.kept_room)
 
 
 ## turning: speeds of the dynamos. logic: switches relays and traps; null = all on.
@@ -195,9 +221,10 @@ func update(dt: float, turning: RotationSim = null, logic: LogicSim = null) -> v
 		if net.due <= time:
 			changed = true
 			net.charge = charge_of(net)
+			net.kept = kept_of(net)
 			net.since = time
 			net.due = INF
-			if net.state == State.OK:
+			if net.flow < 0:
 				net.charge = 0.0  # dry
 				net.state = State.SHORT
 	if changed:
@@ -216,10 +243,19 @@ func live(id: int) -> bool:
 			or net.state == State.IDLE and (net.supply > 0 or charge_of(net) > 0))
 
 
+## Is this a crystal that keeps its power because its signal is off?
+func keeps(id: int) -> bool:
+	return _index.has(id) and types[_index[id]] == CRYSTAL and not _on[_index[id]]
+
+
 ## 0 to 1.
 func fullness(id: int) -> float:
 	var net := net_of(id)
-	return charge_of(net) / net.room if net != null and net.room > 0 else 0.0
+	if net == null:
+		return 0.0
+	if keeps(id):
+		return kept_of(net) / net.kept_room
+	return charge_of(net) / net.room if net.room > 0 else 0.0
 
 
 ## One line for the hint bar.
@@ -232,10 +268,12 @@ func describe(id: int) -> String:
 		return "%s: not connected. Run wire up to it, or link it to another electrical part." % MachineCatalog.parts[types[i]].name
 	var text := "%s: its network makes %d power and uses %d." % [MachineCatalog.parts[types[i]].name,
 			roundi(net.supply), roundi(net.demand)]
-	if net.room > 0:
+	if types[i] == CRYSTAL:
+		text += " It is %d%% full%s." % [roundi(fullness(id) * 100), "" if _on[i] else " and keeps that until its signal is on"]
+	elif net.room > 0:
 		text += " Batteries %d%% full." % roundi(fullness(id) * 100)
 	if net.state == State.SHORT:
 		text += " Not enough: everything on it is off."
-	if not _on[i]:
+	if not _on[i] and types[i] != CRYSTAL:
 		text += " Switched off by its signal."
 	return text
