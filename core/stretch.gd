@@ -15,7 +15,7 @@ const Z := 2
 const PIECES := {
 	"beam": [X], "balanceBeam": [X], "bar": [X], "pipe": [X], "handhold": [X], "log": [X],
 	"pole": [Y], "poleS": [Y], "climbPole": [Y], "ladder": [Y], "ladder3": [Y],
-	"floor": [X, Z], "floorS": [X, Z], "wall": [X, Y], "halfWall": [X, Y],
+	"floor": [X, Z], "floorS": [X, Z], "wall": [X, Y], "halfWall": [X, Y], "grate": [X, Y],
 	# Slopes only get wider: longer ones would miss the ridge or the floor they lead to.
 	"roof30": [X], "roof45": [X], "stairs": [X], "stairs1": [X], "stairsHalf": [X],
 	"round4": [Y], "round6": [Y], "round8": [Y],

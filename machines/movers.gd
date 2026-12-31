@@ -1,4 +1,5 @@
-## Structures a shaft moves: a winch that raises portcullises, a drawbridge, a lift, and
+## Structures a shaft moves: a winch that raises portcullises, a drawbridge, a lift, a
+## counterweight, which turns the shaft itself as it drops, and
 ## the bearing and piston that carry whatever blocks were attached to them.
 ## Turning one way moves them out, the other way back; a standing shaft holds them where
 ## they are and costs one comparison a frame. No scene nodes.
@@ -12,7 +13,10 @@ const PLATFORM := Vector3(2.5, 0.06, 2.0)  ## low enough to step on
 const RISES: Array[float] = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0]
 const STROKES: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0]  ## metres, piston
 const ARCS: Array[float] = [90.0, -90.0, 180.0, -180.0, 360.0]  ## degrees, bearing; below 0 to the other side, 360 goes on and on
-const PER_TURN := {Kind.WINCH: 1.0, Kind.BRIDGE: 1 / 3.0, Kind.LIFT: 1.5, Kind.BEARING: 0.25, Kind.PISTON: 1.0}
+const PER_TURN := {Kind.WINCH: 1.0, Kind.BRIDGE: 1 / 3.0, Kind.LIFT: 1.5, Kind.BEARING: 0.25, Kind.PISTON: 1.0, Kind.WEIGHT: 1.0}
+const STONE := Vector3(0.45, 0.8, 0.45)  ## a counterweight's
+const ROPE := 0.35  ## metres from its axle to the stone when it is wound up
+const DROP := 8.0  ## the most it drops
 const UPRIGHT := 1.54  ## radians
 
 
@@ -22,7 +26,7 @@ class Mover:
 	var rotor: int
 	var way: float  ## 1, or -1 when set to go the other way
 	## Winch: metres of rope wound up. Bridge: 0 down to 1 up. Lift: metres up.
-	## Bearing: turns. Piston: metres out.
+	## Bearing: turns. Piston: metres out. Counterweight: metres dropped.
 	var pos := 0.0
 	var reach := 1.0
 	var gates: Array[int] = []
@@ -43,7 +47,7 @@ var _site: MachineSite
 
 
 static func is_mover(kind: int) -> bool:
-	return kind in [Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.BEARING, Kind.PISTON]
+	return kind in [Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.BEARING, Kind.PISTON, Kind.WEIGHT]
 
 
 static func is_carrier(kind: int) -> bool:
@@ -80,6 +84,7 @@ func _init(turning: RotationSim, decor: Array = [], links: Array = [], world: Ma
 			Kind.PISTON: m.reach = stroke_of(by_id[m.id])
 			Kind.LIFT: m.reach = world.reaches[m.id] if world != null and world.reaches.has(m.id) \
 					else _headroom(world, s, rise_of(by_id[m.id]))
+			Kind.WEIGHT: m.reach = world.reaches[m.id] if world != null and world.reaches.has(m.id) else _drop(world, s)
 		for l: MachineSite.LogicLink in links:
 			if l.port == "rope" and l.from == m.id and by_id.has(l.to):
 				var box := PartShape.saved_bounds(by_id[l.to])
@@ -133,6 +138,23 @@ static func _headroom(world: MachineSite, s: RotationParts.Shape, most: float) -
 			break
 		free += STEP
 	return minf(free, most)
+
+
+## How far a counterweight's stone hangs above whatever is under it.
+static func _drop(world: MachineSite, s: RotationParts.Shape) -> float:
+	if world == null:
+		return 2.0
+	var most := ROPE + STONE.y + DROP
+	var free := most
+	for x: float in [-0.2, 0, 0.2]:
+		for z: float in [-0.2, 0, 0.2]:
+			free = minf(free, world.fall(s.centre + Vector3(x, 0, z), most))
+	return maxf(free - ROPE - STONE.y, 0)
+
+
+## A counterweight's stone when it has dropped this far.
+static func stone_box(s: RotationParts.Shape, down: float) -> AABB:
+	return AABB(s.centre - Vector3(STONE.x / 2, ROPE + STONE.y + down, STONE.z / 2), STONE)
 
 
 ## Which way a drawbridge or lift lies from its axle.
@@ -197,6 +219,11 @@ func update(dt: float, bodies: Array[Vector3] = [], logic: LogicSim = null) -> v
 					m.held = m.held or _in_way(m, next, feet)
 				if not m.held:
 					m.pos = next
+		if m.shape.kind == Kind.WEIGHT:
+			var landed := m.pos >= m.reach
+			var under := not landed and bodies.any(func(feet: Vector3) -> bool: return _in_way(m, minf(m.pos + 0.05, m.reach), feet))
+			m.held = under and _turning.is_on(m.id)
+			_turning.set_spent(m.id, landed or under, landed)
 	if logic == null:
 		return
 	var up := {}
@@ -261,6 +288,9 @@ func _in_way(m: Mover, next: float, feet: Vector3) -> bool:
 			var box := platform_box(m.shape, next)
 			return _over(box, feet, Traps.BODY_RADIUS) and feet.y < box.position.y - 0.1 \
 					and feet.y + Traps.BODY_HEIGHT > box.position.y
+		Kind.WEIGHT:
+			return next > m.pos and _over(stone_box(m.shape, m.pos), feet, Traps.BODY_RADIUS) \
+					and feet.y < stone_box(m.shape, m.pos).position.y and feet.y + Traps.BODY_HEIGHT > stone_box(m.shape, next).position.y
 	# A bridge waits for whoever is on it or would be under it.
 	var from := feet - hinge(m.shape)
 	var far := from.dot(out(m.shape))
@@ -288,6 +318,8 @@ func describe(id: int) -> String:
 		Kind.WINCH:
 			return "No rope yet: Link it to a portcullis." if m.gates.is_empty() else "Gate %d%% up.%s" % [roundi(m.pos / m.reach * 100), wait]
 		Kind.BRIDGE: return "%d%% up.%s" % [roundi(m.pos * 100), wait]
+		Kind.WEIGHT:
+			return "No room to drop: hang it higher." if m.reach < 0.1 else "Dropped %s of %s m.%s" % [String.num(m.pos, 1), String.num(m.reach, 1), wait]
 		Kind.BEARING, Kind.PISTON:
 			if m.load == null:
 				return "Carries nothing yet: Attach blocks to it."

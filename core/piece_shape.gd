@@ -1,6 +1,6 @@
 ## The solid volume of a piece, as convex parts in its own space: a box, optionally
 ## cut by slopes (gables, ridges, hips). A door frame is two jambs and a lintel, so
-## the way through is open; everything else is its box.
+## the way through is open; everything else is its box, a grate too: nobody fits between its bars.
 class_name PieceShape
 
 ## No span: the line misses the part.
@@ -91,6 +91,21 @@ static func open_leaves(size: Vector3) -> Array[AABB]:
 	if two:
 		found.append(AABB(Vector3(h.x - 0.1, -h.y, h.z), leaf))
 	return found
+
+
+## The bars of a grate: upright ones about 0.35 m apart, with crossbars about 0.5 m apart
+## that are as deep as the grate.
+static func grate_bars(size: Vector3) -> Array[AABB]:
+	const BAR := 0.07
+	var h := size / 2
+	var bars: Array[AABB] = []
+	var many := maxi(roundi(size.x / 0.35), 1)
+	for i in many + 1:
+		bars.append(AABB(Vector3(-h.x + i * (size.x - BAR) / many, -h.y, -BAR / 2), Vector3(BAR, size.y, BAR)))
+	many = maxi(roundi(size.y / 0.5), 1)
+	for i in many + 1:
+		bars.append(AABB(Vector3(-h.x, -h.y + i * (size.y - BAR) / many, -h.z), Vector3(size.x, BAR, size.z)))
+	return bars
 
 
 ## Heights (low, high) where the vertical line through (x, z) enters and leaves a

@@ -41,6 +41,9 @@ static func run(t: TestRun) -> void:
 	_winch(t)
 	_bridge(t)
 	_lift(t)
+	_weight(t)
+	_weight_linked(t)
+	_balance(t)
 	_placing(t)
 	_demos(t)
 
@@ -151,16 +154,110 @@ static func _lift(t: TestRun) -> void:
 	t.check(low.movers[0].reach > 1 and low.movers[0].reach < 1.75, "lift: leaves headroom under a ceiling")
 
 
+## A counterweight 5.25 m up with a crank that winds it, and whatever hangs on its shaft.
+class Hung:
+	var w := BuildWorld.new()
+	var id: int
+	var crank: int
+	var sim: RotationSim
+	var logic: LogicSim
+	var movers: Movers
+	var bodies: Array[Vector3] = []
+
+	func _init(type := "mech_weight") -> void:
+		crank = w.place_decor(RotationParts.json("mech_crank", Vector3(-0.25, 5.25, 0.25), -X))
+		id = w.place_decor(RotationParts.json(type, Vector3(0.25, 5.25, 0.25), X))
+		start()
+
+	func start() -> Movers.Mover:
+		logic = LogicSim.new(w, false, logic)
+		sim = RotationSim.new(w.decor, w.links, sim)
+		movers = Movers.new(sim, w.decor, w.links, w, movers)
+		return movers.find(id)
+
+	func run(seconds: float) -> void:
+		for i in roundi(seconds * 60):
+			sim.update(1 / 60.0, logic)
+			movers.update(1 / 60.0, bodies, logic)
+			logic.update(1 / 60.0)
+
+
+static func _weight(t: TestRun) -> void:
+	var r := Hung.new()
+	var m := r.start()
+	r.run(1)
+	t.check(m.pos == 0 and absf(m.reach - 4.1) < 0.01, "weight: hangs still, with room down to the ground (%.2f)" % m.reach)
+	t.check(r.sim.use(r.id), "weight: is let go by hand")
+	r.run(6)
+	t.check(absf(m.pos - 1.6) < 0.02 and r.sim.speed_of(r.id) == 16, "weight: turns its shaft 16 times a minute, a metre a turn (%.2f)" % m.pos)
+	m = r.start()
+	t.check(absf(m.pos - 1.6) < 0.02 and r.sim.is_on(r.id), "weight: an edit does not stop it")
+	r.sim.use(r.id)
+	r.run(2)
+	t.check(absf(m.pos - 1.6) < 0.04 and r.sim.speed_of(r.id) == 0, "weight: used again, it stops")
+	r.bodies = [Vector3(0.25, 0, 0.25)]
+	r.sim.use(r.id)
+	r.run(12)
+	t.check(m.held and m.pos > 2 and m.pos < 2.5 and r.sim.speed_of(r.id) == 0, "weight: stops above someone's head (%.2f)" % m.pos)
+	r.bodies = [Vector3(1.5, 0, 0.25)]
+	r.run(10)
+	t.check(m.pos == m.reach and r.sim.speed_of(r.id) == 0 and not r.sim.is_on(r.id), "weight: goes on when they have left, and lands")
+	r.sim.use(r.crank)
+	r.run(6)
+	t.check(absf(m.pos - (m.reach - 1.6)) < 0.05, "weight: a crank winds it up, and it stays there (%.2f)" % m.pos)
+	r.w.set_decor_field(r.id, "inv", true)
+	m = r.start()
+	var low := m.pos
+	r.sim.use(r.crank)
+	r.run(1)
+	t.check(m.pos > low and r.sim.speed_of(r.id) == -24, "weight: reversed, the same crank lets it down")
+
+	var copy := BuildWorld.new()
+	copy.load_save(r.w.serialize())
+	t.check(copy.decor.any(func(d: Dictionary) -> bool: return d.type == "mech_weight" and d.inv), "weight: is saved")
+	r.w.place(range(9).map(func(y: int) -> int: return NodeKey.cell(0, y, 0)), "stone")
+	m = r.start()
+	t.check(m.reach < 0.1 and r.movers.describe(r.id).contains("No room"), "weight: says when it has no room (%.2f)" % m.reach)
+
+
+static func _weight_linked(t: TestRun) -> void:
+	var r := Hung.new()
+	var lever := r.w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(5, 0, 0), 0))
+	t.check(r.w.link_problem(lever, r.id) == "", "weight: takes a signal")
+	r.w.cycle_link(lever, r.id)
+	var m := r.start()
+	r.run(1)
+	t.check(m.pos == 0 and not r.sim.use(r.id), "weight: linked, it waits for the signal")
+	r.logic.use(lever)
+	r.run(3)
+	r.logic.use(lever)
+	r.run(0.1)
+	var down := m.pos
+	r.run(1)
+	t.check(down > 0.7 and m.pos == down, "weight: drops while the signal is on (%.2f)" % down)
+
+
+static func _balance(t: TestRun) -> void:
+	for balanced: bool in [false, true]:
+		var r := Hung.new("mech_weight" if balanced else "mech_shaft")
+		var bridge := r.w.place_decor(RotationParts.json("mech_bridge", Vector3(0.75, 5.25, 0.25), X))
+		r.start()
+		r.sim.use(r.crank)
+		r.run(0.1)
+		t.check((r.sim.speed_of(bridge) != 0) == balanced, "weight: a crank turns a bridge %s" % ("with one" if balanced else "not without one"))
+
+
 static func _placing(t: TestRun) -> void:
 	for type: String in ["mech_bridge", "mech_lift"]:
 		for n: Vector3 in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]:
 			var part := RotationParts.place(type, Vector3(2, 1.2, 2), n)
 			t.check(Movers.out(RotationParts.shape_of(part)) == n, "%s: goes away from the wall" % type)
-	t.check(RotationParts.place("mech_winch", Vector3(1, 0, 1), Vector3.UP, 2).is_empty(), "winch: needs a level axle")
+	for type: String in ["mech_winch", "mech_weight"]:
+		t.check(RotationParts.place(type, Vector3(1, 0, 1), Vector3.UP, 2).is_empty(), type + ": needs a level axle")
 
 
 static func _demos(t: TestRun) -> void:
-	for type: String in ["mech_winch", "mech_bridge", "mech_lift"]:
+	for type: String in ["mech_winch", "mech_bridge", "mech_lift", "mech_weight"]:
 		var scene := PartDemo.scene_of(type)
 		var sim := RotationSim.new(scene.parts)
 		var movers := Movers.new(sim, scene.parts, scene.get("links", []))

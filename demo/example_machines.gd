@@ -20,6 +20,7 @@ const ABOUT := {
 	"Hand mill": "Use the crank. Two pairs of cogs slow it to a quarter, which makes it strong enough. Try: turn the stone without them.",
 	"Treadwheel saw": "Walk in the wheel in Play. A belt and two cogs turn the saw at twice the speed. Try: take off the belt.",
 	"Crank gate": "Use the crank twice to raise the gate, then the lever and the crank to lower it. Try: swap the gearshift for a plain shaft.",
+	"Counterweight bridge": "Use the counterweight: it pulls the bridge up as it drops. Use the crank twice to lower the bridge, which winds the stone up again. Try: link a lever to the counterweight.",
 	"Windmill lift": "Either lever sends the lift to the other floor. Try: Adjust the lift to change how high it goes.",
 	"Trapped chest": "Opening the chest sets off spikes and fire. The lever makes it safe. Try: put a delay between chest and spikes.",
 	"Shock floor": "The lever lets the battery's power onto the floor, and the crank refills it. Try: run a cable on to a turret.",
@@ -35,7 +36,7 @@ static func find(name: String) -> Blueprint:
 	if not _made.has(name):
 		var makers := {
 			"Night lamp": _night_lamp, "Blinking lights": _blinking_lights, "Combination lock": _combination_lock,
-			"Airlock": _airlock, "Hand mill": _hand_mill, "Treadwheel saw": _treadwheel_saw, "Crank gate": _crank_gate,
+			"Airlock": _airlock, "Hand mill": _hand_mill, "Treadwheel saw": _treadwheel_saw, "Crank gate": _crank_gate, "Counterweight bridge": _counterweight_bridge,
 			"Windmill lift": _windmill_lift, "Trapped chest": _trapped_chest, "Shock floor": _shock_floor,
 		}
 		var b := Blueprint.new()
@@ -210,6 +211,17 @@ static func _crank_gate(b: Bench) -> void:
 	b.link(low, high)
 	b.link(winch, b.stand("mech_portcullis", 2.5, 0.75))
 	b.link(b.hang("logic_lever", 5.75, 1.75, 1), shift)
+
+
+static func _counterweight_bridge(b: Bench) -> void:
+	b.slab(14, 12)
+	b.fill(1, 13, 1, 10, 0, 2, "stone")
+	b.fill(2, 8, 1, 10, 10, 12, "stone")  # the far side
+	b.turning("bridge", 4, 9, 2, X)
+	b.shafts(Vector3i(5, 9, 2), Vector3i(9, 9, 2))
+	b.turning("weight", 10, 9, 2, X)
+	b.turning("shaft", 11, 9, 2, X)
+	b.adjust(b.turning("crank", 12, 9, 2, X), "inv", true)
 
 
 static func _windmill_lift(b: Bench) -> void:

@@ -20,7 +20,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _furnishes,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
@@ -409,6 +409,34 @@ func _towers() -> void:
 	m.tools.yaw_steps = 6
 	await _click(Vector3(7, 0, 0))
 	t.check(m.world.pieces.size() == 27 and absf(m.world.pieces[25].yaw - PI / 2) < 1e-4, "tower: a round corner, turned")
+
+
+func _counterweight() -> void:
+	_empty({dist = 24.0})
+	m.ui.tab = "Build"
+	m.ui.group["Build"] = "Castle"
+	t.check(m.ui._tools().any(func(tool: Array) -> bool: return tool[1] == "grate"), "grate: is with the castle pieces")
+	m.tools.pick(Kind.PIECE, "grate")
+	await _click(Vector3(6, 0, 0))
+	t.check(m.world.pieces.size() == 1 and m.world.pieces[1].def_id == "grate", "grate: placed with a click")
+	var post := []
+	for y in 12:
+		post.append(NodeKey.cell(0, y, 0))
+	m.world.place(post, "stone")
+	m.changed()
+	m.ui.tab = "Machines"
+	m.tools.pick(Kind.PART, "mech_weight")
+	await _click(Vector3(0.25, 5.25, 0.5))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_weight", "weight: hung on a wall")
+	var weight: Movers.Mover = m.machines.movers.movers[0]
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible, "weight: has a demo")
+	await _hold(KEY_H, false)
+	m.tools.pick(Kind.USE, "use")
+	await _click(weight.shape.centre)
+	await _frames(120)
+	t.check(weight.pos > 0.4 and weight.reach > 3.5, "weight: Use lets it go (%.2f of %.2f)" % [weight.pos, weight.reach])
 
 
 func _stretches() -> void:

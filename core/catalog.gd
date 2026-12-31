@@ -134,6 +134,7 @@ static func _pieces() -> Dictionary[String, PieceDef]:
 		"pipe": _p("Pipe 4m", "beam", 2, 4, 0.12, 0.12, {tags = ["climbable"]}),
 		"climbPole": _p("Climbing pole 3m", "pole", 1, 0.08, 3, 0.08,
 				{tags = ["climbable"], grip_radius = 0.04}),
+		"grate": _p("Grate 2x2", "wall", 2, 2, 2, 0.1, {shape = "grate"}),
 		"handhold": _p("Handhold 2m", "ledge", 1, 2, 0.2, 0.3),
 		"log": _p("Log 2m", "log", 3, 2, 0.8, 0.8),
 		"roundTower": _p("Round tower 4m", "tower", 60, 4, 3, 4),

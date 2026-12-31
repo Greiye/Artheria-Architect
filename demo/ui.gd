@@ -512,6 +512,7 @@ func _tools() -> Array:
 			]
 		["Build", "Castle"]:
 			tools = TowerTool.tools()
+			tools.append([Kind.PIECE, "grate", "Grate", "Click to place, best in iron. Edit > Stretch makes it up to 10 m wide and high. Machines > Attach hangs it on a piston, which slides it."])
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
 		["Build", "Liquids"]:
@@ -625,7 +626,7 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
 	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate",
-			"mech_bearing", "mech_piston"]:
+			"mech_bearing", "mech_piston", "mech_weight"]:
 		return "Moving"
 	if id == "mech_sail" or RotationParts.is_part(id) and RotationParts.is_source(RotationParts.PARTS[id].kind):
 		return "Sources"

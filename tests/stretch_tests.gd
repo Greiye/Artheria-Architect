@@ -6,6 +6,7 @@ static func run(t: TestRun) -> void:
 	_support(t)
 	_slanted(t)
 	_saves(t)
+	_grate(t)
 	_shafts(t)
 	_exports(t)
 	_painted(t)
@@ -114,6 +115,26 @@ static func _saves(t: TestRun) -> void:
 		var part := Blueprint.make(w, w.all_nodes(), "x").turn(r)
 		t.check(part.world.pieces.values().any(func(p: SupportGraph.PieceNode) -> bool: return p.size.x == 3.25),
 				"stretch: kept in a blueprint, turned %d" % r)
+
+
+static func _grate(t: TestRun) -> void:
+	var w := BuildWorld.new()
+	w.place_piece("grate", "iron", Vector3(0, 1, 0))
+	_to(w, 1, 0, 1, 5)
+	_to(w, 1, 1, 1, 3.5)
+	var p := w.pieces[1]
+	t.check(p.size == Vector3(5, 3.5, 0.1), "grate: gets wider and higher")
+	var bars := PieceShape.grate_bars(p.size)
+	var upright: Array[AABB] = bars.filter(func(b: AABB) -> bool: return b.size.y == 3.5)
+	var gaps := range(1, upright.size()).map(func(i: int) -> float: return upright[i].position.x - upright[i - 1].end.x)
+	t.check(gaps.max() < 0.35 and bars.all(func(b: AABB) -> bool: return AABB(-p.size / 2, p.size).grow(0.001).encloses(b)),
+			"grate: more bars, not wider gaps (%.2f)" % gaps.max())
+	var row: Array = w.serialize().pieces[0]
+	t.check(row[-1].parts.size() == bars.size() and row[-1].solids.size() == 1, "grate: carries its bars for the games")
+	var back := BuildWorld.new()
+	back.load_save(JsonText.parse(JsonText.stringify(w.serialize())))
+	t.check(back.pieces[1].size == p.size, "grate: is saved")
+	t.check(back.serialize().pieces == w.serialize().pieces, "grate: the same each time")
 
 
 static func _shaft(w: BuildWorld, type: String, at: Vector3, dir := Vector3.RIGHT) -> int:

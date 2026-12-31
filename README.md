@@ -313,7 +313,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 | Memory, time | Latch (set/reset, reset wins), toggle, delay, pulse |
 | Outputs | Swing door (1 m gap), portcullis (2 m gap), torch, lantern |
 
-- **Ready-made** holds ten small working machines, from a night lamp to a windmill lift.
+- **Ready-made** holds eleven small working machines, from a night lamp to a windmill lift.
   Click to place one in your building, work it, then carve, adjust or relink its parts.
   They are built from the real parts in `demo/example_machines.gd`; a new one is a
   function there, a line in `ABOUT` and a check in `tests/example_tests.gd`.
@@ -490,7 +490,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
   `machines/turret.gd` aims, `machines/electric_view.gd` draws. `machines/wires.gd` turns runs
   of wire into plain links for both sims, `machines/wire_view.gd` draws them.
 
-## Moving structures: winch, drawbridge and lift
+## Moving structures: winch, drawbridge, lift and counterweight
 
 **Machines > Moving**. Open **Examples > Castle** (key 9): the bridge and gate shut at night, and two
 levers call a lift up the tower.
@@ -500,12 +500,18 @@ levers call a lift up the tower.
 | Winch | **Link** its rope to a portcullis, up to 10 m. Raises it 1 m a turn; signals no longer move that gate |
 | Drawbridge | A 2.5 x 4 m deck, flush with the part's top. Up or down in 3 turns |
 | Lift | A 2.5 x 2 m platform, 1.5 m a turn. **Adjust** sets 2 to 10 m; it stops with headroom under a ceiling |
+| Counterweight | A stone on a rope that turns the shaft as it drops, a metre a turn, up to 8 m, at 16 rpm with 64 power. Hang it high |
 
+- **Use** (E in Play) lets a counterweight go, and stops it. It lands by itself, and any crank, wheel or mill that
+  turns its shaft the other way winds it up again. With a link it drops only while that is on. Where something else
+  turns the shaft it goes along, and helps when it is let go. The winches, bridges, lifts, bearings and pistons
+  on its shafts need half the power, so one hand crank moves a drawbridge. **Ready-made > Counterweight bridge** shows it.
+- A bridge that waits for someone does not hold the stone back: it may land first. Crank the bridge the rest of the way.
 - A shaft turning one way moves them out, the other way back, and they stay where it stops. Put a
   gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
-- Nothing closes on the player or the pawn: a gate, bridge or lift waits until they have moved. A lift
+- Nothing closes on the player or the pawn: a gate, bridge, lift or counterweight waits until they have moved. A lift
   carries the player in Play. The pawn does not plan its way over these bridges or lifts yet.
-- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
+- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift`, `mech_weight` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 
@@ -760,6 +766,11 @@ it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`
 - Saves: pieces `round4`, `round6`, `round8`, and the same with `Door` or `Slit`. They carry their boxes as ruins do,
   so Artheria: Delver's reader has all it needs (not tried in the game yet); Iron Sparrow leaves them out. The old "Round tower 4m" (`roundTower`, a square box) still loads but has no button.
 - `core/round_tower.gd` has the rules, `demo/tower_tool.gd` the tool.
+
+**Grate** (same group) is a lattice of bars, 2 x 2 m at first. **Edit > Stretch** makes it 0.5 to 10 m wide and high, with
+more bars rather than wider gaps. For a gate wider than the 2 m portcullis, **Attach** it to a piston: that slides
+it sideways, or up and down. It closes a room and stops bodies as a whole. Saves: piece `grate`, with its bars
+as `parts` and one solid box as `solids`, as round walls have.
 
 ## Stairs, ladders and templates
 

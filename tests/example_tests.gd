@@ -53,7 +53,7 @@ static func run(t: TestRun) -> void:
 		_stands(t, name)
 	var works := {
 		"Night lamp": _night_lamp, "Blinking lights": _blinking_lights, "Combination lock": _combination_lock,
-		"Airlock": _airlock, "Hand mill": _hand_mill, "Treadwheel saw": _treadwheel_saw, "Crank gate": _crank_gate,
+		"Airlock": _airlock, "Hand mill": _hand_mill, "Treadwheel saw": _treadwheel_saw, "Crank gate": _crank_gate, "Counterweight bridge": _counterweight_bridge,
 		"Windmill lift": _windmill_lift, "Trapped chest": _trapped_chest, "Shock floor": _shock_floor,
 	}
 	t.check(works.keys() == ExampleMachines.ABOUT.keys(), "examples: every one is tested")
@@ -185,6 +185,25 @@ static func _crank_gate(s: Shop) -> String:
 		s.use("mech_crank")
 		s.run(4.5)
 	return "" if s.logic.openness(gate) == 0 else "lowered to %.2f" % s.logic.openness(gate)
+
+
+static func _counterweight_bridge(s: Shop) -> String:
+	var up := func() -> float: return s.movers.find(s.of("mech_bridge")[0]).pos
+	s.run(1)
+	if up.call() != 0:
+		return "up before the stone drops"
+	s.use("mech_weight")
+	s.run(13)
+	if up.call() != 1:
+		return "the stone only raises it to %.2f" % up.call()
+	for i in 2:
+		s.use("mech_crank")
+		s.run(5)
+	if up.call() != 0:
+		return "the crank leaves it at %.2f" % up.call()
+	s.use("mech_weight")
+	s.run(13)
+	return "" if up.call() == 1 else "the stone was not wound up"
 
 
 static func _windmill_lift(s: Shop) -> String:
