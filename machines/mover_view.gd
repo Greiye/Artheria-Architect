@@ -50,8 +50,13 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 				for d: Variant in decor:
 					if not PartShape.id_of(d) in mover.gates:
 						continue
-					ends.append(Movers.rope_end(d))
-					_block(head, Vector3(0.035, 1, 0.035), Vector3.ZERO, ROPE)
+					var way := [s.centre] + mover.blocks[mover.gates.find(PartShape.id_of(d))] + [Movers.rope_end(d)]
+					ends.append(way[-1])
+					var rope := Node3D.new()  # the last length moves with the gate
+					head.add_child(rope)
+					for i in way.size() - 1:
+						_block(rope, Vector3(0.035, 1, 0.035), Vector3.ZERO, ROPE).transform = MachineWorks.between(way[i], way[i + 1], 1)
+					rope.set_meta("from", way[-2])
 					if gates:
 						var gate := grid(MachineCatalog.parts["mech_portcullis"].size)
 						gate.position = ends[-1] - Vector3(0, 3, 0)
@@ -83,6 +88,11 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 				_block(head, Vector3(size.x, 0.1, size.z), Vector3(0, -0.2, 0), IRON)
 				_block(head, Vector3(0.16, 0.1, 0.16), Vector3(0, size.y / 2 - 0.05, 0), IRON)
 				_block(head, Vector3(0.05, 1, 0.05), Vector3.ZERO, ROPE)
+			Kind.ROD:
+				head = Node3D.new()
+				_block(head, Vector3(0.4, 0.4, 0.06), Vector3.ZERO, BRASS)
+				_block(head, Vector3(0.1, 1, 0.1), Vector3.ZERO, WOOD)
+				_block(head, Vector3(0.36, 0.1, 0.07), Vector3.ZERO, IRON)
 			Kind.LIFT:
 				var size := Movers.PLATFORM
 				head = _body(size, Vector3(0, -size.y / 2, 0), solid)
@@ -181,7 +191,7 @@ func refresh() -> void:
 				for k: int in _ends[i].size():
 					var hold: Vector3 = _ends[i][k] + Vector3.UP * mover.pos
 					var rope: Node3D = _heads[i].get_child(k)
-					rope.transform = MachineWorks.between(s.centre, hold, 1)
+					rope.get_child(-1).transform = MachineWorks.between(rope.get_meta("from"), hold, 1)
 					if has_node("gate%d" % (k + 1)):
 						get_node("gate%d" % (k + 1)).position = hold - Vector3(0, 3, 0)
 			Kind.BRIDGE:
@@ -198,6 +208,13 @@ func refresh() -> void:
 				var rope: Node3D = _heads[i].get_child(-1)
 				rope.scale.y = Movers.ROPE + mover.pos
 				rope.position.y = (Movers.STONE.y + rope.scale.y) / 2
+			Kind.ROD:  # its crank and the rod from there to the plate
+				var out := (-s.face).rotated(s.dir, mover.turn * TAU * s.dir[s.axis])
+				_heads[i].position = s.centre
+				var plate: Node3D = _heads[i].get_child(0)
+				plate.transform = Transform3D(_faced(s.face), s.face * (0.21 + mover.pos))
+				_heads[i].get_child(1).transform = MachineWorks.between(out * 0.14, plate.position, 1)
+				_heads[i].get_child(2).transform = Transform3D(Basis(out, s.dir.cross(out), s.dir), out * 0.07 + s.dir * 0.06)
 			Kind.LIFT:
 				var box := Movers.platform_box(s, mover.pos)
 				_heads[i].position = Vector3(box.get_center().x, box.end.y, box.get_center().z)

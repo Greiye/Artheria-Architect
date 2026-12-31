@@ -43,8 +43,9 @@ static func box_of(k: int, node: RefCounted, thin: float) -> AABB:
 static func face(part: Dictionary) -> AABB:
 	var s := RotationParts.shape_of(part)
 	var half := Vector3.ONE * 0.2
-	half[s.axis] = 0.12
-	return AABB(s.centre + s.dir * 0.25 - half, half * 2)
+	var out := RotationParts.push_of(s)
+	half[out.abs().max_axis_index()] = 0.12
+	return AABB(s.centre + out * 0.25 - half, half * 2)
 
 
 ## Those of the nodes that reach the face, directly or through each other.

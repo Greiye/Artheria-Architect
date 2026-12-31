@@ -27,6 +27,7 @@ const KINDS := {
 const TICK := 0.1
 const PUMP_RATE := 0.02  ## cubic metres a second for each rpm
 const PIPE_RATE := 0.5  ## the most that runs down a line to one end
+const SLUICE_RATE := 1.0  ## the most that runs through an open sluice
 const PIPE_HOLDS := 0.05
 const FULL := 0.98  ## a cask sends its signal from here
 const EVEN := 0.005  ## metres between two surfaces that count as level
@@ -85,6 +86,16 @@ class Mouth:
 	var land := 0.0  ## height of what is under it
 
 
+## A gate in the wall between two pools, or a pool and open ground.
+class Sluice:
+	var id: int
+	var cell: Vector3i  ## its foot, on this side of the wall
+	var open := 0.0  ## to 1
+	var here := Mouth.new()
+	var there := Mouth.new()
+	var starts: Array[Vector3i] = []  ## the cell each mouth looks from
+
+
 var running := false
 var version := 0  ## goes up when a valve, a line or a rate changes
 var ticks := 0
@@ -94,6 +105,7 @@ var cells: Array[Vector3i] = []  ## the lowest cell of each
 var joins: Array[PackedInt32Array] = []  ## of a pipe or valve: FlowParts.DIRS that lead on
 var pumps: Array[Pump] = []
 var mouths: Array[Mouth] = []
+var sluices: Array[Sluice] = []
 var lines: Array[Line] = []
 
 var _index := {}  # id: node
@@ -120,6 +132,8 @@ func _init(decor: Array, site: MachineSite = null, previous: FlowSim = null) -> 
 		var type := PartShape.type_of(d)
 		if not PartShape.has_bounds(PartShape.saved_bounds(d)):
 			continue
+		if type == FlowParts.SLUICE:
+			sluices.append(_sluice(d, site))
 		if type == FlowParts.PUMP or type == FlowParts.HOSE:
 			var pump := Pump.new()
 			pump.id = PartShape.id_of(d)
@@ -154,6 +168,23 @@ func _init(decor: Array, site: MachineSite = null, previous: FlowSim = null) -> 
 		_solve()
 
 
+## Through a wall of blocks it looks out on both sides of the block; a thin wall stands between two cells.
+static func _sluice(d: Dictionary, site: MachineSite) -> Sluice:
+	var gate := Sluice.new()
+	gate.id = PartShape.id_of(d)
+	gate.cell = FlowParts.cell_at(PartShape.saved_bounds(d).position)
+	var way := Vector3i(RotationParts.shape_of(d).face.round())
+	if _bored(site, gate.cell + way):
+		gate.starts = [gate.cell + way, gate.cell + way]
+		gate.here.dir = -way
+		gate.there.dir = way
+	else:
+		gate.starts = [gate.cell - way, gate.cell + way * 2]
+		gate.here.dir = way
+		gate.there.dir = -way
+	return gate
+
+
 ## What a cask is full of at the start, "" for an empty one.
 static func holds_of(decor: Dictionary) -> String:
 	var kind := JsonText.text(decor.get("holds"))
@@ -166,7 +197,7 @@ static func next_kind(kind: String) -> String:
 
 
 func is_empty() -> bool:
-	return ids.is_empty() and pumps.is_empty()
+	return ids.is_empty() and pumps.is_empty() and sluices.is_empty()
 
 
 # ---------- what joins what ----------
@@ -401,6 +432,9 @@ func stop() -> void:
 	for pump in pumps:
 		if pump.hose != null:
 			pump.hose.end = null
+	for gate in sluices:
+		gate.here.end = null
+		gate.there.end = null
 	_fill_stores()
 	_solve()
 
@@ -416,6 +450,12 @@ func _look_out() -> void:
 			_look_from(pump.hose, pump.cell)
 			if pump.hose.end != null:  # it reaches the bottom
 				pump.hose.end.y = pump.hose.land if pump.hose.end.vessel == null else pump.hose.end.vessel.volume_height(0)
+	for gate in sluices:
+		for i in 2:
+			var side := gate.here if i == 0 else gate.there
+			_look_from(side, gate.starts[i])
+			if side.end != null:
+				side.end.y = gate.cell.y * FlowParts.CELL
 
 
 func _look_from(mouth: Mouth, cell: Vector3i) -> void:
@@ -503,7 +543,14 @@ func _tick() -> bool:
 		for end in line.ends:
 			end.was = end.kind if end.rate > 0 else ""
 			end.rate = 0
+	for gate in sluices:
+		for side: Mouth in [gate.here, gate.there]:
+			if side.end != null:
+				side.end.rate = 0
 	var moved := 0.0
+	for gate in sluices:
+		if gate.open > 0 and gate.here.end != null and gate.there.end != null:
+			moved += _run_through(gate)
 	for line in lines:
 		if line.held > 0:
 			var out := _pour(line, line.kind, line.held)
@@ -574,6 +621,31 @@ func _run_down(line: Line) -> float:
 				_fill_end(to, kind, from.vessel.take(amount))
 				moved += amount
 	return moved
+
+
+## Through an open sluice, to the side where the surface is lower.
+func _run_through(gate: Sluice) -> float:
+	var from := gate.here.end
+	var to := gate.there.end
+	if from.vessel == to.vessel:
+		return 0.0
+	if from.vessel == null or to.vessel != null and to.vessel.volume > 0 and to.height() > from.height():
+		from = gate.there.end
+		to = gate.here.end
+	if from.vessel == null or from.vessel.volume <= 0:
+		return 0.0
+	var kind := from.vessel.kind
+	var fall := from.vessel.level() - to.height()
+	if fall < EVEN or to.spare(kind) <= 0:
+		return 0.0
+	var amount := minf(SLUICE_RATE * gate.open * TICK * clampf(fall / 0.25, 0.1, 1), from.vessel.volume - from.vessel.volume_below(from.y))
+	amount = minf(amount, to.spare(kind))
+	if to.vessel != null:
+		amount = minf(amount, fall / (1 / from.vessel.area() + 1 / to.vessel.area()))
+	if amount <= 0:
+		return 0.0
+	_fill_end(to, kind, from.vessel.take(amount))
+	return amount
 
 
 func _lift(pump: Pump) -> float:
@@ -658,6 +730,13 @@ func give(id: int, kind: String, amount: float) -> bool:
 	return false
 
 
+func open_sluice(id: int, open: float) -> void:
+	for gate in sluices:
+		if gate.id == id and gate.open != open:
+			gate.open = open
+			_awake = true
+
+
 ## After a machine changed what a store holds: look at the pipes again.
 func wake() -> void:
 	_awake = true
@@ -680,6 +759,10 @@ func total() -> float:
 		for end in line.ends:
 			if end.vessel != null:
 				vessels[end.vessel] = true
+	for gate in sluices:
+		for side: Mouth in [gate.here, gate.there]:
+			if side.end != null and side.end.vessel != null:
+				vessels[side.end.vessel] = true
 	for vessel: Vessel in vessels:
 		sum += vessel.volume
 	return sum

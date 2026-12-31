@@ -69,15 +69,31 @@ static func of(d: Dictionary) -> Array[Setting]:
 		elif Movers.is_mover(kind):
 			if kind == Turn.LIFT:
 				add.call("Rises", "rise", Movers.RISES, "m", Movers.rise_of({}))
+			elif kind == Turn.ROD:
+				add.call("Goes out", "rise", Movers.THROWS, "m", Movers.throw_of({}))
 			elif kind == Turn.PISTON:
 				add.call("Goes out", "rise", Movers.STROKES, "m", Movers.stroke_of({}))
 			elif kind == Turn.BEARING:
 				add.call("Turns", "arc", Movers.ARCS, func(v: float) -> String:
 					return "On and on" if v == 360 else "%d degrees" % int(v), Movers.arc_of({}))
 			either.call("Direction", "Forward", "Reversed")
+		elif kind == Turn.RATCHET:
+			either.call("Holds", "Forward", "Backward")
+		elif kind == Turn.SLUICE:
+			either.call("Direction", "Forward", "Reversed")
+		elif kind == Turn.GOVERNOR:
+			add.call("At most", "rpm", Clockwork.LIMITS, "rpm", row.rpm)
+		elif kind == Turn.CAM:
+			add.call("A turn", "lobes", Clockwork.LOBES, func(v: float) -> String:
+				return "Once" if v == 1 else "%d times" % int(v), 1.0)
 		elif kind == Turn.SENSOR:
 			add.call("On from", "rpm", RotationParts.SENSOR_STEPS, func(v: float) -> String:
 				return "%d rpm" % int(v) if v > 0 else "Any speed", 0.0)
+		match kind:
+			Turn.WEIGHT: add.call("Falls", "rise", Clockwork.FALLS, "m", Clockwork.fall_of({}))
+			Turn.HOURGLASS: add.call("Runs for", "time", Clockwork.GLASS_TIMES, "s", Clockwork.TIMES[kind])
+			Turn.WATER_CLOCK: add.call("Runs for", "time", Clockwork.CLOCK_TIMES, "s", Clockwork.TIMES[kind])
+			Turn.ESCAPEMENT: add.call("A beat", "time", Clockwork.BEATS, "s", Clockwork.TIMES[kind])
 	var hurt := Traps.standard_hurt(type)
 	if hurt > 0:
 		add.call("Strength", "hurt", HURTS, "health a second" if Traps.row_of(type).has("damage") else "health a hit", hurt)

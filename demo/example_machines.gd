@@ -219,7 +219,7 @@ static func _counterweight_bridge(b: Bench) -> void:
 	b.fill(2, 8, 1, 10, 10, 12, "stone")  # the far side
 	b.turning("bridge", 4, 9, 2, X)
 	b.shafts(Vector3i(5, 9, 2), Vector3i(9, 9, 2))
-	b.turning("weight", 10, 9, 2, X)
+	b.turning("hanging_weight", 10, 9, 2, X)
 	b.turning("shaft", 11, 9, 2, X)
 	b.adjust(b.turning("crank", 12, 9, 2, X), "inv", true)
 

@@ -14,7 +14,9 @@ enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE, PUMP, HOSE, CONVEYOR,
 		SAWMILL, PRESS, MIXER,
 		HUB, SAIL, WATER_WHEEL, LARGE_WATER_WHEEL, SPEED_GAUGE, LOAD_GAUGE,
-		BEARING, PISTON, ENGINE, HANGING_WEIGHT }
+		BEARING, PISTON, ENGINE,
+		TREADLE, WEIGHT, BELL, HOURGLASS, WATER_CLOCK, RATCHET, COUNTERWEIGHT, CAM, ROD, ESCAPEMENT, GOVERNOR, BLOCK, SLUICE,
+		HANGING_WEIGHT }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -114,6 +116,33 @@ const PARTS := {
 		"load": 1.0, "hint": "Hangs a leather hose in the basin below. Turned one way it drains it into the pipe or cask on top, the other way it fills it."},
 	"mech_conveyor": {"kind": Kind.CONVEYOR, "name": "Carrying belt", "w": 0.5, "d": 0.5, "price": 8,
 		"load": 0.1, "hint": "Carries goods sideways, two metres a turn. Put several in a row: they turn as one. It takes from a cask behind it and fills one in front."},
+	# Clockwork: what these do is in Clockwork.
+	"mech_treadle": {"kind": Kind.TREADLE, "name": "Treadle plate", "w": 0.5, "d": 0.5, "price": 60,
+		"rpm": 32.0, "power": 48.0, "hint": "Whoever steps on its plate, or a crate, turns its shaft three times. Off again, it turns back. No signal needed: put a winch on its shaft."},
+	"mech_weight": {"kind": Kind.WEIGHT, "name": "Drop weight", "w": 0.5, "d": 0.5, "price": 50,
+		"rpm": 16.0, "power": 48.0, "hint": "Hang it high. A signal, for example from a tripwire, lets it fall, and it turns its shaft once a metre. Turn the shaft to wind it up again."},
+	"mech_bell": {"kind": Kind.BELL, "name": "Tower bell", "w": 0.5, "d": 0.5, "price": 90,
+		"load": 1.0, "hint": "Hangs from a level shaft and rings once a turn. Gear a windmill down to ring it slowly."},
+	"mech_hourglass": {"kind": Kind.HOURGLASS, "name": "Hourglass", "w": 1.5, "d": 0.5, "price": 70,
+		"load": 0.5, "hint": "Turn it over by hand, or with half a turn of its shaft. Sends a signal when the sand has run out. Adjust sets how long it runs."},
+	"mech_water_clock": {"kind": Kind.WATER_CLOCK, "name": "Water clock", "w": 1.5, "d": 1.0, "price": 120,
+		"rpm": 4.0, "power": 12.0, "hint": "Its float sinks as the water runs out and turns its shaft, slow and steady. Pipe water in, or fill it by hand."},
+	"mech_ratchet": {"kind": Kind.RATCHET, "name": "Ratchet", "w": 0.5, "d": 0.5, "price": 25,
+		"hint": "Passes rotation on one way only. Turned back, it clicks and the far side stays put. Adjust turns it round."},
+	"mech_counterweight": {"kind": Kind.COUNTERWEIGHT, "name": "Counterweight lever", "w": 0.5, "d": 0.5, "price": 40,
+		"hint": "On the shaft of a winch, drawbridge or lift it takes over part of the lifting, so a weaker source will do."},
+	"mech_cam": {"kind": Kind.CAM, "name": "Cam and follower", "w": 0.5, "d": 0.5, "price": 30,
+		"hint": "Sends a signal on and off as its shaft turns. Adjust sets how many times a turn, up to four."},
+	"mech_rod": {"kind": Kind.ROD, "name": "Crank and connecting rod", "w": 0.5, "d": 0.5, "price": 80,
+		"load": 2.0, "hint": "Pushes the blocks you Attach to its face out and back, once a turn, though its shaft only turns one way. Adjust sets how far."},
+	"mech_escapement": {"kind": Kind.ESCAPEMENT, "name": "Pendulum and escapement", "w": 0.5, "d": 0.5, "price": 110,
+		"rpm": 30.0, "power": 48.0, "load": 0.5, "hint": "While one side turns, the pendulum swings and lets the other side on by an eighth of a turn a beat, however fast it is driven. Adjust sets the beat."},
+	"mech_governor": {"kind": Kind.GOVERNOR, "name": "Flyball governor", "w": 0.5, "d": 0.5, "price": 60,
+		"rpm": 16.0, "hint": "Its balls fly out and hold its shaft at a set speed when wind or water would turn it faster. Adjust sets the speed."},
+	"mech_block": {"kind": Kind.BLOCK, "name": "Pulley block", "w": 0.5, "d": 0.5, "price": 15,
+		"hint": "Leads a winch's rope round a corner. Link the winch to it, and it to the portcullis. Each one halves the load and the speed."},
+	"mech_sluice": {"kind": Kind.SLUICE, "name": "Sluice gate", "w": 0.5, "d": 0.5, "price": 70,
+		"load": 1.0, "hint": "Click a wall one block thick, under water. Two turns of its shaft open it, and water runs through to the other side."},
 }
 
 
@@ -131,8 +160,9 @@ class Shape:
 	var dir: Vector3       # the front, along the axle
 	var axis: int          # 0 x, 1 y, 2 z
 	var size: Vector3
-	var face: Vector3      # where a worker looks, or an engine has its boiler: across the axle
+	var face: Vector3      # across the axle: where a worker looks, an engine has its boiler, a rod pushes or a sluice has its wall
 	var sails: Array[int] = []  # of a hub: how many on each arm, in ARM_ORDER
+	var lobes := 1         # of a cam
 	var ends: Array = []   # [point, axis, side, factor]: end speed = factor * speed of that side
 
 
@@ -141,7 +171,7 @@ static func is_part(type: Variant) -> bool:
 
 
 static func takes_signal(kind: int) -> bool:
-	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE, Kind.ENGINE, Kind.HANGING_WEIGHT]
+	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE, Kind.ENGINE, Kind.WEIGHT, Kind.HANGING_WEIGHT]
 
 
 ## Sources that run by themselves until something is linked to them: then only on its signal.
@@ -151,7 +181,7 @@ static func waits_when_linked(kind: int) -> bool:
 
 ## Parts with two shafts that can turn at different speeds.
 static func has_two_shafts(kind: int) -> bool:
-	return kind == Kind.CLUTCH or kind == Kind.GEARSHIFT or kind == Kind.CRANE
+	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.CRANE, Kind.RATCHET, Kind.ESCAPEMENT]
 
 
 ## Parts that need the floor under their feet; a shaft alone doesn't carry them.
@@ -160,7 +190,24 @@ static func stands(type: Variant) -> bool:
 
 
 static func is_source(kind: int) -> bool:
-	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WORKER, Kind.ENGINE, Kind.HANGING_WEIGHT] or NaturalPower.is_natural(kind)
+	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WORKER, Kind.ENGINE, Kind.HANGING_WEIGHT] or is_clock_source(kind) or NaturalPower.is_natural(kind)
+
+
+## Sources that Clockwork starts and stops.
+static func is_clock_source(kind: int) -> bool:
+	return kind in [Kind.TREADLE, Kind.WEIGHT, Kind.WATER_CLOCK, Kind.ESCAPEMENT]
+
+
+## Parts whose shaft has to be level.
+static func is_level(kind: int) -> bool:
+	return kind in [Kind.BLADE, Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR, Kind.SAWMILL,
+			Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL, Kind.TREADLE, Kind.WEIGHT, Kind.BELL, Kind.HOURGLASS, Kind.WATER_CLOCK,
+			Kind.COUNTERWEIGHT, Kind.CAM, Kind.ROD, Kind.ESCAPEMENT, Kind.SLUICE, Kind.HANGING_WEIGHT]
+
+
+## Which way a bearing, piston or rod carries its load.
+static func push_of(s: Shape) -> Vector3:
+	return s.face if s.kind == Kind.ROD else s.dir
 
 
 static func is_cog(kind: int) -> bool:
@@ -209,7 +256,7 @@ static func shape_of(decor: Dictionary) -> Shape:
 		Kind.BOULDER: s.ends = [[s.centre - s.dir * 0.75, s.axis, 0, 1.0]]
 		Kind.MILLSTONE, Kind.CRUSHER, Kind.PRESS, Kind.MIXER:
 			s.ends = [[s.centre + s.dir * def.d / 2, s.axis, 0, 1.0]]
-		Kind.SAWMILL:
+		Kind.SAWMILL, Kind.WATER_CLOCK:
 			s.ends = [[s.centre - a * 0.5, s.axis, 0, 1.0], [s.centre + a * 0.5, s.axis, 0, 1.0]]
 		Kind.WORKER:
 			s.face = s.dir.cross(UP) * (-1.0 if decor.get("left", false) else 1.0)
@@ -223,7 +270,20 @@ static func shape_of(decor: Dictionary) -> Shape:
 			for way: float in [-0.75, 0.75]:
 				s.ends.append([axle(s) + s.dir * way, s.axis, 0, 1.0])
 				s.ends.append([axle(s) + side * way, 2 - s.axis, 1, 1.0])
-		Kind.CLUTCH, Kind.GEARSHIFT:
+		Kind.ROD:
+			var push := JsonText.num(decor.get("push"))
+			s.face = UP * signf(push) if push != 0 else s.dir.cross(UP)
+			s.ends = [[s.centre - a * 0.25, s.axis, 0, 1.0], [s.centre + a * 0.25, s.axis, 0, 1.0]]
+		Kind.SLUICE:
+			s.face = s.dir.cross(UP)
+			s.ends = [[axle(s) - a * 0.25, s.axis, 0, 1.0], [axle(s) + a * 0.25, s.axis, 0, 1.0]]
+		Kind.BLOCK: pass
+		Kind.CAM:
+			s.lobes = Clockwork.lobes_of(decor)
+			s.ends = [[s.centre - a * 0.25, s.axis, 0, 1.0], [s.centre + a * 0.25, s.axis, 0, 1.0]]
+		Kind.ESCAPEMENT:  # it is driven from behind
+			s.ends = [[s.centre - s.dir * 0.25, s.axis, 0, 1.0], [s.centre + s.dir * 0.25, s.axis, 1, 1.0]]
+		Kind.CLUTCH, Kind.GEARSHIFT, Kind.RATCHET:
 			s.ends = [[s.centre - a * 0.25, s.axis, 0, 1.0], [s.centre + a * 0.25, s.axis, 1, 1.0]]
 		Kind.GEARBOX:
 			# Four bevel gears: neighbours turn opposite ways, seen from outside each.
@@ -238,9 +298,9 @@ static func shape_of(decor: Dictionary) -> Shape:
 	return s
 
 
-## The middle of the axle a worker turns, or of the two in a crane.
+## The middle of the axle a worker turns or a sluice hangs from, or of the two in a crane.
 static func axle(s: Shape) -> Vector3:
-	return s.centre + UP * 0.5 if s.kind == Kind.CRANE else s.centre + UP * 0.25 + s.face * 0.25
+	return s.centre + UP * 0.5 if s.kind in [Kind.CRANE, Kind.SLUICE] else s.centre + UP * 0.25 + s.face * 0.25
 
 
 # ---------- placing ----------
@@ -250,6 +310,7 @@ static func json(type: String, centre: Vector3, dir: Vector3, wide := 0.0) -> Di
 	var up := dir.y != 0
 	var half: Vector3 = Vector3.ONE * (wide if wide > 0.0 else def.w) / 2.0
 	half[1 if up else 0 if dir.x != 0 else 2] = def.d / 2.0
+	if def.kind == Kind.SLUICE: half.y = 0.75
 	if def.kind == Kind.WORKER or def.kind == Kind.WALKER:
 		half = dir.abs() * 0.25 + dir.cross(UP).abs() * (0.5 if def.kind == Kind.WORKER else 0.35) + UP * (1.0 if def.kind == Kind.WORKER else 0.9)
 	var d := {
@@ -261,6 +322,7 @@ static func json(type: String, centre: Vector3, dir: Vector3, wide := 0.0) -> Di
 			"minz": JsonText.r4(centre.z - half.z), "maxz": JsonText.r4(centre.z + half.z),
 			"top": JsonText.r4(centre.y + half.y)},
 	}
+	if FlowParts.HOLDS.has(type): d.holds = FlowParts.HOLDS[type]
 	if up: d.up = true
 	if dir.y < 0: d.down = true
 	return d
@@ -287,7 +349,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 	if stands(type): return _stand(type, point, n, turn, target, end)
 	match kind:
 		Kind.MILLSTONE, Kind.CRUSHER, Kind.PRESS, Kind.MIXER: dir = Vector3.UP
-		Kind.SAWMILL:  # always level
+		Kind.SAWMILL, Kind.WEIGHT, Kind.BELL, Kind.HOURGLASS, Kind.WATER_CLOCK, Kind.COUNTERWEIGHT, Kind.CAM, Kind.ESCAPEMENT, Kind.BLOCK:  # always level
 			if end != null: dir = n
 			else: dir = Vector3.RIGHT if turn % 2 == 0 else Vector3.BACK
 		Kind.ENGINE:  # its cylinder towards the wall or boiler clicked
@@ -295,6 +357,11 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 			elif n.y == 0: dir = UP.cross(-n)
 			elif n.y > 0: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
 			if dir.y != 0 or dir == Vector3.ZERO: return {}
+		Kind.ROD:  # pushes towards the blocks clicked; on a shaft, R turns it: to both sides, up and down
+			return _place_rod(type, point, n, turn, end)
+		Kind.SLUICE:  # against the wall clicked, its foot in the block clicked
+			if n.y != 0: return {}
+			dir = UP.cross(-n) if end == null else n * (1.0 if turn % 2 == 0 else -1.0)
 		Kind.SAIL: return {}  # goes on a hub: with_sail
 		Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL:
 			if end != null or n.y == 0: dir = n
@@ -305,7 +372,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 			else: dir = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][posmod(turn, 4)]
 		Kind.BEARING, Kind.PISTON:  # carries a shaft on, else faces the blocks clicked
 			dir = n * (1.0 if (end != null) == (turn % 2 == 0) else -1.0)
-		Kind.BRIDGE, Kind.LIFT:  # away from the wall clicked, else by R
+		Kind.BRIDGE, Kind.LIFT, Kind.TREADLE:  # away from the wall clicked, else by R
 			if end != null: dir = n * (1.0 if turn % 2 == 0 else -1.0)
 			elif n.y == 0: dir = Vector3.UP.cross(n)
 			else: dir = [Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT, Vector3.BACK][posmod(turn, 4)]
@@ -317,8 +384,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind) or kind == Kind.CONVEYOR and target.kind == kind:
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.HANGING_WEIGHT, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR, Kind.SAWMILL,
-			Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL] and dir.y != 0: return {}
+	if is_level(kind) and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:
 		var c := target.centre
@@ -336,8 +402,22 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 		elif n[i] < 0: centre[i] = (cell + 1) * CELL - half[i]
 		elif int(roundf(half[i] * 4)) % 2 == 1: centre[i] = (cell + 0.5) * CELL
 		else: centre[i] = roundf(p / CELL) * CELL
+	if kind == Kind.SLUICE: centre.y += 0.5 if end == null else -0.5
 	if kind in [Kind.WINDMILL, Kind.HUB]: centre += Vector3.ZERO if target == null else n * CELL
 	return json(type, centre, dir)
+
+
+static func _place_rod(type: String, point: Vector3, n: Vector3, turn: int, end: Variant) -> Dictionary:
+	if end != null and n.y != 0: return {}
+	var dir := n if end != null else UP.cross(-n) if n.y == 0 else Vector3.RIGHT
+	var push := 0.0 if n.y == 0 else -n.y
+	if end != null: push = [0.0, 0.0, 1.0, -1.0][posmod(turn, 4)]
+	elif n.y != 0 and turn % 2: dir = Vector3.BACK
+	if (end != null or n.y == 0) and turn % 2: dir = -dir
+	var centre := (((point + n * 0.05) / CELL + Vector3.ONE * 1e-4).floor() + Vector3.ONE * 0.5) * CELL
+	var made := json(type, centre, dir)
+	if push != 0: made.push = push
+	return made
 
 
 ## A worker or crane on the floor clicked, or on its floor at the end of an axle.
@@ -367,7 +447,8 @@ static func reach(kind: Kind, axis: int) -> Vector3:
 	match kind:
 		Kind.LARGE_COG, Kind.SAW: across = 0.75
 		Kind.RAM: across = 1.25
-		Kind.WATER_WHEEL, Kind.ENGINE: across = 0.75
+		Kind.WATER_WHEEL, Kind.ENGINE, Kind.HOURGLASS: across = 0.75
+		Kind.SLUICE: return Vector3(0.25, 0.75, 0.25)
 		Kind.LARGE_WATER_WHEEL:
 			across = 1.75
 			along = 0.5
@@ -377,7 +458,7 @@ static func reach(kind: Kind, axis: int) -> Vector3:
 		Kind.TREADWHEEL:
 			across = 1.25
 			along = 0.5
-		Kind.MILLSTONE, Kind.CRUSHER, Kind.SAWMILL:
+		Kind.MILLSTONE, Kind.CRUSHER, Kind.SAWMILL, Kind.WATER_CLOCK:
 			across = 0.75
 			along = 0.5
 		Kind.PRESS:

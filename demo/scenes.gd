@@ -19,6 +19,7 @@ const VIEWS := {
 	"bakery": {target = Vector3(-1, 1.6, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
 	"steam": {target = Vector3(1.2, 1, -0.3), dist = 13.0, yaw = 0.4, pitch = 0.45},
 	"workshop": {target = Vector3(0, 1.8, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
+	"clocktower": {target = Vector3(1.8, 3.4, 0), dist = 21.0, yaw = 0.3, pitch = 0.32},
 	"castle": {target = Vector3(1.5, 3.5, 1), dist = 24.0, yaw = 0.35, pitch = 0.3},
 	"cranes": {target = Vector3(0.5, 1.8, 0.5), dist = 17.0, yaw = 0.35, pitch = 0.42},
 	"hideout": {target = Vector3(0.5, 2, 1.5), dist = 24.0, yaw = 0.35, pitch = 0.75},
@@ -45,7 +46,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
-		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery], "steam": ["Engine house", _steam],
+		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery], "steam": ["Engine house", _steam], "clocktower": ["Clock tower", _clocktower],
 		"garden": ["Cottage garden", _garden], "gallery": ["Plants, stations and props", _gallery],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
@@ -230,7 +231,7 @@ static func _fortress(w: BuildWorld) -> void:
 		put.call("shaft", 3, y, 17, Y)
 	put.call("gearbox", 3, 9, 17, Z)
 	put.call("shaft", 4, 9, 17, X)
-	put.call("weight", 5, 9, 17, X)
+	put.call("hanging_weight", 5, 9, 17, X)
 	put.call("shaft", 6, 9, 17, X)
 	w.set_decor_field(put.call("crank", 7, 9, 17, X), "inv", true)  # lowers the bridge, winds up the stone
 
@@ -982,6 +983,90 @@ static func _steam(w: BuildWorld) -> void:
 	w.place_decor(FlowParts.json("steam_boiler", Vector3(4.5, 1, -0.5)))
 	put.call("engine", 11, 2, -1, Z)
 	put.call("speed_gauge", 11, 2, 0, Z)
+
+
+## Clockwork, and hardly a signal in it. Left: whoever steps on the treadle opens the gate.
+## Middle: a windmill, held at one speed by a governor, drives an escapement that rings the
+## bell, and a tripwire lets a weight fall that raises the gate. Right: an hourglass opens
+## the door, and a sluice fills a channel until the wheel in it turns.
+static func _clocktower(w: BuildWorld) -> void:
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	var put := func(type: String, x: int, y: int, z: int, dir := X, fields := {}) -> int:
+		var part := RotationParts.json("mech_" + type, Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25, dir)
+		part.merge(fields)
+		return w.place_decor(part)
+	var on_floor := func(type: String, x: float, z: float) -> int:
+		return w.place_decor(MachineCatalog.part_json(type, Vector3(x, 0, z), 0))
+	w.place(_block_keys(Vector3i(-22, 0, -1), Vector3i(-8, 9, 0)) + _block_keys(Vector3i(-8, 0, -1), Vector3i(6, 13, 0))
+			+ _block_keys(Vector3i(-8, 13, -1), Vector3i(-1, 18, 0)) + _block_keys(Vector3i(1, 13, -1), Vector3i(6, 18, 0))
+			+ _block_keys(Vector3i(6, 0, -1), Vector3i(14, 7, 0)), "stone")
+	w.carve(_block_keys(Vector3i(-14, 0, -1), Vector3i(-10, 6, 0)) + _block_keys(Vector3i(-2, 0, -1), Vector3i(2, 6, 0))
+			+ _block_keys(Vector3i(8, 0, -1), Vector3i(10, 4, 0)))
+
+	# The treadle and its gate.
+	put.call("treadle", -9, 0, 1)
+	put.call("gearbox", -10, 0, 1, Z)
+	for y in range(1, 7):
+		put.call("shaft", -10, y, 1, Y)
+	put.call("gearbox", -10, 7, 1, Z)
+	put.call("counterweight", -11, 7, 1)
+	var winch: int = put.call("winch", -12, 7, 1)
+	w.cycle_link(winch, on_floor.call("mech_portcullis", -6, -0.25))
+	w.place(_block_keys(Vector3i(-20, 0, 0), Vector3i(-18, 1, 3)), "wood")
+	put.call("water_clock", -19, 2, 1)
+	put.call("shaft", -17, 2, 1)
+	put.call("large_cog", -16, 2, 1)
+
+	# The clock.
+	put.call("windmill", 6, 12, 1)
+	put.call("governor", 4, 12, 1, X, {"rpm": 12.0})
+	var cam: int = put.call("cam", 3, 12, 1, X, {"lobes": 2.0})
+	put.call("escapement", 2, 12, 1, -X)
+	put.call("shaft", 1, 12, 1)
+	put.call("bell", 0, 12, 1)
+	put.call("cog", -1, 12, 1)
+	for x: float in [-1.5, 1.5]:
+		w.cycle_link(cam, w.place_decor(BuilderOps.decor_json("torch", Vector3(x, 2, 0), 0)))
+
+	# The weight. A crank with a ratchet winds it up.
+	put.call("crank", -8, 2, 1, -X)
+	put.call("ratchet", -7, 2, 1)
+	put.call("gearbox", -6, 2, 1, Z)
+	for y in range(3, 15):
+		put.call("shaft", -6, y, 1, Y)
+	put.call("gearbox", -6, 15, 1, Z)
+	var weight: int = put.call("weight", -5, 15, 1, X, {"rise": 8.0})
+	put.call("shaft", -4, 15, 1)
+	winch = put.call("winch", -3, 15, 1)
+	var pulley: int = put.call("block", -2, 14, 0)
+	w.cycle_link(winch, pulley)
+	w.cycle_link(pulley, on_floor.call("mech_portcullis", 0, -0.25))
+	w.place(_block_keys(Vector3i(3, 0, 4), Vector3i(4, 2, 5)) + _block_keys(Vector3i(-4, 0, 4), Vector3i(-3, 2, 5)), "stone")
+	var wire := w.place_decor(MachineCatalog.part_json("logic_tripwire", Vector3(1.5, 0.25, 2.25), -PI / 2, true))
+	w.cycle_link(wire, weight)
+
+	# The hourglass and its door.
+	w.place(_block_keys(Vector3i(11, 0, 1), Vector3i(13, 1, 2)), "wood")
+	w.cycle_link(put.call("hourglass", 12, 2, 1), on_floor.call("mech_door", 4.5, -0.25))
+
+	# The sluice. The wheel in the lower basin works a hammer.
+	w.place(_block_keys(Vector3i(15, 0, -3), Vector3i(21, 7, 3)) + _block_keys(Vector3i(21, 0, -3), Vector3i(29, 3, 3)), "stone")
+	w.carve(_block_keys(Vector3i(16, 1, -2), Vector3i(20, 7, 2)) + _block_keys(Vector3i(21, 1, -2), Vector3i(28, 3, 2)))
+	w.pour_liquid(_block_keys(Vector3i(16, 1, -2), Vector3i(20, 6, 2)), 0)
+	var sluice := RotationParts.place("mech_sluice", Vector3(10.5, 0.75, -0.25), X)
+	w.place_decor(sluice)
+	for z in range(0, 3):
+		put.call("shaft", 21, 3, z, Z)
+	put.call("crank", 21, 3, 3, Z, {"rpm": 12.0})
+	put.call("water_wheel", 25, 3, 0, Z)
+	for z: int in [1, 2]:
+		put.call("shaft", 25, 3, z, Z)
+	var rod: int = put.call("rod", 25, 3, 3, Z)
+	w.place(_block_keys(Vector3i(24, 0, 3), Vector3i(25, 3, 4)), "stone")
+	w.place(_block_keys(Vector3i(24, 3, 3), Vector3i(25, 5, 4)), "wood")
+	w.attach(rod, _block_keys(Vector3i(24, 3, 3), Vector3i(25, 5, 4)))
 
 
 ## The drowned temple of Artheria: Delver's first room, from its landing to its front.

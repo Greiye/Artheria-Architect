@@ -18,7 +18,7 @@ static var _made_of: Dictionary[Color, Tile] = {
 	RotationView.BRASS: Tile.METAL, RotationView.STEEL: Tile.METAL, RotationView.PAINTED: Tile.METAL,
 	TrapView.STEEL: Tile.METAL, ElectricView.COPPER: Tile.METAL, SteamView.COPPER: Tile.METAL, SteamView.SOOT: Tile.METAL,
 	MachineWorks.SLATE: Tile.STONE, RotationView.STONE: Tile.STONE, RotationView.GROOVE: Tile.STONE,
-	RotationView.CLOTH: Tile.CLOTH, MoverView.ROPE: Tile.ROPE,
+	ClockView.SAND: Tile.GRIT, RotationView.CLOTH: Tile.CLOTH, MoverView.ROPE: Tile.ROPE,
 	MachineWorks.ACCENT: Tile.FLAT, TrapView.HOLE: Tile.FLAT,
 }
 static var material := _material()

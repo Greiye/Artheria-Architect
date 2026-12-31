@@ -593,8 +593,8 @@ func inside(box: AABB) -> Array:
 ## else holds. One undo step. Returns "" or why nothing changed.
 func attach(id: int, keys: Array, furniture: Array = []) -> String:
 	var part: Variant = decor_by_id(id)
-	if not DecorShape.type_of(part) in ["mech_bearing", "mech_piston"]:
-		return "Pick a bearing or a piston first"
+	if not DecorShape.type_of(part) in ["mech_bearing", "mech_piston", "mech_rod"]:
+		return "Pick a bearing, a piston or a connecting rod first"
 	var old := structure_of(id)
 	var nodes: Dictionary[int, RefCounted] = {}
 	if old != null:
@@ -821,7 +821,7 @@ static func _tie(d: Variant, to: Variant = null) -> String:
 	var type := DecorShape.type_of(d)
 	if to != null and Wires.is_wire(d) and not ElectricSim.is_part(DecorShape.type_of(to)):
 		return ""
-	return "belt" if type == "mech_pulley" else "rope" if type == "mech_winch" else "cable" if ElectricSim.is_part(type) else ""
+	return "belt" if type == "mech_pulley" else "rope" if type in ["mech_winch", "mech_block"] else "cable" if ElectricSim.is_part(type) else ""
 
 
 ## Link two parts, or step an existing link on: on a latch or trap set, reset, none;
@@ -1862,7 +1862,7 @@ func _read_structures(rows: Variant) -> void:
 		if not row is Dictionary:
 			continue
 		var id := int(JsonText.num(row.get("mover")))
-		if not DecorShape.type_of(decor_by_id(id)) in ["mech_bearing", "mech_piston"] or structure_of(id) != null:
+		if not DecorShape.type_of(decor_by_id(id)) in ["mech_bearing", "mech_piston", "mech_rod"] or structure_of(id) != null:
 			continue
 		var keys: Array[int] = []
 		for c: Variant in JsonText.list(row.get("cells")):

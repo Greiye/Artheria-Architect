@@ -274,7 +274,7 @@ func use(id: int) -> bool:
 		p.by_hand = not p.by_hand
 		_moving[_index[id]] = true
 		return true
-	if p == null or p.def == null or not p.def.usable or p.def.kind == MachineCatalog.Kind.ROTATING:  # RotationSim has those
+	if p == null or p.def == null or not p.def.usable or p.kind == MachineCatalog.Kind.ROTATING:
 		return false
 	if p.def.stored:
 		_set_state(_index[id], not p.state)

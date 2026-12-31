@@ -24,6 +24,9 @@ var _water := MeshInstance3D.new()
 var _cranes: Cranes
 var _hoisted := CraneView.new()
 var _crew := WorkerView.new()
+var _clock: Clockwork
+var _clock_view := ClockView.new()
+var _feet: Array = []  ## of someone who steps on a treadle
 var _start_drop := 0.0  ## a crane's rope at the first step, or 0
 var _signals := Signals.new()
 var _lines: Array = []
@@ -78,6 +81,7 @@ func _ready() -> void:
 	_water.mesh = BoxMesh.new()
 	_viewport.add_child(_water)
 	_viewport.add_child(_hoisted)
+	_viewport.add_child(_clock_view)
 	_viewport.add_child(_crew)
 	_viewport.add_child(_benches)
 	var sun := DirectionalLight3D.new()
@@ -140,6 +144,14 @@ func open(type: String) -> bool:
 	if scene.has("load"):
 		site = MachineSite.new()
 		site.loads[scene.on] = scene.load
+	_feet = []
+	_clock = Clockwork.new(_sim, decor)
+	_clock_view.rebuild(_clock, _sim, decor)
+	for p in _clock.pieces:
+		match p.kind:
+			RotationParts.Kind.TREADLE: box = box.merge(Clockwork.plate_box(p.shape))
+			RotationParts.Kind.WEIGHT: box = box.expand(Clockwork.weight_foot(p.shape) + Vector3.DOWN * p.reach)
+			RotationParts.Kind.BELL, RotationParts.Kind.ESCAPEMENT: box = box.expand(p.shape.centre + Vector3.DOWN * 0.8)
 	_movers = Movers.new(_sim, decor, scene.get("links", []), site)
 	for mover in _movers.movers:
 		if mover.load != null:
@@ -187,8 +199,11 @@ func _process(delta: float) -> void:
 			_cranes.cranes[0].drop = _start_drop
 		_text.text = _lines[step]
 		if _act.is_valid(): _act.call(_sim, _signals, step)
+		_step_clockwork(step)
 	_sim.update(delta, _signals)
+	_clock.update(delta, _feet, [], _signals)
 	_view.refresh()
+	_clock_view.refresh()
 	_mech.update(delta)
 	_heads.refresh()
 	_workshop.update()
@@ -199,6 +214,17 @@ func _process(delta: float) -> void:
 	_cranes.update(delta)
 	_hoisted.refresh()
 	_crew.refresh()
+
+
+## What a visitor does in the demos of parts that wait for one.
+func _step_clockwork(step: int) -> void:
+	for p in _clock.pieces:
+		match p.kind:
+			RotationParts.Kind.TREADLE: _feet = [Clockwork.plate_box(p.shape).get_center()] if step == 0 else []
+			RotationParts.Kind.WEIGHT:
+				if step == 0: _clock.use(p.id)
+			RotationParts.Kind.SLUICE:
+				if step == 0: p.pos = 0
 
 
 # ---------- scenes ----------
@@ -335,6 +361,76 @@ static func scene_of(type: String) -> Dictionary:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
 				"lines": ["While its shaft turns, the sensor sends a signal.", "Link it to a gate, door or light.",
 					"Adjust sets the lowest speed that counts."], "act": wind}
+		RotationParts.Kind.TREADLE:
+			var gate := MachineCatalog.part_json("mech_portcullis", Vector3(1, -3.5, 0), 0)
+			gate.id = 3
+			return {"parts": [_part(1, type, X, -X), _part(2, "mech_winch", X * 2, X, {"inv": true}), gate],
+				"links": [MachineSite.LogicLink.new(2, 3, "rope")],
+				"lines": ["Step on the plate and its shaft makes three turns.", "Step off and it turns back.",
+					"With a winch on its shaft it opens a gate for as long as you stand there. A crate works too."]}
+		RotationParts.Kind.WEIGHT:
+			return {"parts": [_part(1, type, Vector3.ZERO, X, {"rise": 2.0}), _part(2, "mech_shaft", X, X), _part(3, "mech_cog", X * 2, X), _part(4, "mech_crank", X * 3, X)],
+				"lines": ["Let go, the weight falls and turns the shaft, once a metre.", "A linked tripwire or plate lets go of it for you.",
+					"Turn the shaft to wind it up again. Leaving Play does that too."],
+				"act": func(sim: RotationSim, _s: Signals, i: int) -> void: if i == 2: sim.use(4)}
+		RotationParts.Kind.BELL:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["The bell swings from its shaft and rings once a turn.", "A crank rings it by hand, a windmill all day.",
+					"Behind an escapement it strikes the time."], "act": wind}
+		RotationParts.Kind.HOURGLASS:
+			return {"parts": [crank, _part(2, type, X, X, {"time": 5.0}), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["Half a turn of its shaft turns the glass over. A catch holds it while the sand runs.",
+					"When the sand has run out it sends a signal. Link it to a gate.", "In Play you can turn it over by hand."], "act": wind}
+		RotationParts.Kind.WATER_CLOCK:
+			return {"parts": [_part(1, type, Vector3.ZERO, X), _part(2, "mech_shaft", X * 1.5, X), _part(3, "mech_cog", X * 2.5, X)],
+				"lines": ["As the water runs out, the float sinks and turns the shaft.", "Slow and steady: four turns a minute.",
+					"In Play it runs dry. Join a pipe with water, or fill it by hand."]}
+		RotationParts.Kind.RATCHET:
+			return {"parts": [_part(1, "mech_crank", Vector3.ZERO, -X, {"inv": true}), _part(2, "mech_gearshift", X, X), _part(3, type, X * 2, X), _part(4, "mech_cog", X * 3, X)],
+				"lines": ["Turned one way, the pawl catches and the far side turns too.", "Turned the other way it clicks over the teeth.",
+					"Put one behind a crank, and what you wound up stays up."],
+				"act": func(sim: RotationSim, s: Signals, i: int) -> void:
+					sim.use(1)
+					s.put(2, i == 1)}
+		RotationParts.Kind.COUNTERWEIGHT:
+			var gate := MachineCatalog.part_json("mech_portcullis", Vector3(1.5, -3.5, 0), 0)
+			gate.id = 5
+			return {"parts": [crank, _part(2, "mech_gearshift", X, X), _part(3, type, X * 2, X), _part(4, "mech_winch", X * 3, X, {"inv": true}), gate],
+				"links": [MachineSite.LogicLink.new(4, 5, "rope")],
+				"lines": ["On the shaft of a winch, bridge or lift, the lever takes over part of the load.",
+					"A hand crank can raise a drawbridge with one.", "It is no help to saws or mills."], "act": there_and_back}
+		RotationParts.Kind.CAM:
+			return {"parts": [crank, _part(2, type, X, X, {"lobes": 2.0}), _part(3, "mech_shaft", X * 2, X)],
+				"lines": ["Each lobe lifts the follower, and the signal is on while it is up.", "Adjust sets one to four lobes.",
+					"Link it to traps or lights and a slow shaft runs a programme."], "act": wind}
+		RotationParts.Kind.ROD:
+			var pushed := MovingLoad.new()
+			for i in 2:
+				pushed.add(Transform3D(Basis.IDENTITY, Vector3(0.5, 0, 0.5 + i * 0.5)), Vector3(0.5, 0.5, 0.48), RotationView.STONE if i else RotationView.CLOTH)
+			return {"parts": [_part(1, "mech_crank", X * 3, X), _part(2, "mech_crank", -X, -X, {"inv": true}), _part(3, "mech_shaft", Vector3.ZERO, X),
+					_part(9, type, X, X), _part(5, "mech_shaft", X * 2, X)], "load": pushed, "on": 9,
+				"lines": ["The crank pin pushes the rod out and pulls it back, once a turn.", "Attach your own blocks to its plate.",
+					"The shaft only turns one way, so a windmill can drive it."], "act": both}
+		RotationParts.Kind.ESCAPEMENT:
+			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_large_cog", X * 2, X)],
+				"lines": ["Drive the side behind it and the pendulum swings.", "Each beat lets the front go on by an eighth of a turn.",
+					"Drive it faster and the front keeps the same time."], "act": wind}
+		RotationParts.Kind.GOVERNOR:
+			return {"parts": [_part(1, "mech_crank", Vector3(0, -1, 0), Vector3.DOWN, {"rpm": 32.0}), _part(2, "mech_shaft", Vector3.ZERO, Y), _part(3, type, Y, Y), _part(4, "mech_cog", Y * 2, Y)],
+				"lines": ["The faster it turns, the further the balls fly out.", "At the set speed they hold the shaft back.",
+					"Put one behind a windmill and what it drives never runs too fast."], "act": wind}
+		RotationParts.Kind.BLOCK:
+			var gate := MachineCatalog.part_json("mech_portcullis", Vector3(2.5, -3.5, 0), 0)
+			gate.id = 5
+			return {"parts": [crank, _part(2, "mech_gearshift", X, X), _part(3, "mech_winch", X * 2, X, {"inv": true}), _part(4, type, Vector3(5, 3, 0), X), gate],
+				"links": [MachineSite.LogicLink.new(3, 4, "rope"), MachineSite.LogicLink.new(4, 5, "rope")],
+				"lines": ["Link the winch to the block and the block to the portcullis.", "The gate rises half as fast, for half the power.",
+					"The rope can go over several."], "act": there_and_back}
+		RotationParts.Kind.SLUICE:
+			return {"parts": [_part(1, "mech_crank", Vector3(0, 1, 0), -X, {"rpm": 12.0}), _part(2, type, X, X)],
+				"water": AABB(Vector3(-0.6, -0.8, -1.4), Vector3(2.2, 0.8, 1.6)),
+				"lines": ["Two turns of its shaft raise the board.", "In Play, water runs through the wall to the lower side.",
+					"Fill a channel with it, and a water wheel in there turns."], "act": wind}
 		RotationParts.Kind.DYNAMO:
 			return {"parts": [crank, _part(2, type, X, X)],
 				"lines": ["A dynamo makes electric power while it turns, more the faster it goes.",

@@ -151,6 +151,7 @@ static func still_mesh(part: Dictionary) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	for piece: String in pieces:
 		for p: Array in pieces[piece]: tool.append_from(mesh_of(piece), 0, p[0])
+	for p: Array in ClockView.at_rest(RotationParts.shape_of(part)): tool.append_from(mesh_of(p[0]), 0, p[1])
 	var rest := Movers.rest_box(RotationParts.shape_of(part))
 	if PartShape.has_bounds(rest):
 		var box := BoxMesh.new()
@@ -250,6 +251,30 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 			put.call("winch", here, rotor, 1.0)
 			put.call("pump_spout", Transform3D(Basis.IDENTITY, s.centre), rotor, 0.0)
 		K.CONVEYOR: put.call("conveyor", here, rotor, 1.0)
+		# ClockView has what else moves in these.
+		K.TREADLE: put.call("treadle", here, rotor, facing)
+		K.WEIGHT: put.call("drum", here, rotor, facing)
+		K.BELL: put.call("yoke", here, rotor, facing)
+		K.COUNTERWEIGHT: put.call("lever", here, rotor, facing)
+		K.GOVERNOR: put.call("governor", here, rotor, facing)
+		K.ROD: put.call("rod_frame", here, rotor, facing)
+		K.HOURGLASS: put.call("glass_stand", Transform3D(level_basis(s.axis), s.centre), rotor, 1.0)
+		K.WATER_CLOCK: put.call("water_clock", Transform3D(level_basis(s.axis), s.centre), rotor, 1.0)
+		K.BLOCK: put.call("block", Transform3D(level_basis(s.axis), s.centre), rotor, 0.0)
+		K.SLUICE:
+			put.call("sluice_frame", Transform3D(ClockView.frame(s), s.centre), rotor, 0.0)
+			put.call("sluice_axle", Transform3D(basis, RotationParts.axle(s)), rotor, 1.0)
+		K.CAM:
+			var up := Vector3.UP * basis
+			put.call("cam%d" % s.lobes, Transform3D(basis * Basis(Vector3.BACK, atan2(up.y, up.x)), s.centre), rotor, 1.0)
+			put.call("cam_frame", Transform3D(level_basis(s.axis), s.centre), rotor, 0.0)
+		K.RATCHET:
+			for side in 2: put.call(["ratchet_wheel", "ratchet_pawl"][side], Transform3D(basis, s.centre), rotor + side, 1.0)
+			put.call("ratchet_frame", Transform3D(basis, s.centre), rotor, 0.0)
+		K.ESCAPEMENT:
+			put.call("scape_input", here, rotor, facing)
+			put.call("scape_wheel", here, rotor + 1, facing)
+			put.call("scape_frame", Transform3D(level_basis(s.axis), s.centre), rotor, 0.0)
 		K.CLUTCH, K.GEARSHIFT:
 			put.call("housing" if s.kind == K.CLUTCH else "gearshift", here, rotor, 1.0)
 			for side in 2:
@@ -586,6 +611,7 @@ static func _build(piece: String) -> ArrayMesh:
 		"pump_spout": # stands upright, whichever way the axle runs
 			for y in [-0.23, 0.23]:
 				m.box(Vector3(0.3, 0.06, 0.3), Vector3(0, y, 0), IRON, false)
+		_ when piece in ClockView.PIECES: ClockView.build_mesh(m, piece)
 		"boulder":
 			m.box(Vector3(1.4, 0.1, 1.4), Vector3(0, -0.7, 0), DARK, false)
 			m.box(Vector3(1.3, 1.3, 0.1), Vector3(0, -0.05, -0.66), WOOD, false)
