@@ -1,0 +1,11 @@
+# Stone well with a roof on two posts, a bucket on the rim. Plain boxes, origin at the floor centre.
+ring_n = box(0.9,0.12,0.6) | move(0,0.44,0.3) | mat("stone",color=(0.5,0.5,0.52))
+ring_s = box(0.9,0.12,0.6) | move(0,-0.44,0.3) | mat("stone",color=(0.5,0.5,0.52))
+ring_e = box(0.12,0.9,0.6) | move(0.44,0,0.3) | mat("stone",color=(0.5,0.5,0.52))
+ring_w = box(0.12,0.9,0.6) | move(-0.44,0,0.3) | mat("stone",color=(0.5,0.5,0.52))
+post_a = box(0.08,0.08,0.9) | move(-0.42,0,0.9) | mat("wood",color=(0.42,0.3,0.18))
+post_b = box(0.08,0.08,0.9) | move(0.42,0,0.9) | mat("wood",color=(0.42,0.3,0.18))
+beam = box(0.98,0.1,0.1) | move(0,0,1.36) | mat("wood",color=(0.42,0.3,0.18))
+roof = box(1.1,0.9,0.06) | move(0,0,1.44) | mat("wood",color=(0.42,0.3,0.18))
+rope = box(0.02,0.02,0.5) | move(0,0,1.0) | mat("iron",color=(0.29,0.305,0.335))
+bucket = box(0.16,0.16,0.14) | move(0.22,0,0.7) | mat("wood",color=(0.42,0.3,0.18))

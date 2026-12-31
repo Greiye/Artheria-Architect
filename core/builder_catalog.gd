@@ -146,8 +146,8 @@ static func _decor() -> Dictionary[String, DecorDef]:
 		"wallshelf": d("Wall shelf", "wall", 1, 1, 0.1, 20, "#7a5232", {model = "furniture/wallshelf", group = "Beds & storage"}),
 		"chandelier": d("Chandelier", "ceiling", 2, 2, 0.7, 70, "#3d4047", {model = "furniture/chandelier", group = "Light & fire"}),
 		# Work stations: open through the working day (segments 2-5).
-		"well": d("Well", "floor", 2, 2, 1.2, 60, "#6f7a80", {model = "props/waterTrough", group = "Work", theme = "Water and salt"}),
-		"saltPan": d("Salt pan", "floor", 2, 2, 0.5, 70, "#9aa0a6", {model = "props/coalPile", group = "Work", theme = "Water and salt"}),
+		"well": d("Well", "floor", 2, 2, 1.47, 60, "#6f7a80", {model = "water/water-well", group = "Work", theme = "Water and salt"}),
+		"saltPan": d("Salt pan", "floor", 2, 2, 0.14, 70, "#9aa0a6", {model = "salt/salt-pan", group = "Work", theme = "Water and salt"}),
 		"forge": d("Forge and anvil", "floor", 4, 3, 2.2, 160, "#6a6a6a", {station = "blacksmith", open_segments = [2, 3, 4, 5], model = "furniture/forge", theme = "Stations", group = "Work"}),
 		"doctorTable": d("Doctor's cot", "floor", 2, 4, 1.75, 120, "#e3dac6", {station = "doctor", open_segments = [2, 3, 4, 5], model = "furniture/doctorTable", theme = "Stations", group = "Beds & storage"}),
 		# Plants, stations and props of tools/gen-kits.mjs (its --rows prints these lines).

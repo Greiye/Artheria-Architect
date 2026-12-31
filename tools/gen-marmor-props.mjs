@@ -45,6 +45,8 @@ const PROPS = {
   'market/market-stall': [['market-stall', [0, 0, 0]]],
   'market/market-hourglass': [['hourglass', [0, 0, 0]]],
   'market/market-copper-still': [['copper-still', [0, 0, 0]]],
+  'water/water-well': [['water-well', [0, 0, 0]]],
+  'salt/salt-pan': [['salt-pan', [0, 0, 0]]],
 };
 // Like Valheim's pieces: a prop is a few plain boxes of 12 triangles. Those made before the rule may stay.
 const MOST = 240, BEFORE = /armory-|smithy-(anvil|bellows|grinder)|temple-(altar|brazier|chest|statue)|market-(bottles|fire-basket|sign|stall|tankard)$/;

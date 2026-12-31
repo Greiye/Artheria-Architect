@@ -1,0 +1,7 @@
+# Shallow salt pan: a tray with a heap of salt in it. Plain boxes, origin at the floor centre.
+base = box(1.0,1.0,0.08) | move(0,0,0.04) | mat("iron",color=(0.29,0.305,0.335))
+edge_n = box(1.0,0.1,0.16) | move(0,0.45,0.12) | mat("iron",color=(0.29,0.305,0.335))
+edge_s = box(1.0,0.1,0.16) | move(0,-0.45,0.12) | mat("iron",color=(0.29,0.305,0.335))
+edge_e = box(0.1,0.9,0.16) | move(0.45,0,0.12) | mat("iron",color=(0.29,0.305,0.335))
+edge_w = box(0.1,0.9,0.16) | move(-0.45,0,0.12) | mat("iron",color=(0.29,0.305,0.335))
+heap = box(0.7,0.7,0.06) | move(0,0,0.11) | mat("salt",color=(0.92,0.92,0.9))
