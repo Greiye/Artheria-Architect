@@ -78,6 +78,13 @@ selected a change goes to all of them, as one undo step.
 - `demo/part_settings.gd` says what each part offers, `demo/part_panel.gd` shows it. A
   setting at its standard is not saved. Exports carry the fields; the `key` is for the game to use or not.
 
+## What is this? The card at the mouse
+
+Rest the mouse on any placed prop or machine part for half a second: a card says what it is and does,
+what it is doing now, its settings, links, size, price and build budget. It stays away in Play and while
+a button is held. The buttons of the palette show the same in their tooltips. `demo/part_info.gd` writes
+the text from the catalogs, `demo/hover_card.gd` shows it.
+
 ## Generate: whole buildings
 
 **Generate** makes a furnished building from a seed: three styles, 6 x 5 to 10 x 8 m, one
@@ -411,6 +418,7 @@ a windmill and a treadwheel that grind grain.
 | Sources | Hand crank (Use or E, turns 4 s), treadwheel (while the pawn or player walks in it), windmill (always, needs 2.5 m free around its hub), windmill hub and sails, small and large water wheel, steam engine (see Steam) |
 | Carry | Shaft, small cog, large cog, gearbox, pulleys with a belt between them |
 | Control | Clutch and gearshift (take a signal), speed sensor (sends one) |
+| Clockwork | Thirteen parts, see Clockwork |
 | Use power | Millstone, saw bench, press, mixer |
 | Show | Speed gauge, load gauge |
 
@@ -461,6 +469,34 @@ a windmill and a treadwheel that grind grain.
 - Saves: `mech_hub` (`sails`: how many on each arm), `mech_water_wheel`, `mech_large_water_wheel`,
   `mech_speed_gauge`, `mech_load_gauge`. Exports add `drive`, the wind or water worked out.
 - `machines/natural_power.gd` holds the rules.
+
+### Clockwork
+
+**Machines > Clockwork**. Open **Examples > Clock tower**, which has one of each. Shafts and ropes do
+the work here, so most of it needs no signal.
+
+| Part | What it does |
+|---|---|
+| Treadle plate | Pawn, player or a crate on it turns its shaft 3 times; it turns back when they step off |
+| Drop weight | A signal (a tripwire) or Use lets it fall up to 8 m, one turn a metre. Turn its shaft to wind it up |
+| Tower bell | Rings once a turn |
+| Hourglass | Half a turn of its shaft, or Use, turns it over. Sends a signal when the sand has run out |
+| Water clock | A float turns its shaft at 4 rpm until the water is out. Pipe water in, or Use |
+| Ratchet | Passes rotation one way only |
+| Counterweight lever | Takes up to three quarters of the load off a winch, bridge or lift |
+| Cam and follower | Sends a signal 1 to 4 times a turn |
+| Crank and connecting rod | Pushes blocks you **Attach** out and back, once a turn |
+| Pendulum and escapement | Lets one side turn an eighth a beat, however fast the other is driven |
+| Flyball governor | Holds its shaft at a set speed or below |
+| Pulley block | Leads a winch's rope round a corner. Each halves the load and the speed |
+| Sluice gate | Goes on a wall one block thick. Two turns open it and water runs through |
+
+- **Adjust** or the settings change times, speeds and distances. Leaving Play puts weights, glasses and
+  sluices back as they were.
+- Saves: decor `mech_*` with optional `time`, `rise`, `rpm`, `lobes`, `push`, `inv`; ropes over a pulley block
+  are links `[winch, block, "rope"]` and `[block, portcullis, "rope"]`. Exports add `reach` to a weight.
+- `machines/clockwork.gd` holds the rules, `machines/clock_view.gd` draws what moves. The models are boxes,
+  240 triangles at most. `demo/clock_sound.gd` makes the bell, tick and thud.
 
 ## Electricity: dynamo, cables, shock floors and turrets
 

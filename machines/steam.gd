@@ -89,7 +89,7 @@ func _init(turning: RotationSim = null, flow: FlowSim = null, site: MachineSite 
 				_boiler_of[id].engines.append(id)
 				break
 		if not _boiler_of.has(id):
-			turning.set_steam(id, 0)
+			turning.set_drive(id, 0)
 	_ran = flow.running
 	for boiler in boilers:
 		_look(boiler, 0)
@@ -174,7 +174,7 @@ func _look(boiler: Boiler, passed: float) -> void:
 
 func _feed(boiler: Boiler, share: float) -> void:
 	for id in boiler.engines:
-		_turning.set_steam(id, share)
+		_turning.set_drive(id, share)
 
 
 # ---------- questions ----------

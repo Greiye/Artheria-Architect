@@ -6,7 +6,7 @@
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|steam|hideout|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|steam|hideout|clocktower|
 ## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --trades --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -290,6 +290,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(-4, 0, 6.5))
 	elif name == "steam":
 		pawn.put(Vector3(-3, 0, 4))
+	elif name == "clocktower":
+		pawn.put(Vector3(-1, 0, 6))
 	elif name in ["workshop", "bakery"]:
 		pawn.put(Vector3(-2, 0, 4))
 	elif name == "hideout":
@@ -332,6 +334,13 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Press Play: the grain is ground, mixed with water and carried to the cask on the right.")
+	elif name == "clocktower":
+		player.start = Vector3(-3, 0.05, 6)
+		ui.tab = "Machines"
+		ui.group.Machines = "Clockwork"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Press Play. Step on the left plate, walk through the tripwire, turn the hourglass over (E), and open the sluice on the right with its crank.")
 	elif name == "steam":
 		player.start = Vector3(3, 0.05, 4.5)
 		ui.tab = "Machines"
