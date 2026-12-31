@@ -7,6 +7,7 @@ static func run(t: TestRun) -> void:
 	_days(t)
 	_power(t)
 	_stock(t)
+	_village(t)
 
 
 static func _data(t: TestRun) -> void:
@@ -104,6 +105,60 @@ static func _stock(t: TestRun) -> void:
 	t.check(shares[0] == 1.0 and shares.slice(1).all(func(s: float) -> bool: return s == 0.0),
 			"trades: the flour runs out after one day (%s)" % [shares])
 	t.check(is_equal_approx(stock.get("bread", 0.0), 24.0), "trades: the day's bread is kept, 24 less one for the bed (%s)" % stock.get("bread", 0.0))
+
+
+## A small village run for ten days: a bakery, a forge, two beds and a saw bench on a
+## crank. Each day the stock is checked against the day's own numbers, not just "not below
+## zero": what's left is what was there plus what was made minus what was used, and a day
+## that runs short stops exactly where its scarcest input runs out.
+static func _village(t: TestRun) -> void:
+	var yes := func(_id: int) -> bool: return true
+	var w := BuildWorld.new()
+	_put(w, ["bakeOven", "forge", "bed", "bed"])
+	var bench := RotationParts.place("mech_sawmill", Vector3(3.1, 0, 30.1), Vector3.UP)
+	w.place_decor(bench)
+	var end: Array = RotationParts.shape_of(bench).ends[1]
+	var out := RotationParts.axis_vector(end[1])
+	w.place_decor(RotationParts.json("mech_crank", end[0] + out * 0.25, out))
+	var sim := RotationSim.new(w.decor)
+	var day := Trades.day_of(w, sim.has_source)
+	var start := {"flour": 60.0, "firewood": 30.0, "timber": 40.0, "iron": 20.0, "plank": 10.0,
+			"charcoal": 20.0, "bread": 2.0, "ironware": 0.0}
+	var stock := start.duplicate()
+	var total := {}  # what each good moved over the run, as the day's share allowed
+	var shares := []
+	var ok_every_day := true
+	var explained := true
+	for i in 10:
+		var before := stock.duplicate()
+		var share := Trades.advance(day, stock)
+		shares.append(share)
+		for good: String in stock:
+			ok_every_day = ok_every_day and stock[good] >= -0.000001
+		for l: Trades.Line in day.goods:
+			total[l.good] = total.get(l.good, 0.0) + (l.made - l.used) * share
+		if share < 1.0:
+			# some input was exactly used up: the day stopped at its scarcest good
+			var short := day.goods.any(func(l: Trades.Line) -> bool:
+				return l.used > 0.001 and is_equal_approx(before.get(l.good, 0.0), l.used * share))
+			explained = explained and short
+	t.check(ok_every_day, "village: no good goes below zero in ten days")
+	t.check(explained, "village: a short day stops where an input runs out (%s)" % [shares])
+	var conserved := true
+	for good: String in start:
+		conserved = conserved and is_equal_approx(stock[good], start[good] + total.get(good, 0.0))
+	t.check(conserved, "village: stock = start + made - used, for every good")
+	t.check(shares[0] == 1.0, "village: the first day has all it needs")
+	t.check(stock.get("ironware", 0.0) > 0.0 and stock.get("plank", 0.0) >= 0.0,
+			"village: the forge makes ironware from iron and charcoal (%s)" % stock.get("ironware", 0.0))
+	t.check(shares.all(func(s: float) -> bool: return s >= 0.0 and s <= 1.0), "village: each day's share is a fraction")
+
+	# Without power the saw bench does nothing: its planks never appear.
+	var dark := BuildWorld.new()
+	dark.place_decor(RotationParts.place("mech_sawmill", Vector3(3.1, 0, 30.1), Vector3.UP))
+	var no_power := Trades.day_of(dark, func(_id: int) -> bool: return false)
+	t.check(no_power.hands == 0 and no_power.goods.all(func(l: Trades.Line) -> bool: return l.good != "plank"),
+			"village: an unpowered saw bench makes no planks")
 
 
 ## A saw bench works only on a shaft with a source, here a hand crank.
