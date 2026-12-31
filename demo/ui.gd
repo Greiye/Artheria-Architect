@@ -12,13 +12,13 @@ const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const MINE := "Favorites"  ## the tab with what the user pinned or used last
 const GROUPS := {
-	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
+	"Build": ["Structure", "Floors", "Roofs", "Castle", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
 			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts"],
 	"Machines": ["Signals", "Sources", "Rotation", "Clockwork", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
-const DOCK := 256.0  ## height while it is open, or more if the options need it
+const DOCK := 250.0  ## height while it is open, or more if the options need it
 const FOUND := 80  ## search results shown at most
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, delete a 1 x 1 m hole above it. Ladders stack."
@@ -29,7 +29,11 @@ const STRUCTURE: Array[String] = [
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
 	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
-const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
+const ROOFTOPS := [
+	[BuildTools.Kind.PIECE, "dormer45", "Dormer", "Click a slope of 30, 45 or 60 degrees: a window with a little roof looks down it. Material sets its covering."],
+	[BuildTools.Kind.PIECE, "chimney", "Chimney", "Click a roof or anything flat. Edit > Stretch makes it higher."],
+]
+const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "zipLine"]
 
 ## Colours of the paint tool. None may equal a material's: BuilderCatalog.look reads
 ## those as that material.
@@ -45,6 +49,8 @@ const EXAMPLES := {
 	"yard": "Parkour yard",
 	"tavern": "Tavern",
 	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"fortress": "Fortress: every castle piece, with a counterweight for the drawbridge",
+	"towers": "Round towers: a keep, and a wall with a round corner",
 	"glasshouse": "Glasshouse: slate, clay tile, copper and glass",
 	"mill": "Mill: a windmill and a treadwheel grind grain",
 	"traps": "Trap hall: a corridor to walk in Play",
@@ -117,6 +123,9 @@ var _export_heavy: Label
 # Shared style boxes.
 var _plain := _box(BUTTON)
 var _marked := _box(CHOSEN, 1)
+var _tile := _tight(_box(BUTTON))  # the same for buttons with a picture
+var _tile_over := _tight(_box(Color(0.20, 0.24, 0.25, 0.95)))
+var _tile_marked := _tight(_box(CHOSEN, 1))
 
 
 func _init(main: Main) -> void:
@@ -192,6 +201,12 @@ static func _box(bg: Color, border := 0) -> StyleBoxFlat:
 	return box
 
 
+static func _tight(box: StyleBoxFlat) -> StyleBoxFlat:
+	box.content_margin_left = 3
+	box.content_margin_right = 3
+	return box
+
+
 func _theme() -> Theme:
 	var t := Theme.new()
 	for type: String in ["Button", "OptionButton", "MenuButton"]:
@@ -202,6 +217,9 @@ func _theme() -> Theme:
 		t.set_color("font_color", type, Color.WHITE)
 		t.set_color("font_disabled_color", type, Color(0.5, 0.52, 0.55))
 	t.set_stylebox("panel", "PanelContainer", _box(PANEL))
+	t.set_stylebox("panel", "PopupMenu", _box(Color(PANEL, 0.98), 1))
+	t.set_stylebox("hover", "PopupMenu", _box(CHOSEN))
+	t.set_constant("v_separation", "PopupMenu", 8)
 	t.set_color("font_color", "Label", Color.WHITE)
 	t.set_font_size("font_size", "Label", 14)
 	for type: String in ["HBoxContainer", "VBoxContainer"]:
@@ -410,7 +428,7 @@ func _build_dock(root: Control) -> void:
 	for side: String in ["margin_left", "margin_right"]:
 		margin.add_theme_constant_override(side, 12)
 	for side: String in ["margin_top", "margin_bottom"]:
-		margin.add_theme_constant_override(side, 8)
+		margin.add_theme_constant_override(side, 2)
 	dock.add_child(margin)
 	var rows := VBoxContainer.new()
 	margin.add_child(rows)
@@ -448,8 +466,6 @@ func _build_dock(root: Control) -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hint.mouse_filter = Control.MOUSE_FILTER_STOP  # for its tooltip
-	hint.max_lines_visible = 2
-	hint.custom_minimum_size.y = 34
 	rows.add_child(hint)
 
 	var left := VBoxContainer.new()
@@ -597,6 +613,17 @@ func _tools(of := tab, part: String = group.get(of, "")) -> Array:
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Delete removes a roof."],
 				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Delete removes a roof."],
 			]
+			tools.append_array(ROOFTOPS)
+		["Build", "Castle"]:
+			tools = TowerTool.tools()
+			tools.append([Kind.PIECE, "grate", "Grate", "Click to place, best in iron. Edit > Stretch makes it up to 10 m wide and high. Machines > Attach hangs it on a piston, which slides it."])
+			tools.append([Kind.PIECE, "buttress", "Buttress", "Click a wall as high as it should hold: it rises to there from the floor. A wall can go on from its top as if that were the ground."])
+			tools.append([Kind.PIECE, "spire4", "Spire", "Click a round tower: it goes on top, as wide as the tower. Material sets the covering. Edit > Stretch makes it higher."])
+			for row: Array in ROOFTOPS:
+				tools.append(row)
+			for span in Braces.SPANS:
+				tools.append([Kind.PIECE, "arch%d" % span, "Flying arch %d m" % span,
+						"Click a wall where its top should meet it, or a pier for its foot (R turns it). It carries support across, and two make a full arch."])
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
 		["Build", "Liquids"]:
@@ -714,7 +741,7 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
 	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate",
-			"mech_bearing", "mech_piston"]:
+			"mech_bearing", "mech_piston", "mech_hanging_weight"]:
 		return "Moving"
 	if id == "mech_sail" or RotationParts.is_part(id) and RotationParts.is_source(RotationParts.PARTS[id].kind):
 		return "Sources"
@@ -817,8 +844,7 @@ func dock_top() -> float:
 ## What sits on the dock moves with its height.
 func _size_dock() -> void:
 	_body.visible = prefs.dock_open
-	hint.max_lines_visible = 2 if prefs.dock_open else 1
-	hint.custom_minimum_size.y = 34 if prefs.dock_open else 17
+	hint.max_lines_visible = 3 if prefs.dock_open else 1
 	_fold.icon = ToolIcons.of("open" if prefs.dock_open else "up", 20)
 	dock.custom_minimum_size.y = DOCK if prefs.dock_open else 0.0
 	dock.offset_top = 0  # grows up from the bottom as far as it needs
@@ -839,6 +865,8 @@ func _add_picture(b: Button, tool: Array) -> void:
 	b.expand_icon = true
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_stylebox_override("hover", _tile_over)
+	b.add_theme_stylebox_override("pressed", _tile_marked)
 	_thumbs.want(tool[0], tool[1], b)
 
 
@@ -965,7 +993,7 @@ func refresh_buttons() -> void:
 	for c: Array in _choices:
 		_mark(c[0], c[1] == c[2].call())
 	for t: Array in _tool_buttons:
-		_mark(t[0], t[1] == kind and t[2] == m.tools.id)
+		t[0].add_theme_stylebox_override("normal", _tile_marked if t[1] == kind and t[2] == m.tools.id else _tile)
 	for mat in _swatches:
 		var color := Color.html(Catalog.materials[mat].color)
 		_swatches[mat].add_theme_stylebox_override("normal", _box(color, 3 if mat == m.tools.mat else 0))

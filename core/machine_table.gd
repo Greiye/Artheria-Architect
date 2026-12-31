@@ -45,7 +45,7 @@ static func bake(world: BuildWorld) -> Dictionary:
 		if t.shape.kind == RotationParts.Kind.BLADE:
 			known[t.id]["swing"] = JsonText.r4(t.swing)
 	for mover in Movers.new(turning, world.decor, world.links, world).movers:
-		if mover.shape.kind == RotationParts.Kind.LIFT:
+		if mover.shape.kind in [RotationParts.Kind.LIFT, RotationParts.Kind.HANGING_WEIGHT]:
 			known[mover.id]["reach"] = JsonText.r4(mover.reach)
 		if mover.load != null:
 			known[mover.id]["carry"] = mover.load.to_rows()

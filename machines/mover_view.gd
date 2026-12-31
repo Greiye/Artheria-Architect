@@ -1,5 +1,5 @@
 ## Draws what a shaft moves: drawbridge decks, lift platforms with their rails, the ropes
-## of winches, and bearings and pistons with what they carry. Machines draws the portcullises themselves.
+## of winches, counterweights, and bearings and pistons with what they carry. Machines draws the portcullises themselves.
 class_name MoverView
 extends Node3D
 
@@ -81,6 +81,13 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 				head = Node3D.new()
 				_block(head, Vector3(0.4, 0.4, 0.06), Vector3(0, 0, 0.21), BRASS)
 				_block(head, Vector3(0.18, 0.18, 1), Vector3.ZERO, WOOD)
+			Kind.HANGING_WEIGHT:
+				var size := Movers.STONE
+				head = _body(size, Vector3.ZERO, solid)
+				_block(head, size - Vector3(0.02, 0.1, 0.02), Vector3(0, -0.05, 0), RotationView.STONE)
+				_block(head, Vector3(size.x, 0.1, size.z), Vector3(0, -0.2, 0), IRON)
+				_block(head, Vector3(0.16, 0.1, 0.16), Vector3(0, size.y / 2 - 0.05, 0), IRON)
+				_block(head, Vector3(0.05, 1, 0.05), Vector3.ZERO, ROPE)
 			Kind.ROD:
 				head = Node3D.new()
 				_block(head, Vector3(0.4, 0.4, 0.06), Vector3.ZERO, BRASS)
@@ -196,6 +203,11 @@ func refresh() -> void:
 				var pole: Node3D = _heads[i].get_child(1)
 				pole.scale.z = mover.pos + 0.2
 				pole.position.z = 0.1 - mover.pos / 2
+			Kind.HANGING_WEIGHT:
+				_heads[i].position = Movers.stone_box(s, mover.pos).get_center()
+				var rope: Node3D = _heads[i].get_child(-1)
+				rope.scale.y = Movers.ROPE + mover.pos
+				rope.position.y = (Movers.STONE.y + rope.scale.y) / 2
 			Kind.ROD:  # its crank and the rod from there to the plate
 				var out := (-s.face).rotated(s.dir, mover.turn * TAU * s.dir[s.axis])
 				_heads[i].position = s.centre

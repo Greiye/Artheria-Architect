@@ -564,7 +564,7 @@ func _someone_in(box: AABB) -> bool:
 
 # ---------- by hand ----------
 ## Pull a lever, press a button, open a chest or a door nothing is linked to, turn a crank or
-## an hourglass, let a drop weight go or fill a water clock. from: where the user stands; a door opens away from there.
+## an hourglass, let a weight go or fill a water clock. from: where the user stands; a door opens away from there.
 func use(id: int, from := Vector3.INF) -> bool:
 	if from.is_finite() and _doors.has(id) and sim.openness(id) == 0:
 		_away[id] = -1.0 if (_nodes[id].transform.affine_inverse() * from).z > 0 else 1.0

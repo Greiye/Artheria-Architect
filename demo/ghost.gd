@@ -51,6 +51,13 @@ func show_piece(p: BuildWorld.PieceNode, ok: bool) -> void:
 	show_turned(p.at.basis, p.pos, p.size, ok)
 
 
+func show_pieces(pieces: Array[SupportGraph.PieceNode], ok: bool) -> void:
+	_boxes.multimesh.instance_count = pieces.size()
+	for i in pieces.size():
+		_boxes.multimesh.set_instance_transform(i, pieces[i].at.scaled_local(pieces[i].size))
+	_show(_boxes, ok)
+
+
 func show_turned(turn: Basis, centre: Vector3, size: Vector3, ok: bool) -> void:
 	_boxes.multimesh.instance_count = 1
 	_boxes.multimesh.set_instance_transform(0, Transform3D(turn, centre).scaled_local(size))

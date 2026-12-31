@@ -47,6 +47,7 @@ static func run(t: TestRun) -> void:
 	_attaches(t)
 	_refuses(t)
 	_pushes(t)
+	_grate(t)
 	_turns(t)
 	_carries(t)
 	_saves(t)
@@ -162,6 +163,27 @@ static func _pushes(t: TestRun) -> void:
 	r.run(8)
 	t.check(m.pos == 0 and not m.held, "piston: goes on when they have left")
 	t.check(r.w.attach(r.id, []) != "" and r.movers.describe(r.id).contains("0.0 of 4.0 m"), "piston: says where it is")
+
+
+## A 4 m gate that a piston slides out of the way.
+static func _grate(t: TestRun) -> void:
+	var r := Rig.new()
+	r.w.carve(r.bar)
+	var id := r.w.place_piece("grate", "iron", Vector3(2, 1, 0.25))
+	var p := r.w.pieces[id]
+	var target := Stretch.target(r.w, NodeKey.piece(id))
+	r.w.stretch(target.to(1, 1, 4.0))
+	r.w.stretch(Stretch.target(r.w, NodeKey.piece(id)).to(0, 1, 4.0))
+	p = r.w.pieces[id]
+	t.check(r.w.attach(r.id, [NodeKey.piece(id)]) == "", "grate: goes on a piston")
+	var m := _outward(r)
+	t.check(m.load != null and m.load.boxes.size() == PieceShape.grate_bars(p.size).size(), "grate: moves as its bars")
+	r.bodies = [Vector3(6, 2.4, 0.25)]
+	r.run(12)
+	t.check(m.held and m.pos < 1, "grate: stops for who is in its way (%.2f)" % m.pos)
+	r.bodies = []
+	r.run(12)
+	t.check(m.pos == 2, "grate: slides all the way")
 
 
 static func _turns(t: TestRun) -> void:

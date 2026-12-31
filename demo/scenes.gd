@@ -31,6 +31,8 @@ const VIEWS := {
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 	"garden": {target = Vector3(0, 1, 2.5), dist = 23.0, yaw = 0.45, pitch = 0.5},
 	"gallery": {target = Vector3(0, 1, 1), dist = 33.0, yaw = 0.0, pitch = 0.7},
+	"towers": {target = Vector3(1.5, 3, 0), dist = 24.0, yaw = 0.35, pitch = 0.45},
+	"fortress": {target = Vector3(0, 5.5, 1), dist = 48.0, yaw = 0.5, pitch = 0.5},
 	"glasshouse": {target = Vector3(0, 2.2, 0), dist = 25.0, yaw = 0.4, pitch = 0.42},
 }
 
@@ -41,7 +43,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "fourstory": ["Four-story house", _four_story],
-		"gatehouse": ["Gatehouse", _gatehouse], "glasshouse": ["Glasshouse", _glasshouse],
+		"gatehouse": ["Gatehouse", _gatehouse], "glasshouse": ["Glasshouse", _glasshouse], "towers": ["Round towers", _towers], "fortress": ["Fortress", _fortress],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "arcane": ["Mana vault", _arcane], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
@@ -138,6 +140,147 @@ static func _glasshouse(w: BuildWorld) -> void:
 	w.place_decor(BuilderOps.decor_json("copperStill", Vector3(-2, 0.5, 3.5), 0))
 	w.place_decor(BuilderOps.decor_json("table", Vector3(2, 0.5, 3.5), 0))
 	w.place_decor(BuilderOps.decor_json("hourglass", Vector3(2, 1.28, 3.5), 0))
+
+
+## A round keep of three storeys, a smaller stair tower, and a wall between them that ends in a
+## round corner.
+static func _towers(w: BuildWorld) -> void:
+	var build := func(width: int, x: float, z: float, storeys: int, doors: Array) -> void:
+		for i in storeys:
+			w.place_round(RoundTower.tower(width, "stone", Vector3(x, i * RoundTower.STOREY, z), RoundTower.STOREY, i == 0))
+		for id: int in w.pieces.keys():
+			var p := w.pieces[id]
+			var foot := RoundTower.centre_of(p)
+			if not Vector2(foot.x, foot.z).is_equal_approx(Vector2(x, z)):
+				continue
+			var step := roundi(p.yaw / TAU * RoundTower.sides(width))
+			if foot.y == 0 and step in doors:
+				w.swap_piece(id, p.def_id + "Door")
+			elif foot.y > 0 and step % (RoundTower.sides(width) / 4) == 0:
+				w.swap_piece(id, p.def_id + "Slit")
+	build.call(8, -5, 0, 3, [0])
+	build.call(4, 7, 0, 2, [0])
+	w.place(_block_keys(Vector3i(-2, 0, -1), Vector3i(10, 6, 0)), "stone")  # between the towers
+	w.place(_block_keys(Vector3i(18, 0, -1), Vector3i(22, 6, 0)), "stone")
+	w.place_round(RoundTower.corner(4, "stone", Vector3(11, 0, 1.5), RoundTower.STOREY, 1))
+	w.place(_block_keys(Vector3i(25, 0, 3), Vector3i(26, 6, 9)), "stone")
+
+
+## Every castle piece in one: round towers and a round corner in the curtain wall, a hall held up by
+## buttresses and flying arches under dormers and chimneys, a drawbridge that a counterweight
+## raises, and a wide gate behind a grate on a piston.
+static func _fortress(w: BuildWorld) -> void:
+	var fill := func(x0: int, x1: int, y0: int, y1: int, z0: int, z1: int) -> void:
+		w.place(_block_keys(Vector3i(x0, y0, z0), Vector3i(x1, y1, z1)), "stone")
+	const X := Vector3.RIGHT
+	const Y := Vector3.UP
+	const Z := Vector3.BACK
+	# The yard, without the corner that the round wall cuts off.
+	w.place(_block_keys(Vector3i(-28, 0, -20), Vector3i(28, 1, 20)).filter(func(k: int) -> bool:
+		var c := NodeKey.cell_of(k)
+		return c.x < 20 or c.z >= -12 or Vector2(c.x + 1 - 20, c.z + 12).length() < 7.5), "stone")
+	for storey in 3:
+		for x: float in [-14, 14]:
+			w.place_round(RoundTower.tower(6, "stone", Vector3(x, storey * 3.0, 10), 3, storey == 0))
+		w.place_round(RoundTower.tower(4, "stone", Vector3(-14, storey * 3.0, -10), 3, storey == 0))
+	for id: int in w.pieces.keys():
+		var p := w.pieces[id]
+		var foot := RoundTower.centre_of(p)
+		var way := roundi(rad_to_deg(p.yaw))
+		if foot.y < 0.1 and way == (45 if p.def_id == "round4" else 150 if foot.x < 0 else 210):
+			w.swap_piece(id, p.def_id + "Door")
+		elif foot.y > 0.1 and way % 90 == 0:
+			w.swap_piece(id, p.def_id + "Slit")
+	w.place_round(RoundTower.corner(8, "stone", Vector3(10, 0, -6), 4.5, 1))
+	# The curtain wall and its battlements.
+	fill.call(-22, 22, 1, 9, 18, 20)
+	fill.call(-28, -26, 1, 9, -16, 14)
+	fill.call(26, 28, 1, 9, -12, 14)
+	fill.call(-24, 20, 1, 9, -20, -18)
+	for i in range(-22, 22, 4):
+		fill.call(i, i + 2, 9, 11, 19, 20)
+		if i < 18:
+			fill.call(i, i + 2, 9, 11, -20, -19)
+	for i in range(-14, 13, 4):
+		fill.call(-28, -27, 9, 11, i, i + 2)
+		if i > -12:
+			fill.call(27, 28, 9, 11, i, i + 2)
+	for y: float in [1.5, 3.5]:
+		w.place_piece("ladder", "wood", Vector3(8, y, 8.95), PI)
+
+	# The moat and the bank beyond it.
+	fill.call(-24, 24, 0, 1, 28, 30)
+	for x: int in [-24, 22]:
+		fill.call(x, x + 2, 0, 1, 25, 28)
+	fill.call(-22, 0, 0, 1, 20, 21)
+	fill.call(4, 22, 0, 1, 20, 21)
+	w.pour_liquid(_block_keys(Vector3i(-22, 0, 21), Vector3i(22, 1, 28)), 0)
+	w.place_piece("stairsHalf", "stone", Vector3(0.25, 0.25, 15.25), PI)
+
+	# The drawbridge. Its shaft goes through the wall and up to the counterweight by the wall walk.
+	w.carve(_block_keys(Vector3i(-2, 1, 18), Vector3i(3, 7, 20)) + _block_keys(Vector3i(3, 0, 17), Vector3i(4, 1, 20)))
+	var put := func(type: String, x: int, y: int, z: int, dir: Vector3) -> int:
+		return w.place_decor(RotationParts.json("mech_" + type, Vector3(x, y, z) * 0.5 + Vector3.ONE * 0.25, dir))
+	put.call("bridge", 0, 0, 20, X)
+	for x in [1, 2]:
+		put.call("shaft", x, 0, 20, X)
+	put.call("gearbox", 3, 0, 20, Y)
+	for z in [19, 18]:
+		put.call("shaft", 3, 0, z, Z)
+	put.call("gearbox", 3, 0, 17, X)
+	for y in range(1, 9):
+		put.call("shaft", 3, y, 17, Y)
+	put.call("gearbox", 3, 9, 17, Z)
+	put.call("shaft", 4, 9, 17, X)
+	put.call("hanging_weight", 5, 9, 17, X)
+	put.call("shaft", 6, 9, 17, X)
+	w.set_decor_field(put.call("crank", 7, 9, 17, X), "inv", true)  # lowers the bridge, winds up the stone
+
+	# The gate at the back. The lower crank opens the grate, the upper one faces the other way and shuts it.
+	w.carve(_block_keys(Vector3i(6, 1, -20), Vector3i(12, 7, -18)))
+	put.call("crank", 2, 2, -17, -X)
+	put.call("cog", 3, 2, -17, X)
+	put.call("large_cog", 3, 3, -18, X)
+	put.call("cog", 3, 4, -17, X)
+	put.call("crank", 4, 4, -17, X)
+	var piston: int = put.call("piston", 4, 3, -18, X)
+	w.set_decor_field(piston, "rise", 3.0)
+	var grate := NodeKey.piece(w.place_piece("grate", "iron", Vector3(3.5, 1.5, -8.75)))
+	w.stretch(Stretch.target(w, grate).to(1, 1, 3))
+	w.stretch(Stretch.target(w, grate).to(0, 1, 3.5))
+	var why := w.attach(piston, [grate])
+	assert(why == "", why)
+
+	# The hall.
+	w.place(BuilderOps.room_keys(-20, -10, 4, 4, 1, 14, false), "stone")
+	w.carve(_block_keys(Vector3i(-9, 1, 3), Vector3i(-5, 5, 4)))
+	w.place_piece("doorOpenWide", "wood", Vector3(-3.5, 1.5, 1.75))
+	for x: float in [-7, 0]:
+		var at := int(x * 2)
+		w.carve(_block_keys(Vector3i(at - 1, 6, 3), Vector3i(at + 1, 8, 4)))
+		w.place_piece("windowFrame", "wood", Vector3(x, 3.5, 1.75))
+	for x: float in [-9, -5.5, -1.5, 1.5]:
+		w.place_piece("buttress", "stone", Vector3(x, 3.25, 2.75), 0, 0, 0, Vector3(1, 5.5, 1.5))
+	for z: int in [-7, 0]:
+		fill.call(11, 12, 1, 7, z, z + 1)
+		w.place_piece("arch4", "stone", Vector3(4, 5, z * 0.5 + 0.25), PI)
+	var roof := RoofDef.make(false, Rect2(-10, -5, 12, 7), 7.5, 45, "x")
+	roof.color = RoofDef.color_for("slate")
+	w.place_roof(roof)
+	var add := func(p: SupportGraph.PieceNode) -> void: w.place_piece(p.def_id, p.mat, p.pos, p.yaw, 0, 0, p.size)
+	for x: float in [-7.5, -4, -0.5]:
+		var foot := Vector3(x, roof.top_at(x, 1.25), 1.25)
+		add.call(Rooftops.dormer("slate", foot, roof.normal_at(foot)))
+	for x: float in [-9, 1]:
+		w.place_piece("chimney", "brick", Vector3(x, roof.top_at(x, -2.5) + 0.7, -2.5))
+	for p: BuildWorld.PieceNode in w.pieces.values():
+		if RoundTower.is_panel(p.def_id) and p.box.end.y > 8.9 and is_zero_approx(p.yaw):
+			add.call(Rooftops.spire(w, p, "slate"))
+
+	for d: Array in [["table", Vector3(-6, 0.5, -1.5), 0.0], ["chair", Vector3(-6, 0.5, -0.25), PI], ["chair", Vector3(-6, 0.5, -2.75), 0.0],
+			["table", Vector3(-2, 0.5, -1.5), 0.0], ["chair", Vector3(-2, 0.5, -0.25), PI], ["chair", Vector3(-2, 0.5, -2.75), 0.0],
+			["torch", Vector3(-8, 3, -4.5), 0.0], ["torch", Vector3(0, 3, -4.5), 0.0], ["barrel", Vector3(8, 0.5, 5), 0.0], ["barrel", Vector3(9, 0.5, 5), 0.0]]:
+		w.place_decor(BuilderOps.decor_json(d[0], d[1], d[2]))
 
 
 static func _roof_kit(w: BuildWorld) -> void:

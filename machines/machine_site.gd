@@ -23,7 +23,7 @@ var decor: Array = []
 ## Links between machine parts (decor ids), see LogicSim.
 var links: Array = []
 ## By part: how far it reaches, when that was worked out on export. Metres to the first
-## obstacle for a dart, a flame or a wire, a trap's head, or the rise of a lift.
+## obstacle for a dart, a flame or a wire, a trap's head, the rise of a lift or the drop of a counterweight.
 var reaches: Dictionary[int, float] = {}
 var drives: Dictionary[int, float] = {}  ## the same for wind and water, see NaturalPower
 var heats: Dictionary[int, bool] = {}  ## the same for boilers: is there lava under them?

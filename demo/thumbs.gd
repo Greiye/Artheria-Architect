@@ -10,7 +10,10 @@ const FROM := Vector3(0.55, 0.45, 1.0)
 ## by the place in the world, and take this for a part of the building.
 const PLACE := Vector3(0, -512, 0)
 const HOUSE_NUMBER := 1
-const MODELS := [Kind.WALL, Kind.ROOM, Kind.FLOOR, Kind.PIECE, Kind.STAMP, Kind.DECOR, Kind.PART, Kind.ROOF, Kind.BLUEPRINT, Kind.HOUSE]
+const MODELS := [Kind.WALL, Kind.ROOM, Kind.FLOOR, Kind.PIECE, Kind.STAMP, Kind.DECOR, Kind.PART, Kind.ROOF, Kind.BLUEPRINT, Kind.HOUSE, Kind.TOWER]
+
+## What a piece is shown in when it isn't wood.
+const SHAPES_IN := {"round": "stone", "buttress": "stone", "arch": "stone", "chimney": "brick", "dormer": "tile", "spire": "slate", "grate": "iron"}
 
 static var _done: Dictionary[String, Texture2D] = {}
 
@@ -150,7 +153,15 @@ func sample(kind: Kind, id: String) -> BuildWorld:
 		Kind.STAMP:
 			_fill(w, BuilderOps.stamp_keys(BuilderCatalog.stamps[id], Vector3i.ZERO, 0), "stone")
 		Kind.PIECE:
-			w.raw_set(NodeKey.piece(1), BuildWorld.PieceNode.new(id, "wood", Vector3.ZERO))
+			w.raw_set(NodeKey.piece(1), BuildWorld.PieceNode.new(id, _material_of(id), Vector3.ZERO))
+		Kind.TOWER when TowerTool.SWAP.has(id):
+			w.raw_set(NodeKey.piece(1), BuildWorld.PieceNode.new("round6" + id, "stone", Vector3.ZERO))
+		Kind.TOWER:
+			var width := id.to_int()
+			var plan := RoundTower.tower(width, "stone", Vector3.ZERO, 3, true) if id.begins_with("tower") \
+					else RoundTower.corner(width, "stone", Vector3.ZERO, 3, 0)
+			for i in plan.panels.size():
+				w.raw_set(NodeKey.piece(i + 1), plan.panels[i])
 		Kind.ROOF:
 			_fill(w, BuilderOps.room_keys(0, 0, 10, 8, 0, 4, true), "plaster")
 			w.roofs = [RoofDef.make(id == "hip", Rect2(0, 0, 5, 4), 2, 45).to_json()]
@@ -164,6 +175,13 @@ func sample(kind: Kind, id: String) -> BuildWorld:
 	return w
 
 
+static func _material_of(piece: String) -> String:
+	for start: String in SHAPES_IN:
+		if piece.begins_with(start):
+			return SHAPES_IN[start]
+	return "wood"
+
+
 static func _fill(w: BuildWorld, keys: Array[int], mat: String) -> void:
 	for k in keys:
 		w.raw_set(k, BuildWorld.WallNode.new(mat) if k < 0 else BuildWorld.CellNode.new(mat))
@@ -174,7 +192,7 @@ static func part(id: String) -> Dictionary:
 	var def := MachineCatalog.parts[id]
 	var d: Dictionary
 	if RotationParts.is_part(id):
-		d = RotationParts.json(id, Vector3.ZERO, Vector3.BACK)
+		d = RotationParts.json(id, Vector3.UP if id == FlowParts.HOSE else Vector3.ZERO, Vector3.BACK)  # a hose hangs down to the ground
 	elif def.kind == MachineCatalog.Kind.FLOW:
 		d = FlowParts.json(id, Vector3.ZERO)
 	elif def.floor_only or def.size.y < 0.3 and def.size.x > 0.4:
