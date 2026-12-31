@@ -507,6 +507,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 |---|---|
 | Dynamo | Makes 2 power per rpm of the shaft that turns it, so 24 on a windmill |
 | Wire | Half-metre tiles along floors, walls and ceilings. Carries power, or a signal, to what it touches |
+| Rune line | The same as wire, drawn as runes that glow while it carries something. Joins wire |
 | Battery | Stores 300. Fills from spare power, covers a shortage, starts full |
 | Mana crystal | Stores 300. Fills from what is left once the batteries are full, starts empty. Gives power only while its signal is on, or always without a link |
 | Relay | Passes power. A signal switches it; **Adjust** picks on or off |
@@ -524,7 +525,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
 - **Link** runs a cable between two parts, up to 10 m. Link the same two again to take it off.
 - A network short of power with empty batteries goes dark until it has enough again.
 - Point at a part with **Use** to read what its network makes, uses and stores.
-- Saves: decor `elec_*` (a wire tile has `face`: floor, wall or ceiling), `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
+- Saves: decor `elec_*` (a tile of wire or rune line, `elec_rune`, has `face`: floor, wall or ceiling), `mech_dynamo`, `trap_shock`, `trap_turret`; a cable is a link
   `[from, to, "cable"]`. The games do not run electricity yet.
 - `machines/electric_sim.gd` solves networks only when parts, links or switches change,
   `machines/turret.gd` aims, `machines/electric_view.gd` draws. `machines/wires.gd` turns runs

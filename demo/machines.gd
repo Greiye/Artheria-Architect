@@ -479,7 +479,7 @@ func state_of(id: int) -> String:
 
 func _describe_wire(id: int) -> String:
 	var run := wires.run_of[id]
-	var text := "Wire, %.1f m." % (run.tiles.size() * Wires.TILE)
+	var text := "%s, %.1f m." % [_def(id).name, run.tiles.size() * Wires.TILE]
 	var net := power.net_of(id)
 	if net.supply > 0 or net.room > 0 or net.demand > 0:
 		text += " Power: makes %d, uses %d%s." % [roundi(net.supply), roundi(net.demand),

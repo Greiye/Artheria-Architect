@@ -1,4 +1,4 @@
-## Lays wire: drag along a floor, wall or ceiling. The run goes straight, then round one
+## Lays wire or a rune line: drag along a floor, wall or ceiling. The run goes straight, then round one
 ## corner, and stops where something is in the way. Shift takes wire up instead. One drag
 ## is one undo step.
 class_name WireTool
@@ -16,6 +16,10 @@ var _released := 0
 
 func _init(main: Main) -> void:
 	m = main
+
+
+func _type() -> String:
+	return Wires.RUNE if m.tools.id == "rune" else Wires.TYPE
 
 
 func busy() -> bool:
@@ -84,11 +88,11 @@ func _path(a: Vector3, b: Vector3, normal: Vector3) -> Array[Vector3]:
 func _tile(p: Vector3, normal: Vector3) -> Dictionary:
 	var ground := m.world.terrain
 	if normal != Vector3.UP or ground.is_level():
-		return Wires.entry(p, normal)
+		return Wires.entry(p, normal, _type())
 	var q := Vector3(p.x, ground.height_at(p.x, p.z), p.z)
 	if m.world.touches_anything(AABB(p - Vector3.ONE * 0.02, Vector3.ONE * 0.04)):
-		return Wires.entry(p, normal)
-	return Wires.entry(q, normal)
+		return Wires.entry(p, normal, _type())
+	return Wires.entry(q, normal, _type())
 
 
 ## Entries for the tiles that can go down, up to the first one that can't.
@@ -122,7 +126,7 @@ static func _place_of(d: Dictionary) -> Vector4i:
 func _lay(path: Array[Vector3]) -> void:
 	var tiles := _tiles(path)
 	if tiles.is_empty():
-		m.say("Wire lies on a floor, wall or ceiling. There is some here already, or nothing to hold it.")
+		m.say(MachineCatalog.parts[_type()].name + " lies on a floor, wall or ceiling. There is some here already, or nothing to hold it.")
 		return
 	m.world.place_all_decor(tiles)
 	m.changed()
@@ -131,7 +135,7 @@ func _lay(path: Array[Vector3]) -> void:
 	for joint in m.machines.wires.joints:
 		if run.tiles.has(joint.x) and not m.machines.wires.run_of.has(joint.y):
 			parts[joint.y] = true
-	m.say("%.1f m of wire. It touches %s." % [tiles.size() * C,
+	m.say("%.1f m of %s. It touches %s." % [tiles.size() * C, MachineCatalog.parts[_type()].name.to_lower(),
 			"no parts yet: run it up to them" if parts.is_empty() else ", ".join(parts.keys().map(m.machines._name))])
 
 

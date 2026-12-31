@@ -1,5 +1,6 @@
 ## Draws wires: a strip from tile to tile and to every part they touch, bright while
-## there is power or a signal, else copper or their paint. One draw call.
+## there is power or a signal, else copper or their paint. A rune line is a rune on each
+## tile instead. One draw call.
 class_name WireView
 extends MultiMeshInstance3D
 
@@ -7,11 +8,22 @@ const COPPER := Color(0.50, 0.30, 0.17, 0.0)
 const LIVE := Color(0.25, 0.95, 0.9, 1.6)  # alpha: how much it glows
 const WIDE := 0.07
 const HIGH := 0.03
+const RUNE_LIVE := Color(0.34, 0.15, 1.0, 1.3)
+const RUNE_IDLE := Color(0.09, 0.05, 0.22, 0.0)
+## Strokes of each rune: from, to, in metres from the middle of its tile.
+const RUNES := [
+	[[-0.08, -0.17, -0.08, 0.17], [-0.08, -0.17, 0.1, -0.05], [0.1, -0.05, -0.08, 0.05]],
+	[[0.0, -0.17, 0.0, 0.17], [0.0, -0.17, -0.12, -0.05], [0.0, -0.17, 0.12, -0.05]],
+	[[-0.1, -0.17, -0.1, 0.17], [0.1, -0.17, 0.1, 0.17], [-0.1, -0.06, 0.1, 0.06]],
+	[[0.0, -0.17, -0.12, 0.0], [-0.12, 0.0, 0.0, 0.17], [0.0, 0.17, 0.12, 0.0], [0.12, 0.0, 0.0, -0.17]],
+]
+const STROKE := 0.035
 
 var _wires: Wires
 var _tile_of := PackedInt32Array()  # by instance
 var _at: Array[Transform3D] = []
 var _idle: Dictionary[int, Color] = {}  # by tile: its paint
+var _runes: Dictionary[int, bool] = {}  # tiles of rune line
 var _bits := 0
 var _seen := Vector2i(-1, -1)
 var _cut := INF
@@ -35,6 +47,7 @@ func rebuild(wires: Wires, site: MachineSite) -> void:
 	_tile_of.clear()
 	_at.clear()
 	_idle.clear()
+	_runes.clear()
 	_seen = Vector2i(-1, -1)
 	var normals: Dictionary[int, Vector3] = {}
 	for d: Variant in site.decor:
@@ -44,8 +57,16 @@ func rebuild(wires: Wires, site: MachineSite) -> void:
 			var paint := Surfaces.paint_of(d)
 			if paint.a > 0:
 				_idle[id] = Color(paint.srgb_to_linear(), 0)
+			if d.type == Wires.RUNE:
+				_runes[id] = true
+				_add_rune(id, wires.boxes[id].get_center(), normals[id])
+				continue
 			_add(id, wires.boxes[id].get_center(), wires.boxes[id].get_center(), normals[id], WIDE * 1.7)
 	for pair in wires.joints:
+		if _runes.has(pair.x):  # runes stand apart, but wire runs up to them
+			if _runes.has(pair.y) or not normals.has(pair.y):
+				continue
+			pair = Vector2i(pair.y, pair.x)
 		var a := wires.boxes[pair.x].get_center()
 		var up := normals[pair.x]
 		if not normals.has(pair.y):  # a part: to the edge of it that is nearest
@@ -58,8 +79,18 @@ func rebuild(wires: Wires, site: MachineSite) -> void:
 			_add(pair.x, a, b, up)
 		else:  # round a corner: each keeps to its own face up to the edge
 			_add(pair.x, a, _flat(b, a, up), up)
-			_add(pair.y, b, _flat(a, b, over), over)
+			if not _runes.has(pair.y):
+				_add(pair.y, b, _flat(a, b, over), over)
 	_place()
+
+
+## Which rune goes by the place, so an edit elsewhere doesn't change it and neighbours differ.
+func _add_rune(tile: int, at: Vector3, normal: Vector3) -> void:
+	var down := Vector3.BACK if absf(normal.y) > 0.5 else Vector3.DOWN  # the foot of the rune
+	var right := down.cross(normal)
+	var cell := Vector3i((at / Wires.TILE).floor())
+	for stroke: Array in RUNES[posmod(cell.x + 2 * cell.z + 3 * cell.y, RUNES.size())]:
+		_add(tile, at + right * stroke[0] + down * stroke[1], at + right * stroke[2] + down * stroke[3], normal, STROKE)
 
 
 ## p moved into the plane through a.
@@ -99,7 +130,9 @@ func refresh(power: ElectricSim, sim: LogicSim) -> void:
 		for tile in run.tiles:
 			on[tile] = lit
 	for i in _tile_of.size():
-		multimesh.set_instance_color(i, LIVE if on[_tile_of[i]] else _idle.get(_tile_of[i], COPPER))
+		var tile := _tile_of[i]
+		var rune := _runes.has(tile)
+		multimesh.set_instance_color(i, (RUNE_LIVE if rune else LIVE) if on[tile] else _idle.get(tile, RUNE_IDLE if rune else COPPER))
 
 
 func is_lit(tile: int, power: ElectricSim, sim: LogicSim) -> bool:
