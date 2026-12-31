@@ -8,6 +8,8 @@ extends RefCounted
 ## A network stops when its load is more than its power (overloaded), or when it
 ## can't turn at all (jammed): a loop with two speeds, sources that fight, or a
 ## part above MAX_RPM.
+## A counterweight only sets the speed where nothing else does. Otherwise it goes along,
+## and adds its power when it is let go and the shaft turns the way it drops.
 ##
 ## Nothing is stepped per part: a network is solved again only when a source,
 ## signal or part in it changes. angle = phase + rate * time, so the GPU can
@@ -17,6 +19,8 @@ enum State { OK, OVERLOADED, JAMMED }
 
 const MAX_RPM := 256.0
 const RATE := TAU / 60.0
+## What a counterweight balances: these need half the power in a network that has one.
+const HEAVY := [RotationParts.Kind.WINCH, RotationParts.Kind.BRIDGE, RotationParts.Kind.LIFT, RotationParts.Kind.BEARING, RotationParts.Kind.PISTON, RotationParts.Kind.ROD]
 const RELIEF := 1.5  # power per rpm that a counterweight takes over
 const MOST_RELIEF := 0.75  # share of what winches, bridges and lifts need
 
@@ -59,7 +63,8 @@ var _power := PackedFloat64Array()  # of a source
 var _load := PackedFloat64Array()    # power it needs per rpm
 var _engaged := {}                  # ratchets that hold
 var _controls := PackedInt32Array()
-var _linked := {}                   # workers and engines that wait for a signal
+var _linked := {}                   # workers, engines and counterweights that wait for a signal
+var _spent := {}                    # counterweights that can't drop further, see Movers
 var _walked := {}                   # treadwheel part -> the part of the worker in it
 var _stepped := {}                  # treadwheels someone else walks in
 var _sensors := PackedInt32Array()
@@ -89,7 +94,7 @@ func _init(decor: Array, links: Array = [], previous: RotationSim = null, site: 
 		var clock := RotationParts.is_clock_source(s.kind)
 		_drive.append(0.0 if clock else NaturalPower.drive(site, id, s, _reverse[part] == 1))
 		var hand := RotationParts.waits_when_linked(s.kind)
-		if hand and links.any(func(l: MachineSite.LogicLink) -> bool: return l.to == id and l.port == ""): _linked[part] = true
+		if (hand or s.kind == RotationParts.Kind.HANGING_WEIGHT) and links.any(func(l: MachineSite.LogicLink) -> bool: return l.to == id and l.port == ""): _linked[part] = true
 		var on := clock or NaturalPower.is_natural(s.kind) or hand and not _linked.has(part)
 		var was: int = previous._index.get(id, -1) if previous else -1
 		if was >= 0 and previous.shapes[was].kind != s.kind: was = -1
@@ -97,6 +102,7 @@ func _init(decor: Array, links: Array = [], previous: RotationSim = null, site: 
 			if not hand or _linked.has(part): on = previous._on[was]
 			if clock or s.kind == RotationParts.Kind.ENGINE: _drive[part] = previous._drive[was]
 			if previous._due.has(was): _due[part] = previous._due[was]
+			if previous._spent.has(was): _spent[part] = true
 		_on.append(1 if on else 0)
 		_turns.append(previous.turns(id) if was >= 0 else 0.0)
 		_since.append(time)
@@ -294,6 +300,16 @@ func _work_out(group: PackedInt32Array, speeds: Dictionary, found: Dictionary) -
 			if drive != 0.0 and signf(want) != signf(drive): _jam(net, "fight", r)
 			if absf(want) > absf(drive): drive = want
 			net.power += _given(part_of[r])
+		var weights := Array(members).filter(func(r: int) -> bool: return shapes[part_of[r]].kind == RotationParts.Kind.HANGING_WEIGHT)
+		var alone := drive == 0.0
+		for r: int in weights:
+			var want: float = _dropping(r) / ratio[r]
+			if want == 0.0: continue
+			if drive != 0.0 and signf(want) != signf(drive):
+				if alone: _jam(net, "fight", r)
+				continue
+			if alone and absf(want) > absf(drive): drive = want
+			net.power += _given(part_of[r])
 		for r in members:  # a governor lets its shaft go no faster than it is set to
 			var part := part_of[r]
 			if shapes[part].kind == Kind.GOVERNOR and absf(drive * ratio[r]) > _speed[part]:
@@ -306,6 +322,7 @@ func _work_out(group: PackedInt32Array, speeds: Dictionary, found: Dictionary) -
 			if absf(ratio[r]) > absf(ratio[fastest]): fastest = r
 			if shapes[part].kind == Kind.ESCAPEMENT and r != first[part]: continue
 			var needs := _load[part] * absf(drive * ratio[r])
+			if not weights.is_empty() and shapes[part].kind in HEAVY: needs /= 2
 			net.load += needs
 			if shapes[part].kind in [Kind.WINCH, Kind.BRIDGE, Kind.LIFT]: lifting += needs
 			elif shapes[part].kind == Kind.COUNTERWEIGHT: relief += RELIEF * absf(drive * ratio[r])
@@ -329,10 +346,17 @@ func _jam(net: Net, why: String, rotor: int) -> void:
 func _asked(rotor: int) -> float:
 	var part := part_of[rotor]
 	var s := shapes[part]
-	if not (_on[part] and RotationParts.is_source(s.kind)): return 0.0
+	if not (_on[part] and RotationParts.is_source(s.kind)) or s.kind == RotationParts.Kind.HANGING_WEIGHT: return 0.0
 	if s.kind == RotationParts.Kind.HUB and s.sails.is_empty(): return 0.0
 	if s.kind == RotationParts.Kind.ESCAPEMENT and rotor == first[part]: return 0.0
 	return _speed[part] * _drive[part] * s.dir[s.axis] * (-1.0 if _reverse[part] else 1.0)
+
+
+## Speed a counterweight would drop at, 0 while its brake is on or it can't.
+func _dropping(rotor: int) -> float:
+	var part := part_of[rotor]
+	if not _on[part] or _spent.has(part): return 0.0
+	return _speed[part] * shapes[part].dir[shapes[part].axis] * (-1.0 if _reverse[part] else 1.0)
 
 
 ## Power grows with the speed, so stronger wind never overloads what turned before.
@@ -375,6 +399,18 @@ func _touch(part: int) -> void:
 	for side in 2 if RotationParts.has_two_shafts(shapes[part].kind) else 1:
 		_dirty[_group[first[part] + side]] = true
 	_solve_dirty()
+
+
+## Can a counterweight drop no further, for now or because it has landed? Landed, its
+## brake goes on, unless a signal works it.
+func set_spent(id: int, spent: bool, landed: bool) -> void:
+	var part: int = _index.get(id, -1)
+	if part < 0: return
+	if landed and not _linked.has(part): _run(part, false)
+	if _spent.has(part) == spent: return
+	if spent: _spent[part] = true
+	else: _spent.erase(part)
+	_dirty[_group[first[part]]] = true
 
 
 ## Could these two ever turn each other?
@@ -430,6 +466,7 @@ func update(dt: float, logic: Object = null) -> void:
 		for part in _controls:
 			var kind := shapes[part].kind
 			var hand := RotationParts.waits_when_linked(kind)
+			if kind == RotationParts.Kind.HANGING_WEIGHT and not _linked.has(part): continue  # let go by hand
 			_run(part, hand and not _linked.has(part) or logic.signal_of(ids[part]))
 		_walk()
 	_solve_dirty()
@@ -459,9 +496,12 @@ func _run(part: int, on: bool) -> void:
 	if not _groups.is_empty(): _dirty[_group[first[part]]] = true
 
 
-## Turn a crank. False for anything else.
+## Turn a crank, or let a counterweight go or stop it. False for anything else.
 func use(id: int) -> bool:
 	var part: int = _index.get(id, -1)
+	if part >= 0 and shapes[part].kind == RotationParts.Kind.HANGING_WEIGHT and not _linked.has(part):
+		_run(part, _on[part] == 0)
+		return true
 	if part < 0 or shapes[part].kind != RotationParts.Kind.CRANK: return false
 	_due[part] = time + RotationParts.CRANK_SECONDS
 	_run(part, true)
@@ -528,6 +568,8 @@ func describe(id: int) -> String:
 		return "%s: %s." % [title, "walking" if _on[part] else "resting until the signal comes"]
 	if shapes[part].kind == RotationParts.Kind.ENGINE and not _on[part]:
 		return "%s: shut off until the signal comes." % title
+	if shapes[part].kind == RotationParts.Kind.HANGING_WEIGHT and net.state == State.OK and speed_of(id) == 0.0:
+		return "%s: %s." % [title, "let go" if _on[part] else "held until the signal comes" if _linked.has(part) else "held by its brake"]
 	if shapes[part].kind == RotationParts.Kind.WORKER and not _on[part]:
 		return "%s: resting until the signal comes." % title
 	var note := " " + NaturalPower.note(shapes[part], _drive[part]) if NaturalPower.is_natural(shapes[part].kind) else ""

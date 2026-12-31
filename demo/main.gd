@@ -6,7 +6,7 @@
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|arcane|pools|castle|temple|cranes|cistern|steam|hideout|clocktower|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|arcane|pools|castle|temple|cranes|cistern|steam|hideout|towers|fortress|clocktower|
 ## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --trades --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -46,6 +46,7 @@ var select := SelectTool.new(self)
 var wire_tool := WireTool.new(self)
 var houses := HouseTool.new(self)
 var attaching := AttachTool.new(self)
+var towers := TowerTool.new(self)
 var tools := BuildTools.new(self)
 var reactions := ReactionView.new(self)
 var cutaway := CutView.new(self)
@@ -62,7 +63,7 @@ var _selected: Rooms.Room
 
 func _ready() -> void:
 	for node: Node in [day, blocks, props, roofs, ground, liquids, pools, ghost, camera, flames, rooms, machines, pawn, doors, player,
-			sites, weather, liquid_tools, attaching, stretching, select, wire_tool, houses, tools, reactions, cutaway, ui]:
+			sites, weather, liquid_tools, attaching, towers, stretching, select, wire_tool, houses, tools, reactions, cutaway, ui]:
 		add_child(node)
 	hidden = HiddenRoomTool.new(rooms, ui.room_panel)
 	hidden.edited.connect(changed)

@@ -18,7 +18,7 @@ through the shared building-file contract.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock: **Select** and **Delete** are always there, left of the tabs Build
-  (Structure/Roofs/Ruins/Blocks/Liquids/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
+  (Structure/Roofs/Castle/Ruins/Blocks/Liquids/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
   Terrain, Power and Generate. Wall/room drag between grid points; Floor lays
   one slab per drag (flush on the ground, on top of walls, or extending the floor
   it starts on; red when part of it would fall); stamps,
@@ -31,7 +31,7 @@ through the shared building-file contract.
   - `godot --headless --path . -s tests/run.gd` tests `core/` (add `-- nav logic`
     to run only some suites)
   - `godot --headless --fixed-fps 60 --path . -s tests/play.gd` plays the real
-    builder with simulated clicks and keys
+    builder with simulated clicks and keys (add `-- towers stretches` to play only some parts)
 
 ## Layout
 
@@ -320,7 +320,7 @@ needs electricity. Open **Examples > Gatehouse** (key 3) for a working example.
 | Memory, time | Latch (set/reset, reset wins), toggle, delay, pulse |
 | Outputs | Swing door (1 m gap), portcullis (2 m gap), torch, lantern |
 
-- **Ready-made** holds ten small working machines, from a night lamp to a windmill lift.
+- **Ready-made** holds eleven small working machines, from a night lamp to a windmill lift.
   Click to place one in your building, work it, then carve, adjust or relink its parts.
   They are built from the real parts in `demo/example_machines.gd`; a new one is a
   function there, a line in `ABOUT` and a check in `tests/example_tests.gd`.
@@ -530,7 +530,7 @@ dynamo and a battery run shock floors and two turrets, and a lever cuts the powe
   `machines/turret.gd` aims, `machines/electric_view.gd` draws. `machines/wires.gd` turns runs
   of wire into plain links for both sims, `machines/wire_view.gd` draws them.
 
-## Moving structures: winch, drawbridge and lift
+## Moving structures: winch, drawbridge, lift and counterweight
 
 **Machines > Moving**. Open **Examples > Castle** (key 9): the bridge and gate shut at night, and two
 levers call a lift up the tower.
@@ -540,12 +540,18 @@ levers call a lift up the tower.
 | Winch | **Link** its rope to a portcullis, up to 10 m. Raises it 1 m a turn; signals no longer move that gate |
 | Drawbridge | A 2.5 x 4 m deck, flush with the part's top. Up or down in 3 turns |
 | Lift | A 2.5 x 2 m platform, 1.5 m a turn. **Adjust** sets 2 to 10 m; it stops with headroom under a ceiling |
+| Hanging counterweight | A stone on a rope that turns the shaft as it drops, a metre a turn, up to 8 m, at 16 rpm with 64 power. Hang it high |
 
+- **Use** (E in Play) lets a counterweight go, and stops it. It lands by itself, and any crank, wheel or mill that
+  turns its shaft the other way winds it up again. With a link it drops only while that is on. Where something else
+  turns the shaft it goes along, and helps when it is let go. The winches, bridges, lifts, bearings and pistons
+  on its shafts need half the power, so one hand crank moves a drawbridge. **Ready-made > Counterweight bridge** shows it.
+- A bridge that waits for someone does not hold the stone back: it may land first. Crank the bridge the rest of the way.
 - A shaft turning one way moves them out, the other way back, and they stay where it stops. Put a
   gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
-- Nothing closes on the player or the pawn: a gate, bridge or lift waits until they have moved. A lift
+- Nothing closes on the player or the pawn: a gate, bridge, lift or counterweight waits until they have moved. A lift
   carries the player in Play. The pawn does not plan its way over these bridges or lifts yet.
-- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift` (optional `inv`, `rise`); a rope is a link
+- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift`, `mech_hanging_weight` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 
@@ -784,6 +790,55 @@ drag is one undo step.
 Both lie flush with the ground or on a wall top. Blocks snap to a grid of their own size,
 fill only what is empty, and carry a floor on when you click its side. Red means part of
 it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`.
+
+## Castle: round towers and curved walls
+
+**Build > Castle.** `--scene=towers` shows them.
+The example **Fortress** (`--scene=fortress`) has every castle piece in one building: the counterweight on the wall
+walk raises the drawbridge, the crank beside it lowers it, and two cranks at the back open and shut the grate.
+
+- **Round tower** 4, 6 or 8 m across: click the ground for a ring with its floor, then the tower
+  itself for the next storey. Height sets the storey. Each click is one undo step.
+- **Round corner** 2, 3 or 4 m: a quarter round whose two ends meet straight walls flush. R turns it.
+- **Round wall door** and **Arrow slit**: click a 3 m round wall to put one in, again to close it.
+- A circle is flat panels, 12 or (4 m) 8, each an ordinary piece turned by 30 or 45 degrees, so it can be
+  painted, replaced, deleted or stretched one by one. Four of them lie along the grid.
+- Floors stay blocks. The panels are 0.66 m thick, the least that hides the floor's stepped edge.
+  Upper floors are wood, since stone can't reach the middle of a wide tower.
+- Saves: pieces `round4`, `round6`, `round8`, and the same with `Door` or `Slit`. They carry their boxes as ruins do,
+  so Artheria: Delver's reader has all it needs (not tried in the game yet); Iron Sparrow leaves them out. The old "Round tower 4m" (`roundTower`, a square box) still loads but has no button.
+- `core/round_tower.gd` has the rules, `demo/tower_tool.gd` the tool.
+
+**Grate** (same group) is a lattice of bars, 2 x 2 m at first. **Edit > Stretch** makes it 0.5 to 10 m wide and high, with
+more bars rather than wider gaps. For a gate wider than the 2 m portcullis, **Attach** it to a piston: that slides
+it sideways, or up and down. It closes a room and stops bodies as a whole. Saves: piece `grate`, with its bars
+as `parts` and one solid box as `solids`, as round walls have.
+
+### Buttresses and flying arches
+
+Support is a reach, not a weight: it starts at the ground and every block passes on a little less, so a stone wall
+ends at 14.5 m and flat stone 1.5 m out. These two pass on more.
+
+- **Buttress**: click a wall, and it rises from the floor to the height of the click, up to 10 m. It loses nothing on the way up, so
+  the wall counts from its top: a 4 m buttress lets a stone wall go on to about 18 m. It works from under its
+  foot only, on the ground or on something solid. One that hangs on the wall is no help.
+- **Flying arch** 2, 4 or 6 m: click the wall where its top should meet it, or a pier for its foot (R turns it). It loses a
+  fifth of what flat building would, and holds what is at its far end and what lies on top. Two that meet make a full arch.
+  After about two in a row it needs a pier again.
+- Saves: pieces `buttress`, `arch2`, `arch4` and `arch6`, with their boxes as round walls have.
+- `core/braces.gd` has the shapes and the numbers, `SupportGraph._across` asks it.
+
+### Dormers, chimneys and spires
+
+In **Build > Castle**, the first two in **Roofs** as well. Material sets the covering.
+
+- **Dormer**: click a slope of 30, 45 or 60 degrees, of a smooth roof or of roof tiles. It takes the slope's pitch and looks down it.
+  Its walls are plaster. It needs about 1.6 m of roof above its foot, or it would stick out at the top.
+- **Chimney**: click a roof, or anything flat. **Spire**: click a round tower, and it lands on the highest ring, as wide as the tower. Both stretch upwards.
+- They are the only pieces a smooth roof carries, and they fall when it goes. A new roof in the same place takes the
+  dormers with it and leaves the chimneys that still fit.
+- Saves: pieces `dormer30`, `dormer45`, `dormer60`, `chimney`, `spire4`, `spire6` and `spire8`. Their `parts` are boxes, so in
+  the games a spire is stepped. `core/rooftops.gd` has the shapes and rules.
 
 ## Stairs, ladders and templates
 

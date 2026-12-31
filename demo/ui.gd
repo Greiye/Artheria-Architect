@@ -10,7 +10,7 @@ const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
 const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const GROUPS := {
-	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
+	"Build": ["Structure", "Floors", "Roofs", "Castle", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
 			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts"],
 	"Machines": ["Signals", "Sources", "Rotation", "Clockwork", "Moving", "Traps", "Pipes", "Ready-made"],
@@ -27,7 +27,11 @@ const STRUCTURE: Array[String] = [
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
 	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
-const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
+const ROOFTOPS := [
+	[BuildTools.Kind.PIECE, "dormer45", "Dormer", "Click a slope of 30, 45 or 60 degrees: a window with a little roof looks down it. Material sets its covering."],
+	[BuildTools.Kind.PIECE, "chimney", "Chimney", "Click a roof or anything flat. Edit > Stretch makes it higher."],
+]
+const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "zipLine"]
 
 ## Colours of the paint tool. None may equal a material's: BuilderCatalog.look reads
 ## those as that material.
@@ -43,6 +47,8 @@ const EXAMPLES := {
 	"yard": "Parkour yard",
 	"tavern": "Tavern",
 	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"fortress": "Fortress: every castle piece, with a counterweight for the drawbridge",
+	"towers": "Round towers: a keep, and a wall with a round corner",
 	"glasshouse": "Glasshouse: slate, clay tile, copper and glass",
 	"mill": "Mill: a windmill and a treadwheel grind grain",
 	"traps": "Trap hall: a corridor to walk in Play",
@@ -516,6 +522,17 @@ func _tools() -> Array:
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Delete removes a roof."],
 				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Delete removes a roof."],
 			]
+			tools.append_array(ROOFTOPS)
+		["Build", "Castle"]:
+			tools = TowerTool.tools()
+			tools.append([Kind.PIECE, "grate", "Grate", "Click to place, best in iron. Edit > Stretch makes it up to 10 m wide and high. Machines > Attach hangs it on a piston, which slides it."])
+			tools.append([Kind.PIECE, "buttress", "Buttress", "Click a wall as high as it should hold: it rises to there from the floor. A wall can go on from its top as if that were the ground."])
+			tools.append([Kind.PIECE, "spire4", "Spire", "Click a round tower: it goes on top, as wide as the tower. Material sets the covering. Edit > Stretch makes it higher."])
+			for row: Array in ROOFTOPS:
+				tools.append(row)
+			for span in Braces.SPANS:
+				tools.append([Kind.PIECE, "arch%d" % span, "Flying arch %d m" % span,
+						"Click a wall where its top should meet it, or a pier for its foot (R turns it). It carries support across, and two make a full arch."])
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
 		["Build", "Liquids"]:
@@ -631,7 +648,7 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
 	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate",
-			"mech_bearing", "mech_piston"]:
+			"mech_bearing", "mech_piston", "mech_hanging_weight"]:
 		return "Moving"
 	if id == "mech_sail" or RotationParts.is_part(id) and RotationParts.is_source(RotationParts.PARTS[id].kind):
 		return "Sources"

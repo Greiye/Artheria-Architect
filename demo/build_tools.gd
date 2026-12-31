@@ -15,6 +15,7 @@ enum Kind {
 	HOUSE,  # HouseTool makes it, SiteTools places it
 	STRETCH,  # StretchTool
 	ATTACH,  # AttachTool
+	TOWER,  # TowerTool
 }
 
 const NUDGES := {
@@ -217,7 +218,7 @@ func _click(pressed: bool, twice := false) -> void:
 	var hit := hit_at(mouse)
 	if m.sites.click(hit, pressed) or m.machines.click(hit, pressed) or m.weather.click(hit, pressed) \
 			or m.stretching.click(hit, pressed) or m.liquid_tools.click(hit, pressed) or m.attaching.click(hit, pressed) \
-			or m.select.click(hit, pressed, twice) or m.wire_tool.click(hit, pressed):
+			or m.towers.click(hit, pressed) or m.select.click(hit, pressed, twice) or m.wire_tool.click(hit, pressed):
 		pass
 	elif kind == Kind.FLOOR and _drag_from != null and not pressed:
 		_finish_floor()
@@ -330,6 +331,10 @@ func _use(hit: Picker.Hit) -> void:
 				m.say_why_not()
 				return
 			var p := _piece(hit)
+			var problem := Rooftops.problem(p, m.world.roof_defs())
+			if problem != "":
+				m.say(problem)
+				return
 			m.world.place_piece(p.def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, p.size)
 			nudge = Vector3.ZERO
 			m.changed()
@@ -416,6 +421,15 @@ func _piece(hit: Picker.Hit) -> BuildWorld.PieceNode:
 		var ladder := _ladder(hit)
 		if ladder != null:
 			return ladder
+	if Rooftops.is_one(id) and pitch_steps == 0 and roll_steps == 0:
+		var rooftop := _rooftop(hit)
+		if rooftop != null:
+			return rooftop
+	var brace := Braces.kind_of(Catalog.pieces[id])
+	if brace != Braces.NONE and pitch_steps == 0 and roll_steps == 0:
+		var braced := _buttress(hit) if brace == Braces.BUTTRESS else _arch(hit)
+		if braced != null:
+			return braced
 	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
 	pos.y -= _probe(Vector3(pos.x, 0, pos.z)).box.position.y
 	return _probe(_snap_to_corners(pos) + nudge)
@@ -447,6 +461,65 @@ func _ladder(hit: Picker.Hit) -> BuildWorld.PieceNode:
 		return null
 	pos.y = foot.point.y + tall.y / 2
 	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z), 0, 0, size)
+
+
+## A dormer looking down the slope that was clicked, a chimney on it, or a spire on the
+## round tower that was. Null anywhere else.
+func _rooftop(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	if Catalog.pieces[id].shape == "spire":
+		var on: BuildWorld.PieceNode = m.world.pieces.get(NodeKey.piece_id(hit.key)) if hit.key != Picker.NOTHING and NodeKey.is_piece(hit.key) else null
+		if on == null or not RoundTower.is_panel(on.def_id):
+			return null
+		return Rooftops.spire(m.world, on, mat).moved(nudge)
+	var normal := m.world.roofs_by_index()[hit.roof].normal_at(hit.point) if hit.roof >= 0 else hit.normal
+	if Rooftops.pitch_of(normal) == 0:
+		return null
+	var step := 0.25
+	var foot := Rooftops.along(hit.point, normal, snappedf(hit.point.x, step), snappedf(hit.point.z, step))
+	if Catalog.pieces[id].shape == "dormer":
+		return Rooftops.dormer(mat, foot, normal).moved(nudge)
+	# Deep enough to leave no gap on the low side.
+	var tall := _probe(Vector3.ZERO).size
+	var sunk := tall.x / 2 * tan(acos(normal.y)) + 0.1
+	return _probe(foot + Vector3(0, tall.y / 2 - sunk, 0) + nudge)
+
+
+## A buttress with its back to the wall that was clicked, from the floor up to the click.
+## Null away from walls.
+func _buttress(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	if not _is_block(hit.key) or hit.normal.y != 0:
+		return null
+	var n := hit.normal
+	var tall := _probe(Vector3.ZERO).size
+	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
+	var axis := n.abs().max_axis_index()
+	pos[axis] = hit.point[axis] + n[axis] * tall.z / 2
+	var foot := m.picker.cast(Vector3(pos.x, hit.point.y + 0.01, pos.z), Vector3.DOWN, m.cut())
+	if foot == null:
+		return null
+	tall.y = clampf(snappedf(hit.point.y - foot.point.y, 0.5), 1, Stretch.MAX)
+	pos.y = foot.point.y + tall.y / 2
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z), 0, 0, tall)
+
+
+## A flying arch that ends at the point of the wall that was clicked, or with its foot on
+## the pier or floor that was.
+func _arch(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	const C := Catalog.CELL
+	var half := Catalog.pieces[id].size / 2
+	var n := hit.normal
+	var pos := ((hit.point + n * 0.01) / C).floor() * C + Vector3(C, 0, C) / 2
+	if n.y > 0.5:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, yaw())
+		pos += way * (half.x - Braces.FOOT / 2)
+		pos.y = hit.point.y + half.y
+		return BuildWorld.PieceNode.new(id, mat, pos + nudge, yaw())
+	if not _is_block(hit.key) or n.y != 0:
+		return null
+	var axis := n.abs().max_axis_index()
+	pos[axis] = hit.point[axis] + n[axis] * half.x
+	pos.y = snappedf(hit.point.y, C) - half.y
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.z, -n.x))
 
 
 static func _is_block(key: int) -> bool:
@@ -566,7 +639,7 @@ func show_ghost() -> void:
 	_shown = now
 	if m.sites.show_ghost(hit) or m.machines.show_ghost(hit) or m.weather.show_ghost(hit) \
 			or m.stretching.show_ghost(hit) or m.liquid_tools.show_ghost(hit) or m.attaching.show_ghost(hit) \
-			or m.select.show_ghost(hit) or m.wire_tool.show_ghost(hit):
+			or m.towers.show_ghost(hit) or m.select.show_ghost(hit) or m.wire_tool.show_ghost(hit):
 		return
 	match kind:
 		Kind.WALL, Kind.ROOM, Kind.STAMP:
@@ -590,7 +663,7 @@ func show_ghost() -> void:
 				return
 			var ground := m.world.terrain
 			var deep := 0.01 if ground.is_level() else 0.5
-			m.ghost.show_piece(p, p.corners().all(func(c: Vector3) -> bool:
+			m.ghost.show_piece(p, Rooftops.problem(p, m.world.roof_defs()) == "" and p.corners().all(func(c: Vector3) -> bool:
 				return c.y >= ground.height_at(c.x, c.z) - deep))
 		Kind.DECOR:
 			var spot := decor_spot(hit)

@@ -73,6 +73,17 @@ func top_at(x: float, z: float) -> float:
 	return y + slope * (minf(dx, dz) if hip else dz if along_x else dx)
 
 
+## Which way the slope under a point faces. Up for a point that is not on one, such as on a gable end.
+func normal_at(p: Vector3) -> Vector3:
+	if absf(top_at(p.x, p.z) - p.y) > 0.05:
+		return Vector3.UP
+	var dx := minf(p.x - a, b - p.x)
+	var dz := minf(p.z - c, d - p.z)
+	var over_x := dx < dz if hip else not along_x
+	var out := Vector3(signf(p.x - (a + b) / 2), 0, 0) if over_x else Vector3(0, 0, signf(p.z - (c + d) / 2))
+	return (out * slope + Vector3.UP).normalized()
+
+
 ## Slope area, for the price.
 func area() -> float:
 	return (b - a) * (d - c) / cos(deg_to_rad(pitch))

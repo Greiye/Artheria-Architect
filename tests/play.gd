@@ -1,5 +1,6 @@
 ## Plays the builder with simulated clicks and keys, in the real scene:
 ## godot --headless --fixed-fps 60 --path . -s tests/play.gd
+## Names after "--" play only those parts, such as: -- towers stretches
 extends SceneTree
 
 const Kind := BuildTools.Kind
@@ -19,11 +20,14 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _rooftops, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
-			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _arcane, _wires, _sets_parts, _hovers, _castle,
+			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _arcane, _wires, _sets_parts, _hovers, _castle, _fortress,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
+		var only := OS.get_cmdline_user_args()
+		if not only.is_empty() and not part.get_method().trim_prefix("_") in only:
+			continue
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -106,7 +110,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "arcane", "pools", "castle", "cranes", "cistern", "steam", "hideout", "clocktower",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "arcane", "pools", "castle", "fortress", "cranes", "cistern", "steam", "hideout", "clocktower",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -372,6 +376,112 @@ func _sets_parts() -> void:
 	m.player.stop()
 	await _frames(2)
 	t.check(not m.world.decor_by_id(lever).get("on", false), "settings: back as it was after Play")
+
+
+func _towers() -> void:
+	_empty({dist = 30.0})
+	m.tools.pick(Kind.TOWER, "tower6")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.pieces.size() == 12 and m.world.pieces[1].size.y == 3, "tower: one click builds a ring")
+	var front := Vector3(0, 1.5, 3)
+	await _click(front)
+	t.check(m.world.pieces.size() == 24 and RoundTower.centre_of(m.world.pieces[24]).is_equal_approx(Vector3(0, 3, 0)),
+			"tower: a click on it adds a storey")
+	m.tools.pick(Kind.TOWER, "Door")
+	await _click(front)
+	t.check(m.world.pieces[1].def_id == "round6Door", "tower: a door where the wall was clicked")
+	m.pawn.put(Vector3(0, 0, 5))
+	m.player.toggle()
+	m.camera.yaw = 0  # looking along -z
+	m.camera.look()
+	m.player.position = Vector3(0, 0.55, 2.6)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(60)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.z < 1.5, "tower: the player walks in through the door (%.1f)" % m.player.position.z)
+	await _key(KEY_ESCAPE)
+	m.tools.pick(Kind.TOWER, "Door")
+	await _click(front)
+	t.check(m.world.pieces[1].def_id == "round6", "tower: another click closes it")
+	m.tools.pick(Kind.TOWER, "corner4")
+	await _key(KEY_R)
+	m.tools.yaw_steps = 6
+	await _click(Vector3(7, 0, 0))
+	t.check(m.world.pieces.size() == 27 and absf(m.world.pieces[25].yaw - PI / 2) < 1e-4, "tower: a round corner, turned")
+
+
+func _counterweight() -> void:
+	_empty({dist = 24.0})
+	m.ui.tab = "Build"
+	m.ui.group["Build"] = "Castle"
+	t.check(m.ui._tools().any(func(tool: Array) -> bool: return tool[1] == "grate"), "grate: is with the castle pieces")
+	m.tools.pick(Kind.PIECE, "grate")
+	await _click(Vector3(6, 0, 0))
+	t.check(m.world.pieces.size() == 1 and m.world.pieces[1].def_id == "grate", "grate: placed with a click")
+	var post := []
+	for y in 12:
+		post.append(NodeKey.cell(0, y, 0))
+	m.world.place(post, "stone")
+	m.changed()
+	m.ui.tab = "Machines"
+	m.tools.pick(Kind.PART, "mech_hanging_weight")
+	await _click(Vector3(0.25, 5.25, 0.5))
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_hanging_weight", "weight: hung on a wall")
+	var weight: Movers.Mover = m.machines.movers.movers[0]
+	await _hold(KEY_H, true)
+	await _frames(3)
+	t.check(m.machines.demo.visible, "weight: has a demo")
+	await _hold(KEY_H, false)
+	m.tools.pick(Kind.USE, "use")
+	await _click(weight.shape.centre)
+	await _frames(120)
+	t.check(weight.pos > 0.4 and weight.reach > 3.5, "weight: Use lets it go (%.2f of %.2f)" % [weight.pos, weight.reach])
+
+
+func _braces() -> void:
+	_empty({dist = 24.0})
+	m.world.place(Scenes._block_keys(Vector3i(-8, 0, -1), Vector3i(8, 14, 0)), "stone")
+	m.world.place(Scenes._block_keys(Vector3i(8, 0, 9), Vector3i(9, 4, 10)), "stone")
+	m.changed()
+	m.camera.pitch = 0.5
+	m.camera.look()
+	m.tools.pick(Kind.PIECE, "buttress")
+	await _click(Vector3(-2, 3.1, 0))
+	var p := m.world.pieces[1]
+	t.check(p.size.y == 3 and p.box.position.is_equal_approx(Vector3(-2.5, 0, 0)) and absf(p.box.end.z - 1.5) < 0.01, "buttress: from the floor to the click, its back to the wall %s" % p.box)
+	m.tools.pick(Kind.PIECE, "arch4")
+	await _click(Vector3(1.2, 5.1, 0))
+	p = m.world.pieces[2]
+	t.check(p.box.is_equal_approx(AABB(Vector3(1, 2, 0), Vector3(0.5, 3, 4))) and (p.at * Vector3(2, 0, 0)).z < 0.01, "arch: its top meets the wall at the click %s" % p.box)
+	m.tools.yaw_steps = 6
+	await _click(Vector3(4.25, 2, 4.75))
+	p = m.world.pieces[3]
+	t.check(absf(p.box.position.y - 2) < 0.01 and absf(p.box.end.z - 5) < 0.01 and absf(p.box.position.x - 4) < 0.01, "arch: or its foot stands on a pier %s" % p.box)
+
+
+func _rooftops() -> void:
+	_empty({dist = 24.0})
+	m.world.place(BuilderOps.room_keys(-8, -6, 8, 6, 0, 6, false), "stone")
+	m.world.place_roof(RoofDef.make(false, Rect2(-4, -3, 8, 6), 3, 45, "x"))
+	m.changed()
+	var roof: RoofDef = m.world.roof_defs()[0]
+	var on := func(x: float, z: float) -> Vector3: return Vector3(x, roof.top_at(x, z), z)
+	m.tools.mat = "tile"
+	m.tools.pick(Kind.PIECE, "dormer45")
+	await _click(on.call(-1.5, 2.5))
+	t.check(m.world.pieces.size() == 1 and m.world.pieces[1].def_id == "dormer45" and m.world.pieces[1].yaw == 0, "dormer: placed on a slope")
+	await _click(on.call(1.5, 0.5))
+	t.check(m.world.pieces.size() == 1, "dormer: not right under the ridge")
+	m.tools.pick(Kind.PIECE, "chimney")
+	await _click(on.call(1.5, 1))
+	t.check(m.world.pieces.size() == 2, "chimney: placed on a slope")
+	m.world.place_round(RoundTower.tower(4, "stone", Vector3(8, 0, 0), 3, true))
+	m.changed()
+	m.tools.pick(Kind.PIECE, "spire4")
+	await _click(Vector3(8, 1.5, 2))
+	var top: BuildWorld.PieceNode = m.world.pieces.values()[-1]
+	t.check(top.def_id == "spire4" and absf(top.box.position.y - 3) < 0.01, "spire: a click on a round tower puts it on top")
 
 
 func _stretches() -> void:
@@ -1193,6 +1303,33 @@ func _wires() -> void:
 	await _key(KEY_Z, true)
 	await _key(KEY_Z, true)
 	t.check(m.world.decor.size() == 5, "wire: a drag is one undo step")
+
+
+func _fortress() -> void:
+	m.open_scene("fortress")
+	await _frames(20)
+	var of := func(type: String) -> Movers.Mover:
+		return m.machines.movers.movers.filter(func(p: Movers.Mover) -> bool: return p.shape.type == type)[0]
+	var ids := func(type: String) -> Array:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type).map(func(d: Dictionary) -> int: return d.id)
+	await _frames(60)
+	t.check(of.call("mech_bridge").pos == 0 and of.call("mech_piston").pos == 0, "fortress: bridge down and gate shut at first")
+	var cranks: Array = ids.call("mech_crank")
+	m.machines.use(ids.call("mech_hanging_weight")[0])
+	await _frames(800)
+	t.check(of.call("mech_bridge").pos == 1, "fortress: the stone raises the bridge (%.2f)" % of.call("mech_bridge").pos)
+	for i in 3:
+		m.machines.use(cranks[0])
+		await _frames(250)
+	t.check(of.call("mech_bridge").pos == 0, "fortress: the crank lowers it (%.2f)" % of.call("mech_bridge").pos)
+	for i in 5:
+		m.machines.use(cranks[1])
+		await _frames(250)
+	t.check(of.call("mech_piston").pos == 3, "fortress: the lower crank opens the grate (%.2f)" % of.call("mech_piston").pos)
+	for i in 5:
+		m.machines.use(cranks[2])
+		await _frames(250)
+	t.check(of.call("mech_piston").pos == 0, "fortress: the upper crank shuts it (%.2f)" % of.call("mech_piston").pos)
 
 
 func _hovers() -> void:
