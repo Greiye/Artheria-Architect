@@ -232,7 +232,7 @@ static func _fortress(w: BuildWorld) -> void:
 	put.call("shaft", 4, 9, 17, X)
 	put.call("weight", 5, 9, 17, X)
 	put.call("shaft", 6, 9, 17, X)
-	put.call("crank", 7, 9, 17, X)
+	w.set_decor_field(put.call("crank", 7, 9, 17, X), "inv", true)  # lowers the bridge, winds up the stone
 
 	# The gate at the back. The lower crank opens the grate, the upper one faces the other way and shuts it.
 	w.carve(_block_keys(Vector3i(6, 1, -20), Vector3i(12, 7, -18)))

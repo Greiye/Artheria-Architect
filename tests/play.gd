@@ -1290,6 +1290,10 @@ func _fortress() -> void:
 	m.machines.use(ids.call("mech_weight")[0])
 	await _frames(800)
 	t.check(of.call("mech_bridge").pos == 1, "fortress: the stone raises the bridge (%.2f)" % of.call("mech_bridge").pos)
+	for i in 3:
+		m.machines.use(cranks[0])
+		await _frames(250)
+	t.check(of.call("mech_bridge").pos == 0, "fortress: the crank lowers it (%.2f)" % of.call("mech_bridge").pos)
 	for i in 5:
 		m.machines.use(cranks[1])
 		await _frames(250)
