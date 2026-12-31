@@ -54,6 +54,7 @@ const EXAMPLES := {
 	"traps": "Trap hall: a corridor to walk in Play",
 	"works": "Machine hall: blades, a crusher and a boulder on one windmill",
 	"vault": "Vault: a shock floor and turrets, with a relay to cut the power",
+	"arcane": "Mana vault: a crank fills a crystal, and a glyph plate looses it on a shock floor",
 	"pools": "Pools: water, lava and acid",
 	"castle": "Castle: a gate and drawbridge that shut at night, and a lift up the tower",
 	"cranes": "Crane yard: workers turn a crane and a mill",
@@ -624,8 +625,8 @@ func _machine_tools() -> Array:
 ## Where a part is listed: one group of Machines, and maybe one of Power.
 static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[String]:
 	const POWER := {
-		"mech_dynamo": "Supply", "elec_battery": "Supply", "mech_windmill": "Supply", "mech_hub": "Supply", "mech_sail": "Supply", "mech_water_wheel": "Supply", "mech_large_water_wheel": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply", "mech_worker": "Supply", "mech_engine": "Supply", "steam_boiler": "Supply", "steam_firebox": "Supply",
-		"elec_relay": "Switches", "logic_lever": "Switches", "logic_button": "Switches", "logic_night": "Switches", "logic_plate": "Switches",
+		"mech_dynamo": "Supply", "elec_battery": "Supply", "elec_crystal": "Supply", "mech_windmill": "Supply", "mech_hub": "Supply", "mech_sail": "Supply", "mech_water_wheel": "Supply", "mech_large_water_wheel": "Supply", "mech_treadwheel": "Supply", "mech_crank": "Supply", "mech_worker": "Supply", "mech_engine": "Supply", "steam_boiler": "Supply", "steam_firebox": "Supply",
+		"elec_relay": "Switches", "logic_lever": "Switches", "logic_button": "Switches", "logic_night": "Switches", "logic_plate": "Switches", "logic_glyph": "Switches",
 		"trap_shock": "Devices", "trap_turret": "Devices", "elec_insulator": "Wiring",
 	}
 	var groups: Array[String] = [_machine_group(id, kind)]

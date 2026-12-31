@@ -1,4 +1,4 @@
-## How electrical parts look and move: cables, battery gauges, lamps that burn while
+## How electrical parts look and move: cables, battery gauges, crystals that glow, lamps that burn while
 ## there is power, sparks on shock floors, and turrets that aim and shoot.
 class_name ElectricView
 extends Node3D
@@ -12,6 +12,7 @@ var works: MachineWorks
 var _parts: Dictionary[int, String] = {}
 var _lamps: Dictionary[int, MeshInstance3D] = {}
 var _gauges: Dictionary[int, MeshInstance3D] = {}
+var _crystals: Dictionary[int, MeshInstance3D] = {}
 var _sparks: Dictionary[int, MeshInstance3D] = {}
 var _zones: Dictionary[int, AABB] = {}
 var _turrets: Dictionary[int, Turret] = {}
@@ -20,6 +21,13 @@ var _cables := MultiMeshInstance3D.new()
 var _shown := -1
 var _flicker := 0.0
 
+## Shards of a mana crystal: size, foot, lean in degrees about x and z.
+const SHARDS := [
+	[Vector3(0.17, 0.68, 0.17), Vector3(0, 0.2, 0), 0, 0],
+	[Vector3(0.11, 0.42, 0.11), Vector3(0.08, 0.2, 0.05), 8, -22], [Vector3(0.12, 0.5, 0.12), Vector3(-0.08, 0.2, 0.03), 5, 18],
+	[Vector3(0.1, 0.34, 0.1), Vector3(0.02, 0.2, -0.1), -24, 4], [Vector3(0.09, 0.28, 0.09), Vector3(-0.02, 0.2, 0.12), 24, 6],
+]
+static var _shards: ArrayMesh
 static var _spark_meshes: Array[ArrayMesh] = []
 
 
@@ -41,7 +49,7 @@ func _init(p_works: MachineWorks) -> void:
 
 
 func clear() -> void:
-	for known: Dictionary in [_parts, _lamps, _gauges, _sparks, _zones, _turrets, _heads]:
+	for known: Dictionary in [_parts, _lamps, _gauges, _crystals, _sparks, _zones, _turrets, _heads]:
 		known.clear()
 	_shown = -1
 
@@ -69,6 +77,11 @@ func build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary)
 				"ceiling":
 					for x: float in [-0.2, 0.2]:
 						_block(root, Vector3(0.05, s.y, s.z + 0.03), Vector3(x, s.y / 2, 0), MachineWorks.IRON)
+		"elec_crystal":
+			_block(root, Vector3(s.x, 0.12, s.z), Vector3(0, 0.06, 0), MachineWorks.SLATE)
+			_block(root, Vector3(s.x * 0.75, 0.1, s.z * 0.75), Vector3(0, 0.17, 0), MachineWorks.SLATE.darkened(0.4), Surfaces.Tile.GRIT)
+			_crystals[id] = MachineWorks._glowing(root, _shard_mesh())
+			lamp = Vector3(0, 0.06, s.z / 2 + 0.01)
 		"elec_relay":
 			_block(root, s, Vector3(0, s.y / 2, 0), MachineWorks.SLATE)
 			_block(root, Vector3(0.22, 0.22, 0.03), Vector3(0, s.y * 0.45, s.z / 2), COPPER.lightened(0.4), Surfaces.Tile.BOLT)
@@ -108,6 +121,16 @@ func build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary)
 			lamp = Vector3(0, 0.08, s.z / 2 + 0.01) if MachineCatalog.face_of(d) != "wall" \
 					else Vector3(0, Turret.MUZZLE + 0.08, 0.09 - s.z / 2)
 	_lamps[id] = _block(root, Vector3(0.07, 0.05, 0.03), lamp, MachineWorks.IRON)
+
+
+static func _shard_mesh() -> ArrayMesh:
+	if _shards == null:
+		var rows := []
+		for shard: Array in SHARDS:
+			var turn := Basis.from_euler(Vector3(deg_to_rad(shard[2]), 0, deg_to_rad(shard[3]))) * Basis(Vector3.UP, PI / 4)
+			rows.append([shard[0], Transform3D(turn, shard[1] + turn.y * shard[0].y / 2)])
+		_shards = MachineWorks._boxes(rows)
+	return _shards
 
 
 ## Every cable as a few straight bits of a sagging line.
@@ -175,6 +198,10 @@ func refresh(delta: float) -> void:
 		if absf(_gauges[id].scale.y - full) > 0.005:
 			_gauges[id].scale.y = full
 			_gauges[id].position.y = 0.07 + 0.18 * full
+	for id in _crystals:
+		var glow := MachineWorks.glow(sim.fullness(id))
+		if _crystals[id].material_override != glow:
+			_crystals[id].material_override = glow
 	_flicker += delta
 	var next := _flicker > 0.07
 	if next:

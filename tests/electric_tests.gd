@@ -7,6 +7,7 @@ const State := ElectricSim.State
 static func run(t: TestRun) -> void:
 	_network(t)
 	_battery(t)
+	_crystal(t)
 	_relay(t)
 	_links(t)
 	_turret(t)
@@ -83,6 +84,73 @@ static func _battery(t: TestRun) -> void:
 	t.check(absf(s.fullness(battery) - 0.366) < 0.01, "battery: keeps its charge across an edit")
 	_run_for(s, 30)
 	t.check(not s.live(shock) and s.fullness(battery) == 0, "battery: runs dry")
+
+
+static func _crystal(t: TestRun) -> void:
+	var w := BuildWorld.new()
+	var c := Vector3(0.25, 4.25, 0.25)
+	w.place_decor(RotationParts.json("mech_windmill", c, Vector3.LEFT))
+	var dynamo := w.place_decor(RotationParts.json("mech_dynamo", c + Vector3.RIGHT, Vector3.RIGHT))
+	var crystal := _add(w, "elec_crystal", 2)
+	var shock := _add(w, "trap_shock", 2)
+	var glyph := _add(w, "logic_glyph", 2)
+	t.check(w.cycle_link(dynamo, crystal) == "cable" and w.cycle_link(glyph, crystal) == "", "crystal: a cable for power, a link for its signal")
+	var turning := RotationSim.new(w.decor)
+	var logic := LogicSim.new(w)
+	var s := ElectricSim.new(w.decor, w.links)
+	t.check(s.fullness(crystal) == 0, "crystal: starts empty")
+	_run_for(s, 6.25, turning, logic)
+	t.check(absf(s.fullness(crystal) - 0.5) < 0.02 and s.keeps(crystal), "crystal: 24 power fills half in 6.25 s (%.3f)" % s.fullness(crystal))
+	# Off the windmill, with a floor to run.
+	w.cycle_link(dynamo, crystal)
+	w.cycle_link(crystal, shock)
+	logic = LogicSim.new(w, false, logic)
+	s = ElectricSim.new(w.decor, w.links, s)
+	_run_for(s, 5, null, logic)
+	t.check(not s.live(shock) and absf(s.fullness(crystal) - 0.5) < 0.02, "crystal: keeps its power without its signal, also across an edit")
+	logic.set_pressed(glyph, true)
+	_run_for(s, 0.3, null, logic)
+	t.check(s.live(shock), "crystal: gives it on its signal")
+	_run_for(s, 18.45, null, logic)
+	logic.set_pressed(glyph, false)
+	_run_for(s, 5, null, logic)
+	t.check(not s.live(shock) and absf(s.fullness(crystal) - 0.25) < 0.02, "crystal: and stops with it (%.3f)" % s.fullness(crystal))
+	logic.set_pressed(glyph, true)
+	_run_for(s, 25, null, logic)
+	t.check(not s.live(shock) and s.fullness(crystal) == 0, "crystal: runs dry")
+	for mesh: Mesh in [ElectricView._shard_mesh(), MachineWorks._glyph_mesh()]:
+		var triangles: int = mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3
+		t.check(triangles <= 240 - 3 * 12, "crystal and glyph plate: at most 240 triangles with their base (%d)" % triangles)
+	# Beside a battery: that fills first, and neither loses what it has.
+	var both := BuildWorld.new()
+	both.place_decor(RotationParts.json("mech_windmill", c, Vector3.LEFT))
+	dynamo = both.place_decor(RotationParts.json("mech_dynamo", c + Vector3.RIGHT, Vector3.RIGHT))
+	var battery := _add(both, "elec_battery", 2)
+	crystal = _add(both, "elec_crystal", 2)
+	glyph = _add(both, "logic_glyph", 2)
+	both.cycle_link(dynamo, battery)
+	both.cycle_link(battery, crystal)
+	both.cycle_link(glyph, crystal)
+	turning = RotationSim.new(both.decor)
+	logic = LogicSim.new(both)
+	s = ElectricSim.new(both.decor, both.links)
+	s._charge[s._index[battery]] = 150.0
+	s._charge[s._index[crystal]] = 60.0
+	for net in s.nets:
+		net.gives.clear()
+		net.keeps.clear()
+	s._on[s._index[crystal]] = 0
+	s._solve()
+	_run_for(s, 5, turning, logic)
+	t.check(absf(s.fullness(battery) - 0.9) < 0.02 and absf(s.fullness(crystal) - 0.2) < 0.01, "crystal: waits for the battery")
+	_run_for(s, 5, turning, logic)
+	t.check(s.fullness(battery) > 0.999 and absf(s.fullness(crystal) - 0.5) < 0.02, "crystal: then takes what is spare (%.3f)" % s.fullness(crystal))
+	var solved := s.solves
+	_run_for(s, 3, turning, logic)
+	t.check(s.solves == solved, "crystal: filling costs no solving")
+	logic.set_pressed(glyph, true)
+	_run_for(s, 0.1, null, logic)
+	t.check(absf(s.fullness(battery) - s.fullness(crystal)) < 0.001 and s.fullness(crystal) > 0.8, "crystal: shares evenly with the battery once on")
 
 
 static func _relay(t: TestRun) -> void:

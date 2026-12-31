@@ -22,7 +22,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _rooftops, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
-			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _hovers, _castle, _fortress,
+			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _arcane, _wires, _sets_parts, _hovers, _castle, _fortress,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
 		var only := OS.get_cmdline_user_args()
@@ -110,7 +110,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "fortress", "cranes", "cistern", "steam", "hideout", "clocktower",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "arcane", "pools", "castle", "fortress", "cranes", "cistern", "steam", "hideout", "clocktower",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -1085,6 +1085,34 @@ func _vault() -> void:
 	await _key(KEY_Z, true)
 	await _frames(5)
 	t.check(m.world.links.is_empty() and not m.machines.power.live(m.world.decor[1].id), "cable: undo takes it off")
+
+
+func _arcane() -> void:
+	m.segment = 0
+	m.open_scene("arcane")
+	await _frames(5)
+	var of := func(type: String) -> int:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type)[0].id
+	var crystal: int = of.call("elec_crystal")
+	var plate: int = of.call("trap_shock")
+	var rune: MeshInstance3D = m.machines._runes[of.call("logic_glyph")]
+	for i in 4:
+		m.machines.use(of.call("mech_crank"))
+		await _frames(60)
+	await _frames(240)  # until the crank stands still
+	var full: float = m.machines.power.fullness(crystal)
+	t.check(full > 0.02 and not m.machines.power.live(plate), "arcane: the crank fills the crystal, the floor stays off (%.2f)" % full)
+	t.check(rune.material_override == MachineWorks.glow(0), "arcane: the rune is dark")
+	m.player.toggle()
+	await _frames(5)
+	m.player.position = Vector3(1.5, 0.1, 0.5)
+	await _frames(30)
+	t.check(rune.material_override == MachineWorks.glow(1), "arcane: the rune glows under the player")
+	t.check(m.machines.power.live(plate) and m.machines.power.fullness(crystal) < full, "arcane: and the crystal feeds the floor")
+	m.player.position = Vector3(-3, 0.1, 2.5)
+	await _frames(30)
+	t.check(not m.machines.power.live(plate) and rune.material_override == MachineWorks.glow(0), "arcane: stepping off stops both")
+	await _key(KEY_ESCAPE)
 
 
 func _hideout() -> void:

@@ -6,7 +6,7 @@
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|steam|hideout|towers|fortress|clocktower|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|arcane|pools|castle|temple|cranes|cistern|steam|hideout|towers|fortress|clocktower|
 ## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --trades --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
@@ -285,6 +285,8 @@ func open_scene(name: String) -> void:
 		pawn.put(Vector3(2, 0, 5))
 	elif name == "vault":
 		pawn.put(Vector3(-7, 0, 5))
+	elif name == "arcane":
+		pawn.put(Vector3(-4, 0, 3))
 	elif name == "castle":
 		pawn.put(Vector3(-7, 0, 8))
 	elif name == "cranes":
@@ -377,6 +379,13 @@ func open_scene(name: String) -> void:
 		tools.pick(BuildTools.Kind.USE, "use")
 		ui.rebuild_tools()
 		say("Press Play. The lever by the bookcase (E) slides it aside, the one by the door raises the bridge.")
+	elif name == "arcane":
+		player.start = Vector3(-3.75, 0.05, 0.5)
+		ui.tab = "Power"
+		ui.group.Power = "Supply"
+		tools.pick(BuildTools.Kind.USE, "use")
+		ui.rebuild_tools()
+		say("Click the crank a few times to fill the crystal. Then press Play and step on the glyph plate by the chest.")
 	elif name == "vault":
 		player.start = Vector3(-6, 0.05, 1)
 		ui.tab = "Power"
