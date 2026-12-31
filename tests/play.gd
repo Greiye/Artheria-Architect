@@ -21,7 +21,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
-			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _arcane, _wires, _sets_parts, _castle,
+			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _arcane, _wires, _sets_parts, _hovers, _castle,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
 		await part.call()
@@ -106,7 +106,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "arcane", "pools", "castle", "cranes", "cistern", "steam", "hideout",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "arcane", "pools", "castle", "cranes", "cistern", "steam", "hideout", "clocktower",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -1193,6 +1193,45 @@ func _wires() -> void:
 	await _key(KEY_Z, true)
 	await _key(KEY_Z, true)
 	t.check(m.world.decor.size() == 5, "wire: a drag is one undo step")
+
+
+func _hovers() -> void:
+	_empty()
+	var chair := m.world.place_decor(BuilderOps.decor_json("chair", Vector3(-2, 0, 0), 0))
+	var glass := m.world.place_decor(RotationParts.json("mech_hourglass", Vector3(1.25, 0.75, 0.25), Vector3.RIGHT))
+	m.world.set_decor_field(glass, "time", 30.0)
+	var gate := m.world.place_decor(MachineCatalog.part_json("mech_portcullis", Vector3(4, 0, 0), 0))
+	m.world.cycle_link(glass, gate)
+	m.changed()
+	var card := m.ui.hover_card
+	var said := func() -> String:
+		return "\n".join(card.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	await _move(_at(Vector3(-2, 0.4, 0)))
+	await _frames(5)
+	t.check(not card.visible, "hover: nothing while the mouse just passes")
+	await _frames(40)
+	t.check(card.visible and card.over == chair and said.call().contains("Price"), "hover: a card on a chair")
+	await _move(_at(Vector3(1.25, 0.75, 0.25)))
+	await _frames(2)
+	t.check(not card.visible, "hover: gone when the mouse leaves")
+	await _frames(40)
+	t.check(card.over == glass and said.call().contains("30") and said.call().contains("Linked to portcullis"), "hover: settings and links of a part (%s)" % said.call())
+	var room := Rect2(Vector2.ZERO, Vector2(root.size))
+	t.check(room.encloses(card.get_global_rect()) and not card.get_global_rect().intersects(m.ui.dock.get_global_rect()), "hover: on the screen, clear of the dock")
+	await _button(_at(Vector3(1.25, 0.75, 0.25)), true, MOUSE_BUTTON_RIGHT)
+	await _frames(2)
+	t.check(not card.visible, "hover: hidden while the camera turns")
+	await _button(_at(Vector3(1.25, 0.75, 0.25)), false, MOUSE_BUTTON_RIGHT)
+	await _move(m.ui.dock.get_global_rect().get_center())
+	await _frames(40)
+	t.check(not card.visible, "hover: not through the dock")
+	m.ui.tab = "Machines"
+	m.ui.group.Machines = "Clockwork"
+	m.ui.rebuild_tools()
+	await _frames(3)
+	var bell := m.ui.dock.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text.begins_with("Tower bell"))
+	t.check(bell.size() == 1 and bell[0].tooltip_text.contains("rings once a turn") and bell[0].tooltip_text.contains("budget"), "hover: the palette tells the same")
+	t.check(m.ui.dock.size.x <= 1280, "clockwork: the dock still fits")
 
 
 func _castle() -> void:

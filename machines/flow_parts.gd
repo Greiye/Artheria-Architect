@@ -15,6 +15,7 @@ const STORES := {
 	# Steam uses up what is in these. Nothing takes it out again.
 	"steam_boiler": {into = [[0.6, ["water"]]], out = [0.0, []]},
 	"steam_firebox": {into = [[0.2, ["timber"]]], out = [0.0, []]},
+	"mech_water_clock": {into = [[0.2, ["water"]]], out = [0.0, []]},
 	# Workshop turns the one into the other.
 	"mech_millstone": {into = [[0.2, ["grain"]]], out = [0.2, ["flour"]]},
 	"mech_sawmill": {into = [[0.2, ["timber"]]], out = [0.2, ["plank"]]},
@@ -22,9 +23,10 @@ const STORES := {
 	"mech_mixer": {into = [[0.2, ["flour"]], [0.2, ["water"]]], out = [0.2, ["dough"]]},
 }
 ## What some start full of when they are placed.
-const HOLDS := {"steam_boiler": "water", "steam_firebox": "timber"}
+const HOLDS := {"steam_boiler": "water", "steam_firebox": "timber", "mech_water_clock": "water"}
 const PUMP := "mech_pump"
 const HOSE := "mech_hose"
+const SLUICE := "mech_sluice"
 const DIRS: Array[Vector3i] = [Vector3i.RIGHT, Vector3i.LEFT, Vector3i.BACK, Vector3i.FORWARD, Vector3i.UP, Vector3i.DOWN]
 
 

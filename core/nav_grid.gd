@@ -80,7 +80,7 @@ func _init(world: BuildWorld, reach: Array = [], closed: Array = [], loads: Arra
 				_solids.append([solid, at, FURNITURE if def.solids.is_empty() else INSIDE])
 		elif DecorShape.type_of(d) in ["mech_millstone", "mech_sawmill", "mech_press", "mech_mixer", "mech_saw", "mech_ram", "mech_boulder",
 				"mech_worker", "mech_crane", "mech_crate", "flow_cask", "mech_water_wheel", "mech_large_water_wheel",
-				"steam_boiler", "steam_firebox", "mech_engine"]:
+				"steam_boiler", "steam_firebox", "mech_engine", "mech_hourglass", "mech_water_clock", "mech_sluice"]:
 			_solids.append([box, Transform3D.IDENTITY, FURNITURE])
 	for p: BuildWorld.PieceNode in _pieces:
 		_cover_box(p.box)

@@ -412,7 +412,7 @@ func demos() -> void:
 		for a: Dictionary in scene.parts:
 			for b: Dictionary in scene.parts:
 				if a.id < b.id and RotationParts.clash(a, b): clashes += 1
-		if type in ["mech_worker", "mech_walker", "mech_crane", "mech_engine"]: still = 0  # they take turns: see crane_tests and steam_tests
+		if type in ["mech_worker", "mech_walker", "mech_crane", "mech_engine"] or type in BuilderUi.CLOCKWORK: still = 0  # they take turns: see crane_tests, steam_tests and clock_tests
 		check(still == 0 and clashes == 0, "demo of %s: %d parts still, %d clash" % [type, still, clashes])
 
 

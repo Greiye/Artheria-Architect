@@ -26,6 +26,8 @@ const MESHES_OF := {
 	"mech_clutch": 3, "mech_gearshift": 3, "mech_blade": 4, "mech_crusher": 4, "mech_ram": 6, "mech_boulder": 3,
 	"mech_bridge": 13, "mech_lift": 7, "mech_worker": 4, "mech_walker": 3, "mech_crane": 7, "mech_crate": 1, "flow_pipe": 1,
 	"mech_sawmill": 3, "mech_press": 4, "mech_mixer": 5, "mech_speed_gauge": 3, "mech_load_gauge": 3, "steam_boiler": 3, "steam_firebox": 2, "mech_engine": 3, "mech_bearing": 3, "mech_piston": 3,
+	"mech_treadle": 2, "mech_weight": 4, "mech_bell": 2, "mech_hourglass": 6, "mech_water_clock": 3, "mech_ratchet": 3, "mech_counterweight": 2,
+	"mech_cam": 4, "mech_rod": 4, "mech_escapement": 4, "mech_governor": 3, "mech_sluice": 4,
 }
 
 ## What the points went to, by name, for the UI.
