@@ -7,6 +7,7 @@
 class_name Wires
 
 const TYPE := "elec_wire"
+const RUNE := "elec_rune"  ## the same drawn as runes; the two join each other
 const TILE := 0.5
 const THICK := 0.03
 const FACES := {"floor": Vector3.UP, "ceiling": Vector3.DOWN}  # on a wall: along the yaw
@@ -33,11 +34,11 @@ var _grid: Dictionary[Vector3i, Array] = {}
 
 
 static func is_wire(d: Variant) -> bool:
-	return PartShape.type_of(d) == TYPE
+	return PartShape.type_of(d) in [TYPE, RUNE]
 
 
 ## at: the middle of the tile on the surface it lies on.
-static func entry(at: Vector3, normal: Vector3) -> Dictionary:
+static func entry(at: Vector3, normal: Vector3, type := TYPE) -> Dictionary:
 	var face := "wall"
 	for name: String in FACES:
 		if normal.dot(FACES[name]) > 0.5:
@@ -46,7 +47,7 @@ static func entry(at: Vector3, normal: Vector3) -> Dictionary:
 	size[normal.abs().max_axis_index()] = THICK
 	var box := AABB(at + normal * THICK / 2 - size / 2, size)
 	return {
-		"type": TYPE, "r": 0, "pos": JsonText.xyz(Vector3(at.x, box.position.y, at.z)),
+		"type": type, "r": 0, "pos": JsonText.xyz(Vector3(at.x, box.position.y, at.z)),
 		"yaw": atan2(normal.x, normal.z) if face == "wall" else 0.0, "face": face, "occ": [], "host": {"cells": []},
 		"bounds": {
 			"minx": JsonText.r4(box.position.x), "maxx": JsonText.r4(box.end.x),

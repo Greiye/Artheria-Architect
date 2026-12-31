@@ -12,6 +12,7 @@ class Shop:
 	var turning: RotationSim
 	var power: ElectricSim
 	var movers: Movers
+	var clock: Clockwork
 
 	func _init(b: Blueprint, r: int) -> void:
 		var part := b.turn(r)
@@ -24,11 +25,13 @@ class Shop:
 		turning = RotationSim.new(w.decor, w.links, turning)
 		power = ElectricSim.new(w.decor, w.links, power)
 		movers = Movers.new(turning, w.decor, w.links, w, movers)
+		clock = Clockwork.new(turning, w.decor, null, w, clock)
 
 	func run(seconds: float) -> void:
 		for i in roundi(seconds * 60):
 			turning.update(1 / 60.0, logic)
 			movers.update(1 / 60.0, [], logic)
+			clock.update(1 / 60.0, [], [], logic)
 			logic.update(1 / 60.0)
 			power.update(1 / 60.0, turning, logic)
 
@@ -41,8 +44,8 @@ class Shop:
 
 	func use(type: String, i := 0) -> void:
 		var id := of(type)[i]
-		if not logic.use(id):
-			turning.use(id)
+		if not logic.use(id) and not turning.use(id):
+			clock.use(id)
 
 	func rpm(type: String) -> float:
 		return absf(turning.rpm[turning.first[turning._index[of(type)[0]]]])
@@ -192,8 +195,8 @@ static func _counterweight_bridge(s: Shop) -> String:
 	s.run(1)
 	if up.call() != 0:
 		return "up before the stone drops"
-	s.use("mech_hanging_weight")
-	s.run(13)
+	s.use("mech_weight")
+	s.run(16)
 	if up.call() != 1:
 		return "the stone only raises it to %.2f" % up.call()
 	for i in 2:
@@ -201,8 +204,8 @@ static func _counterweight_bridge(s: Shop) -> String:
 		s.run(5)
 	if up.call() != 0:
 		return "the crank leaves it at %.2f" % up.call()
-	s.use("mech_hanging_weight")
-	s.run(13)
+	s.use("mech_weight")
+	s.run(16)
 	return "" if up.call() == 1 else "the stone was not wound up"
 
 

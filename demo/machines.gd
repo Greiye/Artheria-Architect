@@ -479,7 +479,7 @@ func state_of(id: int) -> String:
 
 func _describe_wire(id: int) -> String:
 	var run := wires.run_of[id]
-	var text := "Wire, %.1f m." % (run.tiles.size() * Wires.TILE)
+	var text := "%s, %.1f m." % [_def(id).name, run.tiles.size() * Wires.TILE]
 	var net := power.net_of(id)
 	if net.supply > 0 or net.room > 0 or net.demand > 0:
 		text += " Power: makes %d, uses %d%s." % [roundi(net.supply), roundi(net.demand),
@@ -709,7 +709,7 @@ func use_text(id: int) -> String:
 		Part.CHEST: return "Close chest" if sim.signal_of(id) else "Open chest"
 	match turning.kind_of(id):
 		RotationParts.Kind.HOURGLASS: return "Turn hourglass over"
-		RotationParts.Kind.WEIGHT: return "Let weight drop"
+		RotationParts.Kind.WEIGHT: return "Stop weight" if clock.find(id).falling else "Let weight drop"
 		RotationParts.Kind.WATER_CLOCK: return "Fill water clock"
 	return "Turn %s" % def.name.to_lower()
 

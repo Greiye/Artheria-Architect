@@ -41,7 +41,7 @@ class Rig:
 
 
 static func run(t: TestRun) -> void:
-	for part: Callable in [_treadle, _weight, _bell, _hourglass, _water_clock, _ratchet, _counterweight, _cam, _rod,
+	for part: Callable in [_treadle, _weight, _weight_by_hand, _balance, _bell, _hourglass, _water_clock, _ratchet, _counterweight, _cam, _rod,
 			_escapement, _governor, _block, _sluice, _placing, _looks, _demos, _tower, _tells]:
 		var r := Rig.new()
 		part.call(t, r)
@@ -106,6 +106,57 @@ static func _weight(t: TestRun, r: Rig) -> void:
 	r.works.clock.end_round(r.works.movers)
 	r.run(1)
 	t.check(r.piece(weight).pos == 0 and r.rpm(shaft) == 0, "weight: wound up again after a round")
+
+
+static func _weight_by_hand(t: TestRun, r: Rig) -> void:
+	var crank := r.put("mech_crank", Vector3(-1, 10, 0), -X)
+	var weight := r.put("mech_weight", Vector3(0, 10, 0), X, {"rise": 8.0})
+	r.start()
+	r.works.use(weight)
+	r.run(6)
+	var p := r.piece(weight)
+	t.check(absf(p.pos - 1.6) < 0.02 and r.rpm(weight) == 16, "weight: turns its shaft 16 times a minute, a metre a turn (%.2f)" % p.pos)
+	r.works.use(weight)
+	r.run(2)
+	t.check(absf(p.pos - 1.6) < 0.04 and r.rpm(weight) == 0, "weight: used again, it stops")
+	r.feet = [Vector3(0.25, 0, 0.25)]
+	r.works.use(weight)
+	r.run(12)
+	t.check(p.held and p.pos > 2 and p.pos < 3 and r.rpm(weight) == 0, "weight: stops above someone's head (%.2f)" % p.pos)
+	r.feet = [Vector3(1.5, 0, 0.25)]
+	r.run(12)
+	t.check(p.pos == p.reach and r.rpm(weight) == 0 and not p.falling, "weight: goes on when they have left, and lands")
+	r.works.use(crank)
+	r.run(6)
+	t.check(absf(p.pos - (p.reach - 1.6)) < 0.05, "weight: a crank winds it up, and it stays there (%.2f)" % p.pos)
+	r.works.use(weight)
+	r.works.use(crank)
+	var low := p.pos
+	r.run(2)
+	t.check(p.pos < low and r.rpm(weight) == -24, "weight: a crank that turns against it wins (%.2f, %s)" % [p.pos, r.rpm(weight)])
+	var save := r.w.serialize()
+	for d: Dictionary in save.decor:
+		if d.type == "mech_weight":
+			d.type = "mech_hanging_weight"
+			d.erase("rise")
+	var copy := BuildWorld.new()
+	copy.load_save(save)
+	t.check(copy.decor[1].type == "mech_weight" and Clockwork.fall_of(copy.decor[1]) == 8, "weight: a saved hanging counterweight loads as one")
+
+
+static func _balance(t: TestRun, r: Rig) -> void:
+	var crank := r.put("mech_crank", Vector3(-1, 10, 0), -X)
+	var between := r.put("mech_shaft", Vector3(0, 10, 0))
+	var bridge := r.put("mech_bridge", Vector3(1, 10, 0))
+	for balanced: bool in [false, true]:
+		if balanced:
+			r.w.remove_decor(between)
+			r.put("mech_weight", Vector3(0, 10, 0))
+		r.start()
+		r.run(5)
+		r.works.use(crank)
+		r.run(0.1)
+		t.check((r.rpm(bridge) != 0) == balanced, "weight: a crank turns a bridge %s" % ("with one" if balanced else "not without one"))
 
 
 static func _bell(t: TestRun, r: Rig) -> void:

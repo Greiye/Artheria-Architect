@@ -7,6 +7,7 @@ static func run(t: TestRun) -> void:
 	_power(t)
 	_signals(t)
 	_keeps(t)
+	_rune_line(t)
 	_scale(t)
 
 
@@ -112,6 +113,39 @@ static func _keeps(t: TestRun) -> void:
 	for i in 90:
 		works.step(1 / 30.0, [], [])
 	t.check(works.sim.openness(door) == 1, "wire: works in the exported file")
+	works.free()
+
+
+static func _rune_line(t: TestRun) -> void:
+	var w := BuildWorld.new()
+	var battery := w.place_decor(MachineCatalog.part_json("elec_battery", Vector3(0.25, 0, 0.25), 0))
+	var shock := w.place_decor(MachineCatalog.part_json("trap_shock", Vector3(4, 0, 0.5), 0))
+	var lever := w.place_decor(MachineCatalog.part_json("logic_lever", Vector3(1.75, 0, 0.6), 0))
+	var door := w.place_decor(MachineCatalog.part_json("mech_door", Vector3(3, 0, 0.55), 0))
+	_lay(w, 1, 2)
+	for x in range(3, 7):
+		w.place_all_decor([Wires.entry(Vector3(x * 0.5 + 0.25, 0, 0.25), Vector3.UP, Wires.RUNE)])
+	var works := MachineWorks.new()
+	works.set_up(w)
+	works.use(lever)
+	for i in 60:
+		works.step(1 / 30.0, [], [])
+	t.check(_runs(w) == 1 and works.power.live(shock) and works.power.net_of(battery) == works.power.net_of(shock), "rune line: joins wire and carries power")
+	t.check(works.sim.openness(door) == 1, "rune line: carries a signal")
+	var view := works.wire_view
+	var line := range(view._tile_of.size()).filter(func(i: int) -> bool: return view._runes.has(view._tile_of[i]))
+	t.check(view._runes.size() == 4 and line.all(func(i: int) -> bool: return is_equal_approx(view._at[i].basis.x.length(), WireView.STROKE)),
+			"rune line: one thin line with its strokes")
+	var straight: int = w.decor[-2].id
+	w.place_all_decor([Wires.entry(Vector3(8.25, 0, 8.25), Vector3.UP, Wires.RUNE)])
+	var lone: int = w.decor[-1].id
+	works.set_up(w)
+	view = works.wire_view
+	t.check(view._through(straight, works.wires.boxes[straight].get_center(), Vector3.UP) == Vector3.RIGHT
+			and view._through(lone, works.wires.boxes[lone].get_center(), Vector3.UP) == Vector3.ZERO, "rune line: the strokes follow the line, a knot stands where it has no way")
+	var copy := BuildWorld.new()
+	copy.load_save(JsonText.parse(JsonText.stringify(w.serialize())))
+	t.check(TestRun.canon(copy.serialize()) == TestRun.canon(w.serialize()), "rune line: saved")
 	works.free()
 
 

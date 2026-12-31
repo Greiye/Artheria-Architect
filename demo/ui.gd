@@ -662,7 +662,7 @@ func _tools(of := tab, part: String = group.get(of, "")) -> Array:
 			tools = _machine_tools(of, part)
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				if id in [Wires.TYPE, "mech_walker"] or not part in _machine_groups(id, def.kind):
+				if id in [Wires.TYPE, Wires.RUNE, "mech_walker"] or not part in _machine_groups(id, def.kind):
 					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Hold H for a demo." if id == "mech_sail" else " Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
@@ -701,6 +701,7 @@ func _tools(of := tab, part: String = group.get(of, "")) -> Array:
 ## Use, Link and Adjust, with Wire where it belongs.
 func _machine_tools(of: String, part: String) -> Array:
 	var wire := [Kind.WIRE, "wire", "Wire", MachineCatalog.parts[Wires.TYPE].hint + " Shift takes it up."]
+	var runes := [Kind.WIRE, "rune", "Rune line", MachineCatalog.parts[Wires.RUNE].hint + " Shift takes it up."]
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope, which can go over pulley blocks. Gates join a wire this way: gate to wire, or wire to gate."],
@@ -709,9 +710,11 @@ func _machine_tools(of: String, part: String) -> Array:
 	if part in ["Moving", "Clockwork"]:
 		tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
 	if of == "Power" and part == "Wiring":
+		tools.push_front(runes)
 		tools.push_front(wire)
 	elif part in ["Signals", "Switches"]:
 		tools.append(wire)
+		tools.append(runes)
 	return tools
 
 
@@ -741,7 +744,7 @@ static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
 			MachineCatalog.Kind.TRAPDOOR] or id == "logic_hidden_plate":
 		return "Traps"
 	if kind in [MachineCatalog.Kind.DOOR, MachineCatalog.Kind.PORTCULLIS] or id in ["mech_winch", "mech_bridge", "mech_lift", "mech_crane", "mech_crate",
-			"mech_bearing", "mech_piston", "mech_hanging_weight"]:
+			"mech_bearing", "mech_piston"]:
 		return "Moving"
 	if id == "mech_sail" or RotationParts.is_part(id) and RotationParts.is_source(RotationParts.PARTS[id].kind):
 		return "Sources"

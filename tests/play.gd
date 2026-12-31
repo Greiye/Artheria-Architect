@@ -533,10 +533,10 @@ func _counterweight() -> void:
 	m.world.place(post, "stone")
 	m.changed()
 	m.ui.tab = "Machines"
-	m.tools.pick(Kind.PART, "mech_hanging_weight")
+	m.tools.pick(Kind.PART, "mech_weight")
 	await _click(Vector3(0.25, 5.25, 0.5))
-	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_hanging_weight", "weight: hung on a wall")
-	var weight: Movers.Mover = m.machines.movers.movers[0]
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_weight", "weight: hung on a wall")
+	var weight: Clockwork.Piece = m.machines.clock.pieces[0]
 	await _hold(KEY_H, true)
 	await _frames(3)
 	t.check(m.machines.demo.visible, "weight: has a demo")
@@ -1215,6 +1215,8 @@ func _arcane() -> void:
 	await _frames(5)
 	m.player.position = Vector3(1.5, 0.1, 0.5)
 	await _frames(30)
+	var line: int = of.call(Wires.RUNE)
+	t.check(m.machines.wire_view.is_lit(line, m.machines.power, m.machines.sim), "arcane: the rune line glows")
 	t.check(rune.material_override == MachineWorks.glow(1), "arcane: the rune glows under the player")
 	t.check(m.machines.power.live(plate) and m.machines.power.fullness(crystal) < full, "arcane: and the crystal feeds the floor")
 	m.player.position = Vector3(-3, 0.1, 2.5)
@@ -1411,6 +1413,12 @@ func _wires() -> void:
 	await _key(KEY_Z, true)
 	await _key(KEY_Z, true)
 	t.check(m.world.decor.size() == 5, "wire: a drag is one undo step")
+	m.tools.pick(Kind.WIRE, "rune")
+	await _drag(Vector3(-3.25, 0, -1.7), Vector3(1.75, 0, -0.2))
+	t.check(m.world.decor.size() == 5 + 11 + 3 and m.world.decor[-1].type == Wires.RUNE and m.ui.hint.text.contains("rune line"), "rune line: dragged like wire")
+	m.tools.pick(Kind.USE, "use")
+	await _frames(60)
+	t.check(m.machines.sim.openness(2) == 1, "rune line: and opens the door, through the wire on the wall")
 
 
 func _fortress() -> void:
@@ -1423,7 +1431,7 @@ func _fortress() -> void:
 	await _frames(60)
 	t.check(of.call("mech_bridge").pos == 0 and of.call("mech_piston").pos == 0, "fortress: bridge down and gate shut at first")
 	var cranks: Array = ids.call("mech_crank")
-	m.machines.use(ids.call("mech_hanging_weight")[0])
+	m.machines.use(ids.call("mech_weight")[0])
 	await _frames(800)
 	t.check(of.call("mech_bridge").pos == 1, "fortress: the stone raises the bridge (%.2f)" % of.call("mech_bridge").pos)
 	for i in 3:

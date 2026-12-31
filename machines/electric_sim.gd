@@ -17,7 +17,7 @@ const CRYSTAL := "elec_crystal"  ## stores as much as a battery, gives only whil
 
 ## power: what a part draws while it is switched on.
 const PARTS := {
-	"mech_dynamo": {}, "elec_battery": {}, CRYSTAL: {}, "elec_relay": {}, "elec_insulator": {}, "elec_wire": {},
+	"mech_dynamo": {}, "elec_battery": {}, CRYSTAL: {}, "elec_relay": {}, "elec_insulator": {}, "elec_wire": {}, "elec_rune": {},
 	"trap_shock": {power = 4.0}, "trap_turret": {power = 4.0},
 }
 

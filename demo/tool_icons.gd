@@ -8,6 +8,7 @@ const DROP := '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'
 const SHAPES := {
 	"use": '<path d="M7 3h10v18H7z"/><path d="M10 7h4v5h-4z"/>',
 	"wire": '<path d="M3 18c6 0 3-12 9-12s3 12 9 12"/><circle cx="3" cy="18" r="1"/><circle cx="21" cy="18" r="1"/>',
+	"rune": '<path d="M3 17h18"/><path d="M6 14l3-6M13 14l3-6M9 17v-3M16 17v-3"/>',
 	"link": '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="7" r="3"/><path d="m7.5 15.200 9-6.400"/>',
 	"adjust": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 	"attach": '<path d="M3 13h8v8H3z"/><path d="M13 3h8v8h-8z"/><path d="m9 15 6-6"/>',
