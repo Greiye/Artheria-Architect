@@ -88,7 +88,7 @@ func _init(decor: Array, links: Array = [], previous: RotationSim = null, site: 
 		_power.append(RotationParts.drive_of(d, "power"))
 		_drive.append(NaturalPower.drive(site, id, s, _reverse[part] == 1))
 		var hand := RotationParts.waits_when_linked(s.kind)
-		if (hand or s.kind == RotationParts.Kind.WEIGHT) and links.any(func(l: MachineSite.LogicLink) -> bool: return l.to == id and l.port == ""): _linked[part] = true
+		if (hand or s.kind == RotationParts.Kind.HANGING_WEIGHT) and links.any(func(l: MachineSite.LogicLink) -> bool: return l.to == id and l.port == ""): _linked[part] = true
 		var on := NaturalPower.is_natural(s.kind) or hand and not _linked.has(part)
 		var was: int = previous._index.get(id, -1) if previous else -1
 		if was >= 0 and previous.shapes[was].kind != s.kind: was = -1
@@ -268,7 +268,7 @@ func _solve(group: PackedInt32Array) -> void:
 			if drive != 0.0 and signf(want) != signf(drive): _jam(net, "fight", r)
 			if absf(want) > absf(drive): drive = want
 			net.power += _given(part_of[r])
-		var weights := Array(members).filter(func(r: int) -> bool: return shapes[part_of[r]].kind == RotationParts.Kind.WEIGHT)
+		var weights := Array(members).filter(func(r: int) -> bool: return shapes[part_of[r]].kind == RotationParts.Kind.HANGING_WEIGHT)
 		var alone := drive == 0.0
 		for r: int in weights:
 			var want: float = _dropping(r) / ratio[r]
@@ -300,7 +300,7 @@ func _jam(net: Net, why: String, rotor: int) -> void:
 func _asked(rotor: int) -> float:
 	var part := part_of[rotor]
 	var s := shapes[part]
-	if not (_on[part] and RotationParts.is_source(s.kind)) or s.kind == RotationParts.Kind.WEIGHT: return 0.0
+	if not (_on[part] and RotationParts.is_source(s.kind)) or s.kind == RotationParts.Kind.HANGING_WEIGHT: return 0.0
 	if s.kind == RotationParts.Kind.HUB and s.sails.is_empty(): return 0.0
 	return _speed[part] * _drive[part] * s.dir[s.axis] * (-1.0 if _reverse[part] else 1.0)
 
@@ -393,7 +393,7 @@ func update(dt: float, logic: Object = null) -> void:
 		for part in _controls:
 			var kind := shapes[part].kind
 			var hand := RotationParts.waits_when_linked(kind)
-			if kind == RotationParts.Kind.WEIGHT and not _linked.has(part): continue  # let go by hand
+			if kind == RotationParts.Kind.HANGING_WEIGHT and not _linked.has(part): continue  # let go by hand
 			_run(part, hand and not _linked.has(part) or logic.signal_of(ids[part]))
 		_walk()
 	_solve_dirty()
@@ -426,7 +426,7 @@ func _run(part: int, on: bool) -> void:
 ## Turn a crank, or let a counterweight go or stop it. False for anything else.
 func use(id: int) -> bool:
 	var part: int = _index.get(id, -1)
-	if part >= 0 and shapes[part].kind == RotationParts.Kind.WEIGHT and not _linked.has(part):
+	if part >= 0 and shapes[part].kind == RotationParts.Kind.HANGING_WEIGHT and not _linked.has(part):
 		_run(part, _on[part] == 0)
 		return true
 	if part < 0 or shapes[part].kind != RotationParts.Kind.CRANK: return false
@@ -490,7 +490,7 @@ func describe(id: int) -> String:
 		return "%s: %s." % [title, "walking" if _on[part] else "resting until the signal comes"]
 	if shapes[part].kind == RotationParts.Kind.ENGINE and not _on[part]:
 		return "%s: shut off until the signal comes." % title
-	if shapes[part].kind == RotationParts.Kind.WEIGHT and net.state == State.OK and speed_of(id) == 0.0:
+	if shapes[part].kind == RotationParts.Kind.HANGING_WEIGHT and net.state == State.OK and speed_of(id) == 0.0:
 		return "%s: %s." % [title, "let go" if _on[part] else "held until the signal comes" if _linked.has(part) else "held by its brake"]
 	if shapes[part].kind == RotationParts.Kind.WORKER and not _on[part]:
 		return "%s: resting until the signal comes." % title

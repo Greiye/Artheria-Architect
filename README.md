@@ -500,7 +500,7 @@ levers call a lift up the tower.
 | Winch | **Link** its rope to a portcullis, up to 10 m. Raises it 1 m a turn; signals no longer move that gate |
 | Drawbridge | A 2.5 x 4 m deck, flush with the part's top. Up or down in 3 turns |
 | Lift | A 2.5 x 2 m platform, 1.5 m a turn. **Adjust** sets 2 to 10 m; it stops with headroom under a ceiling |
-| Counterweight | A stone on a rope that turns the shaft as it drops, a metre a turn, up to 8 m, at 16 rpm with 64 power. Hang it high |
+| Hanging counterweight | A stone on a rope that turns the shaft as it drops, a metre a turn, up to 8 m, at 16 rpm with 64 power. Hang it high |
 
 - **Use** (E in Play) lets a counterweight go, and stops it. It lands by itself, and any crank, wheel or mill that
   turns its shaft the other way winds it up again. With a link it drops only while that is on. Where something else
@@ -511,7 +511,7 @@ levers call a lift up the tower.
   gearshift before them to steer with a signal. **Adjust** (Shift for a lift) swaps the direction.
 - Nothing closes on the player or the pawn: a gate, bridge, lift or counterweight waits until they have moved. A lift
   carries the player in Play. The pawn does not plan its way over these bridges or lifts yet.
-- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift`, `mech_weight` (optional `inv`, `rise`); a rope is a link
+- Saves: decor `mech_winch`, `mech_bridge`, `mech_lift`, `mech_hanging_weight` (optional `inv`, `rise`); a rope is a link
   `[from, to, "rope"]`. The games do not run them yet.
 - `machines/movers.gd` moves them, `machines/mover_view.gd` draws.
 

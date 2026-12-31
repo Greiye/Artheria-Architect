@@ -233,7 +233,7 @@ static func _pieces(s: RotationParts.Shape, rotor: int, into: Dictionary) -> voi
 		K.RAM: put.call("ram", here, rotor, facing)
 		K.BOULDER: put.call("boulder", here, rotor, facing)
 		K.DYNAMO: put.call("dynamo", here, rotor, facing)
-		K.WINCH, K.WEIGHT: put.call("winch", here, rotor, facing)
+		K.WINCH, K.HANGING_WEIGHT: put.call("winch", here, rotor, facing)
 		K.BEARING: put.call("bearing", here, rotor, facing)
 		K.PISTON: put.call("piston", here, rotor, facing)
 		K.BRIDGE, K.LIFT: put.call("jack", here, rotor, facing)

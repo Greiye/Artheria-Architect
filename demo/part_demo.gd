@@ -147,7 +147,7 @@ func open(type: String) -> bool:
 				box = box.merge(Movers.pose(mover, mover.reach * step / 4) * mover.load.bounds)
 		elif mover.shape.kind == RotationParts.Kind.WINCH:
 			box = box.expand(mover.shape.centre + Vector3.UP * 1.6)
-		elif mover.shape.kind == RotationParts.Kind.WEIGHT:
+		elif mover.shape.kind == RotationParts.Kind.HANGING_WEIGHT:
 			box = box.merge(Movers.stone_box(mover.shape, mover.reach))
 		else:
 			box = box.merge(Movers.rest_box(mover.shape)).expand(mover.shape.centre + Vector3.UP * 2.5)
@@ -347,7 +347,7 @@ static func scene_of(type: String) -> Dictionary:
 				"links": [MachineSite.LogicLink.new(4, 3, "rope")],
 				"lines": ["Drag a rope with Link from a winch to a portcullis.", "One metre a turn, and it stays where the shaft stops.",
 					"Turned the other way it comes down, but never on someone."], "act": there_and_back}
-		RotationParts.Kind.WEIGHT:
+		RotationParts.Kind.HANGING_WEIGHT:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X), _part(4, "mech_large_cog", X * 3, X)],
 				"lines": ["Use it to let the stone go. It turns the shaft as it drops.", "Use it again to stop it, or link a lever to it.",
 					"Turn the shaft the other way and it is wound up again."],

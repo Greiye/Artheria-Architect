@@ -192,7 +192,7 @@ static func _counterweight_bridge(s: Shop) -> String:
 	s.run(1)
 	if up.call() != 0:
 		return "up before the stone drops"
-	s.use("mech_weight")
+	s.use("mech_hanging_weight")
 	s.run(13)
 	if up.call() != 1:
 		return "the stone only raises it to %.2f" % up.call()
@@ -201,7 +201,7 @@ static func _counterweight_bridge(s: Shop) -> String:
 		s.run(5)
 	if up.call() != 0:
 		return "the crank leaves it at %.2f" % up.call()
-	s.use("mech_weight")
+	s.use("mech_hanging_weight")
 	s.run(13)
 	return "" if up.call() == 1 else "the stone was not wound up"
 

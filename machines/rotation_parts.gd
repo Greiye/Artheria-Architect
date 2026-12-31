@@ -14,7 +14,7 @@ enum Kind { CRANK, TREADWHEEL, WINDMILL, SHAFT, COG, LARGE_COG, GEARBOX, PULLEY,
 		WINCH, BRIDGE, LIFT, WORKER, WALKER, CRANE, PUMP, HOSE, CONVEYOR,
 		SAWMILL, PRESS, MIXER,
 		HUB, SAIL, WATER_WHEEL, LARGE_WATER_WHEEL, SPEED_GAUGE, LOAD_GAUGE,
-		BEARING, PISTON, ENGINE, WEIGHT }
+		BEARING, PISTON, ENGINE, HANGING_WEIGHT }
 
 const CELL := 0.5
 const MAX_BELT := 10.0
@@ -84,7 +84,7 @@ const PARTS := {
 		"load": 2.0, "hint": "Turns the blocks you Attach to its face. Adjust sets how far: a quarter, a half, or on and on."},
 	"mech_piston": {"kind": Kind.PISTON, "name": "Piston", "w": 0.5, "d": 0.5, "price": 80,
 		"load": 2.0, "hint": "Pushes the blocks you Attach to its face out, and pulls them back. Adjust sets how far."},
-	"mech_weight": {"kind": Kind.WEIGHT, "name": "Counterweight", "w": 0.5, "d": 0.5, "price": 90,
+	"mech_hanging_weight": {"kind": Kind.HANGING_WEIGHT, "name": "Hanging counterweight", "w": 0.5, "d": 0.5, "price": 90,
 		"rpm": 16.0, "power": 64.0, "hint": "Hang it high. Use it to let the stone drop: that turns its shaft until it lands or you use it again. Turn the shaft back to wind it up. With a link it drops while that is on. Winches, bridges, lifts, bearings and pistons on its shafts need half the power."},
 	# A hub's power is per sail, so eight sails match the ready-made windmill.
 	"mech_hub": {"kind": Kind.HUB, "name": "Windmill hub", "w": 0.5, "d": 0.5, "price": 40,
@@ -141,7 +141,7 @@ static func is_part(type: Variant) -> bool:
 
 
 static func takes_signal(kind: int) -> bool:
-	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE, Kind.ENGINE, Kind.WEIGHT]
+	return kind in [Kind.CLUTCH, Kind.GEARSHIFT, Kind.WORKER, Kind.WALKER, Kind.CRANE, Kind.ENGINE, Kind.HANGING_WEIGHT]
 
 
 ## Sources that run by themselves until something is linked to them: then only on its signal.
@@ -160,7 +160,7 @@ static func stands(type: Variant) -> bool:
 
 
 static func is_source(kind: int) -> bool:
-	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WORKER, Kind.ENGINE, Kind.WEIGHT] or NaturalPower.is_natural(kind)
+	return kind in [Kind.CRANK, Kind.TREADWHEEL, Kind.WORKER, Kind.ENGINE, Kind.HANGING_WEIGHT] or NaturalPower.is_natural(kind)
 
 
 static func is_cog(kind: int) -> bool:
@@ -317,7 +317,7 @@ static func place(type: String, point: Vector3, normal: Vector3, turn := 0, on :
 					dir = axis_vector(n_axis)
 				elif is_cog(kind) and is_cog(target.kind) or kind == Kind.CONVEYOR and target.kind == kind:
 					dir = axis_vector(target.axis)
-	if kind in [Kind.BLADE, Kind.WINCH, Kind.WEIGHT, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR, Kind.SAWMILL,
+	if kind in [Kind.BLADE, Kind.WINCH, Kind.HANGING_WEIGHT, Kind.BRIDGE, Kind.LIFT, Kind.PUMP, Kind.HOSE, Kind.CONVEYOR, Kind.SAWMILL,
 			Kind.WATER_WHEEL, Kind.LARGE_WATER_WHEEL] and dir.y != 0: return {}
 	var axis := dir.abs().max_axis_index()
 	if target and is_cog(kind) and is_cog(target.kind) and n_axis != axis and target.axis == axis:

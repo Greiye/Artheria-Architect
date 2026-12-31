@@ -164,7 +164,7 @@ class Hung:
 	var movers: Movers
 	var bodies: Array[Vector3] = []
 
-	func _init(type := "mech_weight") -> void:
+	func _init(type := "mech_hanging_weight") -> void:
 		crank = w.place_decor(RotationParts.json("mech_crank", Vector3(-0.25, 5.25, 0.25), -X))
 		id = w.place_decor(RotationParts.json(type, Vector3(0.25, 5.25, 0.25), X))
 		start()
@@ -214,7 +214,7 @@ static func _weight(t: TestRun) -> void:
 
 	var copy := BuildWorld.new()
 	copy.load_save(r.w.serialize())
-	t.check(copy.decor.any(func(d: Dictionary) -> bool: return d.type == "mech_weight" and d.inv), "weight: is saved")
+	t.check(copy.decor.any(func(d: Dictionary) -> bool: return d.type == "mech_hanging_weight" and d.inv), "weight: is saved")
 	r.w.place(range(9).map(func(y: int) -> int: return NodeKey.cell(0, y, 0)), "stone")
 	m = r.start()
 	t.check(m.reach < 0.1 and r.movers.describe(r.id).contains("No room"), "weight: says when it has no room (%.2f)" % m.reach)
@@ -239,7 +239,7 @@ static func _weight_linked(t: TestRun) -> void:
 
 static func _balance(t: TestRun) -> void:
 	for balanced: bool in [false, true]:
-		var r := Hung.new("mech_weight" if balanced else "mech_shaft")
+		var r := Hung.new("mech_hanging_weight" if balanced else "mech_shaft")
 		var bridge := r.w.place_decor(RotationParts.json("mech_bridge", Vector3(0.75, 5.25, 0.25), X))
 		r.start()
 		r.sim.use(r.crank)
@@ -252,12 +252,12 @@ static func _placing(t: TestRun) -> void:
 		for n: Vector3 in [Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]:
 			var part := RotationParts.place(type, Vector3(2, 1.2, 2), n)
 			t.check(Movers.out(RotationParts.shape_of(part)) == n, "%s: goes away from the wall" % type)
-	for type: String in ["mech_winch", "mech_weight"]:
+	for type: String in ["mech_winch", "mech_hanging_weight"]:
 		t.check(RotationParts.place(type, Vector3(1, 0, 1), Vector3.UP, 2).is_empty(), type + ": needs a level axle")
 
 
 static func _demos(t: TestRun) -> void:
-	for type: String in ["mech_winch", "mech_bridge", "mech_lift", "mech_weight"]:
+	for type: String in ["mech_winch", "mech_bridge", "mech_lift", "mech_hanging_weight"]:
 		var scene := PartDemo.scene_of(type)
 		var sim := RotationSim.new(scene.parts)
 		var movers := Movers.new(sim, scene.parts, scene.get("links", []))

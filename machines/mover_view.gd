@@ -76,7 +76,7 @@ func rebuild(movers: Movers, decor: Array, solid := false, gates := false) -> vo
 				head = Node3D.new()
 				_block(head, Vector3(0.4, 0.4, 0.06), Vector3(0, 0, 0.21), BRASS)
 				_block(head, Vector3(0.18, 0.18, 1), Vector3.ZERO, WOOD)
-			Kind.WEIGHT:
+			Kind.HANGING_WEIGHT:
 				var size := Movers.STONE
 				head = _body(size, Vector3.ZERO, solid)
 				_block(head, size - Vector3(0.02, 0.1, 0.02), Vector3(0, -0.05, 0), RotationView.STONE)
@@ -193,7 +193,7 @@ func refresh() -> void:
 				var pole: Node3D = _heads[i].get_child(1)
 				pole.scale.z = mover.pos + 0.2
 				pole.position.z = 0.1 - mover.pos / 2
-			Kind.WEIGHT:
+			Kind.HANGING_WEIGHT:
 				_heads[i].position = Movers.stone_box(s, mover.pos).get_center()
 				var rope: Node3D = _heads[i].get_child(-1)
 				rope.scale.y = Movers.ROPE + mover.pos
