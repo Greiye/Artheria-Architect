@@ -6,6 +6,7 @@ static func run(t: TestRun) -> void:
 	_data(t)
 	_days(t)
 	_power(t)
+	_stock(t)
 
 
 static func _data(t: TestRun) -> void:
@@ -80,6 +81,29 @@ static func _days(t: TestRun) -> void:
 			"trades: stations that make up a shortage")
 	t.check(Trades.can_build("bake") and Trades.can_build("mech_millstone") and not Trades.can_build("smelt"), "trades: what can be placed")
 	t.check(Trades.amount(12.0) == "12" and Trades.amount(-0.5) == "-0.5", "trades: amounts")
+
+
+## A building over days: stock is carried over and never goes below zero. With nothing
+## to start from it does nothing, and it runs only while its flour and firewood last.
+static func _stock(t: TestRun) -> void:
+	var yes := func(_id: int) -> bool: return true
+	var w := BuildWorld.new()
+	_put(w, ["bakeOven", "bed"])
+	var day := Trades.day_of(w, yes)
+	var stock := {}
+	t.check(Trades.advance(day, stock) == 0.0 and stock.get("bread", 0.0) == 0.0, "trades: no flour or bread, nothing is baked")
+
+	stock = {"flour": 12.0, "firewood": 5.0, "bread": 1.0}
+	var shares := []
+	var never_below := true
+	for i in 5:
+		shares.append(Trades.advance(day, stock))
+		for good: String in stock:
+			never_below = never_below and stock[good] >= -0.000001
+	t.check(never_below, "trades: stock never goes below zero over five days")
+	t.check(shares[0] == 1.0 and shares.slice(1).all(func(s: float) -> bool: return s == 0.0),
+			"trades: the flour runs out after one day (%s)" % [shares])
+	t.check(is_equal_approx(stock.get("bread", 0.0), 24.0), "trades: the day's bread is kept, 24 less one for the bed (%s)" % stock.get("bread", 0.0))
 
 
 ## A saw bench works only on a shaft with a source, here a hand crank.
