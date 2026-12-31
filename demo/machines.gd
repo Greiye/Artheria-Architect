@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
 			clock.end_round(movers)
 		cranes.reset()  # a round starts and ends with the crates where you put them
 		hoisting.refresh()
-	_links.visible = m.ui.tab in TABS and not _playing
+	_links.visible = m.ui.open_tab() in TABS and not _playing
 	traps.show_zones(_links.visible)
 	if m.tools.kind != Kind.LINK or not _links.visible:
 		cancel()
@@ -191,7 +191,7 @@ func _count(id: int, _body: int, harm: String, amount: float, first: bool) -> vo
 
 ## While H is held: how the part under the cursor works, or else the one in hand.
 func _show_demo() -> void:
-	if m.player.playing or not m.ui.tab in TABS or not Input.is_physical_key_pressed(KEY_H) \
+	if m.player.playing or not m.ui.open_tab() in TABS or not Input.is_physical_key_pressed(KEY_H) \
 			and not Input.is_key_pressed(KEY_H):
 		demo.close()
 		return

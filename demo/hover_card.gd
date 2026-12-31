@@ -95,7 +95,7 @@ func open(id: int) -> void:
 func _put() -> void:
 	size = Vector2.ZERO
 	var room := get_viewport_rect().size
-	room.y = m.ui.dock.global_position.y
+	room.y = m.ui.dock_top()
 	var at := _mouse + Vector2(20, 16)
 	if at.x + size.x > room.x - 6:
 		at.x = _mouse.x - size.x - 14

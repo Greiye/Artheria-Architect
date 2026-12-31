@@ -37,7 +37,7 @@ class Setting:
 
 
 ## Keys that Play uses itself.
-const TAKEN := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_E, KEY_SPACE, KEY_SHIFT, KEY_ESCAPE, KEY_CTRL, KEY_ALT, KEY_META]
+const TAKEN := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_E, KEY_SPACE, KEY_SHIFT, KEY_ESCAPE, KEY_TAB, KEY_CTRL, KEY_ALT, KEY_META]
 
 
 static func of(d: Dictionary) -> Array[Setting]:

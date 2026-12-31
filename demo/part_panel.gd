@@ -52,11 +52,11 @@ func refresh() -> void:
 	if PartSettings.takes_key(first):
 		_add_key(first)
 	visible = true
-	_fit()
+	fit()
 
 
 ## As small as its rows, at the right under the budget meter.
-func _fit() -> void:
+func fit() -> void:
 	var top := m.ui.budget.position.y + m.ui.budget.size.y + 8
 	offset_left = -10
 	offset_right = -10

@@ -1,5 +1,6 @@
-## Builder UI: top bar, segment panel and bottom dock (tabs, groups, tools, material,
-## height, thickness), file dialogs and the export panel.
+## Builder UI: top bar with its menus, segment panel and bottom dock (tabs, groups, tools,
+## material, height, thickness), file dialogs and the export panel. How the user left the
+## panels and what they pinned is in UiPrefs.
 class_name BuilderUi
 extends CanvasLayer
 
@@ -9,6 +10,7 @@ const BUTTON := Color(0.14, 0.17, 0.18, 0.95)
 const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
 const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
+const MINE := "Favorites"  ## the tab with what the user pinned or used last
 const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
@@ -16,8 +18,8 @@ const GROUPS := {
 	"Machines": ["Signals", "Sources", "Rotation", "Clockwork", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
-const DOCK := 192.0
-const DOCK_PICTURES := 264.0  ## Furnish, whose buttons have pictures
+const DOCK := 256.0  ## height while it is open, or more if the options need it
+const FOUND := 80  ## search results shown at most
 const PIECE_HINT := "Click to place. R yaw15, T/G pitch, V roll, F flip, arrows nudge, mid-click copy."
 const LADDER_HINT := "Click a wall, or the floor beside one: it leans flat on it. To get up a floor, delete a 1 x 1 m hole above it. Ladders stack."
 const STRUCTURE: Array[String] = [
@@ -73,9 +75,10 @@ var room_panel: RoomPanel
 var trade_panel: TradePanel
 var part_panel: PartPanel
 var hover_card: HoverCard
-var rooms_button: Button
 var trades_button: Button
-var cutaway_button: Button
+var view := ViewMenu.new()
+var panels: Control  ## all that Tab hides
+var prefs := UiPrefs.new("" if Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--capture")) else "user://ui.cfg")
 var dock: PanelContainer
 var budget := BudgetMeter.new()
 
@@ -84,7 +87,12 @@ var _perf: Label
 var _undo: Button
 var _redo: Button
 var _play: Button
-var _segment: Label
+var _segment: Button
+var _pawn_rows: VBoxContainer
+var _body: HBoxContainer  # of the dock: all but the tabs and the hint
+var _fold: Button
+var _home := "Build"  # tab of the tool picked last from a search or Favorites
+var _note: Label
 var _status: Label
 var _groups: HFlowContainer
 var _tool_grid: HFlowContainer
@@ -95,7 +103,7 @@ var _tool_buttons: Array = []  # the same, for the tools of the open tab
 var _swatches: Dictionary[String, Button] = {}
 var _selected: HBoxContainer
 var _materials: Control
-var _look_title := label("Material")
+var _look_title := label("Material", 12)
 var _paints: Dictionary[String, Button] = {}  # by colour
 var _any_color := ColorPickerButton.new()
 var _rows: Dictionary[String, Control] = {}  # options that only some tools have
@@ -118,8 +126,20 @@ func _init(main: Main) -> void:
 func _ready() -> void:
 	var theme := _theme()
 	var root := _full(theme)
-	_build_top(root)
-	_build_dock(root)
+	panels = Control.new()
+	panels.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panels)
+	_thumbs.blueprints = m.sites.blueprints
+	_build_top(panels)
+	_build_dock(panels)
+	_note = label("")
+	_note.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_note.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_note.offset_top = -40
+	_note.add_theme_constant_override("outline_size", 6)
+	_note.add_theme_color_override("font_outline_color", PANEL)
+	root.add_child(_note)
 	_build_export(root)
 	use_button = button("", m.player.use, "The E key does the same")
 	use_button.visible = false
@@ -138,6 +158,9 @@ func _ready() -> void:
 	_files.access = FileDialog.ACCESS_FILESYSTEM
 	_files.file_selected.connect(func(path: String) -> void: _on_file.call(path))
 	add_child(_files)
+	open_pawn(prefs.pawn_open)
+	view.switch("numbers", prefs.numbers)
+	dock.resized.connect(_clear_dock)
 	rebuild_tools()
 
 
@@ -151,6 +174,11 @@ func _full(theme: Theme) -> Control:
 
 
 # ---------- looks ----------
+## The box of a button that is switched on.
+static func marked() -> StyleBoxFlat:
+	return _box(CHOSEN, 1)
+
+
 static func _box(bg: Color, border := 0) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
@@ -224,23 +252,16 @@ func _build_top(root: Control) -> void:
 	_redo = button("Redo", m.redo, "Ctrl+Y")
 	_play = button("Play", m.player.toggle,
 			"WASD move, Shift sprint, Space jump, E open doors, use levers, pick up or drop, Esc return to build")
-	rooms_button = toggle("Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
-	cutaway_button = toggle("Cutaway", false, func(on: bool) -> void: m.cutaway.on = on,
-			"See into the room you look at: hides its roof and the walls in front (C). Shift+PgUp/PgDn: next storey")
-	var walls := toggle("Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls")
-	var either := ButtonGroup.new()  # one or the other, or neither
-	either.allow_unpress = true
-	for b: Button in [walls, cutaway_button]:
-		b.button_group = either
-	for b: Button in [
-		_undo, _redo, walls, cutaway_button,
-		toggle("Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours"),
-		toggle("React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back"),
-		rooms_button,
-		button("New", m.open_empty),
-		_examples(),
-		_play,
-	]:
+	view.add("walls", "Walls down", m.walls_down, m.set_walls_down, "Hide roofs and upper walls")
+	view.add("cutaway", "Cutaway  (C)", false, func(on: bool) -> void: m.cutaway.on = on,
+			"See into the room you look at: hides its roof and the walls in front. Shift+PgUp/PgDn: next storey")
+	view.add("textures", "Textures", true, m.set_details, "Textures, frames, corner stones and footings; off = flat colours")
+	view.add("react", "React", true, m.reactions.set_reacting, "Paths, windows and doors open walls. X on one turns it back")
+	view.add("rooms", "Rooms", false, _show_rooms, "Closed, roofed rooms: what they are and how good")
+	view.add("numbers", "Performance numbers", false, _show_numbers, "Chunks, triangles, rebuild time and part counts")
+	view.get_popup().add_separator()
+	view.add_action("panels", "Hide all panels  (Tab)", show_panels.bind(false), "Tab brings them back")
+	for b: Button in [_file_menu(), view, _undo, _redo, _examples(), _play]:
 		top_left.add_child(b)
 
 	top_right = HBoxContainer.new()
@@ -250,11 +271,6 @@ func _build_top(root: Control) -> void:
 	root.add_child(top_right)
 	_cost = label("Cost 0")
 	top_right.add_child(_cost)
-	top_right.add_child(button("Save", _ask_file.bind(FileDialog.FILE_MODE_SAVE_FILE, "*.json ; Build-world save",
-			m.save_world, "building.build-world.json")))
-	top_right.add_child(button("Load", _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Building file / save",
-			m.open_path)))
-	top_right.add_child(button("Export building", _show_export))
 	for bar: HBoxContainer in [top_left, top_right]:  # both have to fit in 1152 px
 		bar.add_theme_constant_override("separation", 3)
 		for part: Control in bar.get_children():
@@ -264,13 +280,14 @@ func _build_top(root: Control) -> void:
 	_perf.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_perf.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_perf.position = Vector2(-10, 50)
+	_perf.visible = false
 	root.add_child(_perf)
 	budget.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	budget.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	root.add_child(budget)
 	budget.offset_right = -10
 	budget.offset_left = -10 - budget.custom_minimum_size.x
-	budget.offset_top = 74
+	_place_budget()
 
 	part_panel = PartPanel.new(m)
 	root.add_child(part_panel)
@@ -283,11 +300,18 @@ func _build_top(root: Control) -> void:
 	segment_panel = VBoxContainer.new()
 	panel.add_child(segment_panel)
 	segment_panel.minimum_size_changed.connect(panel.reset_size)
-	_segment = label("", 15)
+	_segment = button("", func() -> void: open_pawn(not prefs.pawn_open), "The day and the pawn. Click to open or shut")
+	for state: String in ["normal", "hover", "pressed"]:
+		_segment.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	_segment.add_theme_color_override("font_hover_color", ACCENT)
+	_segment.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_segment.add_theme_font_size_override("font_size", 15)
 	segment_panel.add_child(_segment)
+	_pawn_rows = VBoxContainer.new()
+	segment_panel.add_child(_pawn_rows)
 	_status = label("", 12)
-	segment_panel.add_child(_status)
-	var row := _row(segment_panel)
+	_pawn_rows.add_child(_status)
+	var row := _row(_pawn_rows)
 	row.add_child(button("Advance segment", m.advance_segment))
 	row.add_child(toggle("Auto-maintain", true, func(on: bool) -> void: m.pawn.auto_maintain = on,
 			"8 s idle: pawn seeks the current segment's station"))
@@ -299,7 +323,7 @@ func _build_top(root: Control) -> void:
 	room_panel.visible = false
 	segment_panel.add_child(room_panel)
 	trade_panel = TradePanel.new(m)
-	segment_panel.add_child(trade_panel)
+	_pawn_rows.add_child(trade_panel)
 
 
 func _show_rooms(on: bool) -> void:
@@ -313,7 +337,47 @@ func _show_rooms(on: bool) -> void:
 func _show_trades(on: bool) -> void:
 	trade_panel.visible = on
 	if on:
-		rooms_button.button_pressed = false
+		view.switch("rooms", false)
+
+
+## Open the pawn's panel, or shrink it to one line.
+func open_pawn(on: bool) -> void:
+	if prefs.pawn_open != on:
+		prefs.pawn_open = on
+		prefs.save()
+	_pawn_rows.visible = on
+	_segment.icon = ToolIcons.of("open" if on else "shut", 16)
+	refresh_segment()
+
+
+func _show_numbers(on: bool) -> void:
+	if prefs.numbers != on:
+		prefs.numbers = on
+		prefs.save()
+	_perf.visible = on
+	_place_budget()
+	part_panel.fit()
+
+
+func _place_budget() -> void:
+	budget.offset_top = 74 if _perf.visible else 50
+
+
+func _file_menu() -> MenuButton:
+	var rows := {
+		"New": m.open_empty,
+		"Save...": _ask_file.bind(FileDialog.FILE_MODE_SAVE_FILE, "*.json ; Build-world save", m.save_world, "building.build-world.json"),
+		"Load...": _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Building file / save", m.open_path),
+		"Export building...": _show_export,
+	}
+	var b := MenuButton.new()
+	b.text = "File"
+	b.flat = false
+	b.focus_mode = Control.FOCUS_NONE
+	for title: String in rows:
+		b.get_popup().add_item(title)
+	b.get_popup().index_pressed.connect(func(i: int) -> void: rows.values()[i].call())
+	return b
 
 
 ## The built-in scenes, in the order of their keys.
@@ -340,6 +404,7 @@ static func _row(parent: Control, separation := 6) -> HBoxContainer:
 func _build_dock(root: Control) -> void:
 	dock = PanelContainer.new()
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(dock)
 	var margin := MarginContainer.new()
 	for side: String in ["margin_left", "margin_right"]:
@@ -347,39 +412,57 @@ func _build_dock(root: Control) -> void:
 	for side: String in ["margin_top", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 8)
 	dock.add_child(margin)
-	var halves := _row(margin, 18)
-
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	halves.add_child(left)
-	var tabs := _row(left, 3)
+	var rows := VBoxContainer.new()
+	margin.add_child(rows)
+	var tabs := _row(rows, 3)
 	_always(tabs, "Select", Kind.SELECT, "select",
 			"Click something, or drag a rectangle. Delete removes it, drag or arrow keys move it, Shift adds, double-click takes the whole wall or floor.")
 	_always(tabs, "Delete", Kind.CARVE, "carve", "Click to delete. What nothing holds up any more falls. Ctrl+Z brings it back.")
 	tabs.add_child(VSeparator.new())
-	for t in TABS:
-		_choice(tabs, t, t, func() -> String: return tab, func(v: String) -> void: tab = v, rebuild_tools)
-	for b in tabs.get_children():
-		b.add_theme_font_size_override("font_size", 14)
-	_groups = HFlowContainer.new()  # wraps: Furnish has more groups than fit one row
-	_groups.add_theme_constant_override("h_separation", 6)
-	_groups.add_theme_constant_override("v_separation", 4)
-	left.add_child(_groups)
+	for t: String in TABS + [MINE]:
+		_choice(tabs, t, t, func() -> String: return "" if _searching() else tab, func(v: String) -> void:
+			tab = v
+			_find.clear()
+			_find.release_focus()
+			open_dock(true), rebuild_tools)
 	add_child(_thumbs)
-	_find.placeholder_text = "Search all"
-	_find.tooltip_text = "By name, kind, set or station, such as: barrel, tavern, wall light, cook"
-	_find.custom_minimum_size.x = 150
+	_find.placeholder_text = "Search all  (/)"
+	_find.tooltip_text = "Every tab, by name, kind, set or station, such as: barrel, tavern, wall light, cook, gate"
+	_find.custom_minimum_size.x = 240
 	_find.clear_button_enabled = true
 	_find.keep_editing_on_text_submit = false
-	_find.text_changed.connect(func(_typed: String) -> void: rebuild_tools())
-	_find.set_meta("tab", "Furnish")
-	_groups.add_child(_find)
+	_find.text_changed.connect(func(_typed: String) -> void:
+		open_dock(true)
+		rebuild_tools())
+	tabs.add_child(_find)
+	var rest := Control.new()
+	rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(rest)
+	_fold = button("", func() -> void: open_dock(not prefs.dock_open), "Fold or unfold the palette. Tab hides every panel")
+	tabs.add_child(_fold)
+	for b: Control in tabs.get_children():
+		b.add_theme_font_size_override("font_size", 14)
+	_body = _row(rows, 18)
+	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint.mouse_filter = Control.MOUSE_FILTER_STOP  # for its tooltip
+	hint.max_lines_visible = 2
+	hint.custom_minimum_size.y = 34
+	rows.add_child(hint)
+
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_child(left)
+	_groups = HFlowContainer.new()  # wraps: Furnish has more groups than fit one row
+	_groups.add_theme_constant_override("h_separation", 4)
+	_groups.add_theme_constant_override("v_separation", 4)
+	left.add_child(_groups)
 	for of: String in GROUPS:
 		for g: String in GROUPS[of]:
-			var b := _choice(_groups, g, g, func() -> String: return "" if _searching() else group[of],
-					func(v: String) -> void:
-						group[of] = v
-						_find.clear(), rebuild_tools)
+			var b := _choice(_groups, g, g, func() -> String: return group[of], func(v: String) -> void: group[of] = v, rebuild_tools)
+			b.add_theme_font_size_override("font_size", 13)
 			b.set_meta("tab", of)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -391,7 +474,7 @@ func _build_dock(root: Control) -> void:
 
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 300
-	halves.add_child(right)
+	_body.add_child(right)
 	right.add_child(_look_title)
 	var swatches := HFlowContainer.new()
 	swatches.add_theme_constant_override("h_separation", 5)
@@ -445,9 +528,6 @@ func _build_dock(root: Control) -> void:
 	for b: Array in [["Delete", m.select.delete, "Delete key"], ["Copy", m.select.copy, "Takes a copy in hand"],
 			["Whole building", m.select.whole_building, "Select everything it belongs to"]]:
 		_selected.add_child(button(b[0], b[1], b[2]))
-	hint = label("Drag between grid points to draw a wall. R rotates.", 12)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	right.add_child(hint)
 
 
 func _choose_paint(css: String) -> void:
@@ -484,17 +564,18 @@ func refresh_selection() -> void:
 ## A labelled row of choices for one property of a tool node.
 func _options(parent: Control, title: String, values: Dictionary, of: Node, property: String) -> void:
 	var row := _row(parent, 5)
-	row.add_child(label(title))
+	row.add_child(label(title, 13))
 	for text: String in values:
-		_choice(row, text, values[text], of.get.bind(property), func(v: Variant) -> void: of.set(property, v))
+		_choice(row, text, values[text], of.get.bind(property), func(v: Variant) -> void: of.set(property, v)
+				).add_theme_font_size_override("font_size", 13)
 	_rows[title] = row
 
 
 # ---------- tools ----------
-## [kind, id, label, hint] of the open tab and group.
-func _tools() -> Array:
+## [kind, id, label, hint] of a tab and group, the open ones unless given.
+func _tools(of := tab, part: String = group.get(of, "")) -> Array:
 	var tools := []
-	match [tab, group.get(tab, "")]:
+	match [of, part]:
 		["Build", "Structure"]:
 			tools = [
 				[Kind.ROOM, "room", "Room", "Drag a rectangle: perimeter walls + floor."],
@@ -545,19 +626,21 @@ func _tools() -> Array:
 				[Kind.WEATHER, "clean", "Clean", "Hold and drag to take decay and overgrowth off."],
 			]
 		["Furnish", _]:
-			for id in _furnishings():
+			for id in BuilderCatalog.decor:
 				var def := BuilderCatalog.decor[id]
+				if def.group != part:
+					continue
 				tools.append([Kind.DECOR, id, def.name, _decor_hint(def, id)])
 		["Machines", _], ["Power", _]:
-			tools = _machine_tools()
+			tools = _machine_tools(of, part)
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				if id in [Wires.TYPE, "mech_walker"] or not group[tab] in _machine_groups(id, def.kind):
+				if id in [Wires.TYPE, "mech_walker"] or not part in _machine_groups(id, def.kind):
 					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Hold H for a demo." if id == "mech_sail" else " Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
 						if def.floor_only else " Click a floor, wall or ceiling: it turns to suit it. F hangs it from the ceiling above the cursor, R turns it.")])
-			if group[tab] == "Ready-made":
+			if part == "Ready-made":
 				for name: String in ExampleMachines.ABOUT:
 					if not m.sites.blueprints.items.has(name):
 						tools.append([Kind.BLUEPRINT, name, name, "Click to place it, R turns it 90°. " + ExampleMachines.ABOUT[name]])
@@ -589,18 +672,18 @@ func _tools() -> Array:
 
 
 ## Use, Link and Adjust, with Wire where it belongs.
-func _machine_tools() -> Array:
+func _machine_tools(of: String, part: String) -> Array:
 	var wire := [Kind.WIRE, "wire", "Wire", MachineCatalog.parts[Wires.TYPE].hint + " Shift takes it up."]
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope, which can go over pulley blocks. Gates join a wire this way: gate to wire, or wire to gate."],
 		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, how long an hourglass runs, how far a lift, bearing or piston goes, what a cask holds, whether a boiler or firebox starts full, and when a trap is ready again, and holds a door open until its signal."],
 	]
-	if group[tab] in ["Moving", "Clockwork"]:
+	if part in ["Moving", "Clockwork"]:
 		tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
-	if tab == "Power" and group.Power == "Wiring":
+	if of == "Power" and part == "Wiring":
 		tools.push_front(wire)
-	elif group[tab] in ["Signals", "Switches"]:
+	elif part in ["Signals", "Switches"]:
 		tools.append(wire)
 	return tools
 
@@ -667,38 +750,96 @@ func find(words: String) -> void:
 	rebuild_tools()
 
 
+## Open the dock with the cursor in its search box.
+func start_search() -> void:
+	show_panels(true)
+	open_dock(true)
+	_find.grab_focus()
+	_find.select_all()
+
+
 func _searching() -> bool:
-	return tab == "Furnish" and _find.text.strip_edges() != ""
+	return _find.text.strip_edges() != ""
 
 
-## The chosen group, or what the search finds, best match first.
-func _furnishings() -> Array:
-	var all := BuilderCatalog.decor.keys()
-	if not _searching():
-		return all.filter(func(id: String) -> bool: return BuilderCatalog.decor[id].group == group.Furnish)
-	var found := []
-	for fit: int in [4, 3, 2, 1]:
-		found.append_array(all.filter(func(id: String) -> bool: return BuilderCatalog.fit(id, _find.text) == fit))
-	return found
+## The tab at work: that of the tool in hand while the dock shows a mix of them.
+func open_tab() -> String:
+	return _home if _searching() or tab == MINE else tab
+
+
+## Every tool once, with its tab and group added.
+func _all_tools() -> Dictionary[String, Array]:
+	var all: Dictionary[String, Array] = {}
+	for of in TABS:
+		for part: String in GROUPS.get(of, [""]):
+			for tool: Array in _tools(of, part):
+				all.get_or_add(UiPrefs.key(tool[0], tool[1]), tool + [of, part])
+	return all
+
+
+## What the search finds in all tabs, best match first.
+func _found() -> Array:
+	var by_fit: Array[Array] = [[], [], [], [], []]
+	for tool: Array in _all_tools().values():
+		by_fit[BuilderCatalog.fit(tool[1], _find.text) if tool[0] == Kind.DECOR else BuilderCatalog.match_words(tool[2],
+				"%s %s %s" % [tool[1].capitalize() if tool[0] != Kind.BLUEPRINT else "", tool[4], tool[5]], _find.text)].append(tool)
+	return by_fit[4] + by_fit[3] + by_fit[2] + by_fit[1]
+
+
+## Fold the dock down to its tabs and the hint, or open it.
+func open_dock(on: bool) -> void:
+	if prefs.dock_open == on:
+		return
+	prefs.dock_open = on
+	prefs.save()
+	_size_dock()
+
+
+## Everything on screen but what Play needs. The demo of a part and the E button stay.
+func show_panels(on: bool) -> void:
+	if panels.visible == on:
+		return
+	panels.visible = on
+	_size_dock()
+	_note.text = "" if on else "Tab brings the panels back"
+	if not on:
+		_note.modulate.a = 1
+		var fade := create_tween()
+		fade.tween_interval(2)
+		fade.tween_property(_note, "modulate:a", 0.0, 1)
+
+
+## Where the dock begins, or the bottom of the window while it is hidden.
+func dock_top() -> float:
+	return dock.global_position.y if dock.is_visible_in_tree() else dock.get_viewport_rect().size.y
 
 
 ## What sits on the dock moves with its height.
 func _size_dock() -> void:
-	var tall := DOCK_PICTURES if tab == "Furnish" else DOCK
-	dock.offset_top = -tall
+	_body.visible = prefs.dock_open
+	hint.max_lines_visible = 2 if prefs.dock_open else 1
+	hint.custom_minimum_size.y = 34 if prefs.dock_open else 17
+	_fold.icon = ToolIcons.of("open" if prefs.dock_open else "up", 20)
+	dock.custom_minimum_size.y = DOCK if prefs.dock_open else 0.0
+	dock.offset_top = 0  # grows up from the bottom as far as it needs
+	_clear_dock()
+
+
+func _clear_dock() -> void:
+	var tall := dock.size.y if panels.visible else 0.0
 	use_button.offset_bottom = -tall - 20
 	m.machines.demo.offset_bottom = -tall - 10
-	trade_panel.set_height(TradePanel.HEIGHT - tall + DOCK)
+	trade_panel.set_height(TradePanel.HEIGHT - dock.size.y + 192)
 
 
-func _add_picture(b: Button, id: String) -> void:
-	b.custom_minimum_size = Vector2(96, 108)
+func _add_picture(b: Button, tool: Array) -> void:
+	b.custom_minimum_size = Vector2(90, 92)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.add_theme_font_size_override("font_size", 11)
-	_thumbs.want(id, b)
+	_thumbs.want(tool[0], tool[1], b)
 
 
 func rebuild_tools() -> void:
@@ -707,9 +848,48 @@ func rebuild_tools() -> void:
 	for child in _tool_grid.get_children():
 		child.queue_free()
 	_tool_buttons.clear()
-	_groups.visible = GROUPS.has(tab)
+	_groups.visible = GROUPS.has(tab) and not _searching()
 	for b: Control in _groups.get_children():
 		b.visible = b.get_meta("tab") == tab
+	if _searching():
+		var found := _found()
+		for tool: Array in found.slice(0, FOUND):
+			_add_tool(tool)
+		if found.size() > FOUND or found.is_empty():
+			_say_in_grid("Nothing has that name." if found.is_empty() else "%d more. Type another word." % (found.size() - FOUND))
+	elif tab == MINE:
+		_fill_mine()
+	else:
+		_add_actions()
+		for tool: Array in _tools():
+			_add_tool(tool)
+	refresh_buttons()
+
+
+func _say_in_grid(text: String) -> void:
+	var said := label(text, 13)
+	said.custom_minimum_size.y = 36
+	said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tool_grid.add_child(said)
+
+
+## Pinned tools, then those used last. One that is gone, like a deleted blueprint, is left out.
+func _fill_mine() -> void:
+	var all := _all_tools()
+	var pinned := prefs.pinned.filter(func(key: String) -> bool: return all.has(key))
+	var recent := prefs.recent.filter(func(key: String) -> bool: return all.has(key) and not pinned.has(key))
+	if pinned.is_empty():
+		_say_in_grid("Right-click any part to pin it here.")
+	for key: String in pinned:
+		_add_tool(all[key])
+	if not recent.is_empty():
+		_say_in_grid("Recent")
+	for key: String in recent:
+		_add_tool(all[key])
+
+
+## The buttons of Blueprints and Generate that aren't tools.
+func _add_actions() -> void:
 	if tab == "Blueprints":
 		_tool_grid.add_child(button("Import...", _ask_file.bind(FileDialog.FILE_MODE_OPEN_FILE, "*.json ; Blueprint",
 				m.sites.import_blueprint), "Add a blueprint file, also one downloaded from the web version"))
@@ -723,21 +903,38 @@ func rebuild_tools() -> void:
 		var keep := button("Keep as blueprint", m.houses.keep, "Save the building in hand under Blueprints")
 		keep.disabled = m.tools.kind != Kind.HOUSE
 		_tool_grid.add_child(keep)
-	for tool: Array in _tools():
-		var b := button(tool[2], func() -> void:
-			m.tools.pick(tool[0], tool[1])
-			m.say(tool[3])
-			if tab in ["Blueprints", "Generate"]:
-				rebuild_tools()  # some buttons work on the chosen one
-			else:
-				refresh_buttons())
-		b.custom_minimum_size = Vector2(104, 36)
-		b.tooltip_text = PartInfo.tooltip(tool[1]) if tool[0] in [Kind.DECOR, Kind.PART] else _points(tool[0], tool[1])
-		if tool[0] == Kind.DECOR:
-			_add_picture(b, tool[1])
-		_tool_buttons.append([b, tool[0], tool[1]])
-		_tool_grid.add_child(b)
-	refresh_buttons()
+
+
+func _add_tool(tool: Array) -> void:
+	var key := UiPrefs.key(tool[0], tool[1])
+	var b := button(tool[2], func() -> void:
+		_find.release_focus()  # so the keys move the camera again
+		_home = tool[4] if tool.size() > 4 else tab
+		prefs.used(key)
+		m.tools.pick(tool[0], tool[1])
+		m.say(tool[3])
+		if tab in ["Blueprints", "Generate"] and not _searching():
+			rebuild_tools()  # some buttons work on the chosen one
+		else:
+			refresh_buttons())
+	b.tooltip_text = (PartInfo.tooltip(tool[1]) if tool[0] in [Kind.DECOR, Kind.PART] else "\n".join([tool[2], _points(tool[0], tool[1])]).strip_edges()) \
+			+ "\n\nRight-click pins it to Favorites."
+	_add_picture(b, tool)
+	var pin := TextureRect.new()
+	pin.texture = ToolIcons.of("pin", 16)
+	pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pin.position = Vector2(4, 4)
+	pin.visible = prefs.pinned.has(key)
+	b.add_child(pin)
+	b.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+			b.accept_event()
+			pin.visible = prefs.toggle_pin(key)
+			m.say("%s: %s" % [tool[2], "pinned to Favorites." if pin.visible else "no longer in Favorites."])
+			if tab == MINE and not _searching():
+				rebuild_tools())
+	_tool_buttons.append([b, tool[0], tool[1]])
+	_tool_grid.add_child(b)
 
 
 # ---------- refreshing ----------
@@ -791,7 +988,7 @@ func refresh_stats() -> void:
 
 
 func refresh_segment() -> void:
-	_segment.text = "%s · pawn: %s%s" % [Stations.segment_label(m.segment),
+	_segment.text = "%s · %s%s%s" % [Stations.segment_label(m.segment), "pawn: " if prefs.pawn_open else "",
 			Stations.pawn_tag(m.segment, Stations.derive(m.world)), "" if m.pawn.auto_maintain else " · auto off"]
 	_status.text = m.pawn.status()
 
