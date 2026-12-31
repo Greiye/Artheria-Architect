@@ -6,7 +6,7 @@
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
-## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|steam|hideout|towers|
+## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|pools|castle|temple|cranes|cistern|steam|hideout|towers|fortress|
 ## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --trades --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main

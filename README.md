@@ -754,6 +754,8 @@ it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`
 ## Castle: round towers and curved walls
 
 **Build > Castle.** `--scene=towers` shows them.
+The example **Fortress** (`--scene=fortress`) has every castle piece in one building: the counterweight on the wall
+walk raises the drawbridge, the crank beside it lowers it, and two cranks at the back open and shut the grate.
 
 - **Round tower** 4, 6 or 8 m across: click the ground for a ring with its floor, then the tower
   itself for the next storey. Height sets the storey. Each click is one undo step.

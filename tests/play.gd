@@ -22,7 +22,7 @@ func _initialize() -> void:
 	await _frames(2)
 	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _rooftops, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
-			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
+			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle, _fortress,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
 		var only := OS.get_cmdline_user_args()
@@ -110,7 +110,7 @@ func _empty(look := {}) -> void:
 
 # ---------- checks ----------
 func _opens() -> void:
-	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "cranes", "cistern", "steam", "hideout",
+	for name: String in ["seed", "yard", "tavern", "gatehouse", "mill", "traps", "works", "vault", "pools", "castle", "fortress", "cranes", "cistern", "steam", "hideout",
 			"features", "roofkit", "rotation", "fourstory"]:
 		m.open_scene(name)
 		await _frames(2)
@@ -1275,6 +1275,29 @@ func _wires() -> void:
 	await _key(KEY_Z, true)
 	await _key(KEY_Z, true)
 	t.check(m.world.decor.size() == 5, "wire: a drag is one undo step")
+
+
+func _fortress() -> void:
+	m.open_scene("fortress")
+	await _frames(20)
+	var of := func(type: String) -> Movers.Mover:
+		return m.machines.movers.movers.filter(func(p: Movers.Mover) -> bool: return p.shape.type == type)[0]
+	var ids := func(type: String) -> Array:
+		return m.world.decor.filter(func(d: Dictionary) -> bool: return d.type == type).map(func(d: Dictionary) -> int: return d.id)
+	await _frames(60)
+	t.check(of.call("mech_bridge").pos == 0 and of.call("mech_piston").pos == 0, "fortress: bridge down and gate shut at first")
+	var cranks: Array = ids.call("mech_crank")
+	m.machines.use(ids.call("mech_weight")[0])
+	await _frames(800)
+	t.check(of.call("mech_bridge").pos == 1, "fortress: the stone raises the bridge (%.2f)" % of.call("mech_bridge").pos)
+	for i in 5:
+		m.machines.use(cranks[1])
+		await _frames(250)
+	t.check(of.call("mech_piston").pos == 3, "fortress: the lower crank opens the grate (%.2f)" % of.call("mech_piston").pos)
+	for i in 5:
+		m.machines.use(cranks[2])
+		await _frames(250)
+	t.check(of.call("mech_piston").pos == 0, "fortress: the upper crank shuts it (%.2f)" % of.call("mech_piston").pos)
 
 
 func _castle() -> void:

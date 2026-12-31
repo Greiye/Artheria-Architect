@@ -28,6 +28,12 @@ static func run(t: TestRun) -> void:
 	scene.recompute()
 	scene.place([], "stone")
 	t.check(before > 0 and scene.pieces.size() == 55 and scene.mats.size() == before, "towers: the example stands (%d)" % scene.pieces.size())
+	var fort := Scenes.make("fortress").world
+	var blocks := fort.mats.size()
+	var pieces := fort.pieces.size()
+	fort.recompute()
+	fort.place([], "stone")
+	t.check(pieces == 118 and fort.pieces.size() == pieces and fort.mats.size() == blocks, "fortress: stands (%d of %d)" % [fort.pieces.size(), pieces])
 
 
 static func _ring(t: TestRun, width: int) -> void:

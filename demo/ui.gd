@@ -45,6 +45,7 @@ const EXAMPLES := {
 	"yard": "Parkour yard",
 	"tavern": "Tavern",
 	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"fortress": "Fortress: every castle piece, with a counterweight for the drawbridge",
 	"towers": "Round towers: a keep, and a wall with a round corner",
 	"glasshouse": "Glasshouse: slate, clay tile, copper and glass",
 	"mill": "Mill: a windmill and a treadwheel grind grain",
