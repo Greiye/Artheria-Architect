@@ -569,7 +569,7 @@ func _tools() -> Array:
 			tools = _machine_tools()
 			for id in MachineCatalog.parts:
 				var def := MachineCatalog.parts[id]
-				if id in [Wires.TYPE, "mech_walker"] or not group[tab] in _machine_groups(id, def.kind):
+				if id in [Wires.TYPE, Wires.RUNE, "mech_walker"] or not group[tab] in _machine_groups(id, def.kind):
 					continue
 				tools.append([Kind.PART, id, def.name, def.hint + (" Hold H for a demo." if id == "mech_sail" else " Click a surface or another part. R turns it. Hold H for a demo."
 						if def.kind == MachineCatalog.Kind.ROTATING else " Click the floor to place. R rotates."
@@ -608,6 +608,7 @@ func _tools() -> Array:
 ## Use, Link and Adjust, with Wire where it belongs.
 func _machine_tools() -> Array:
 	var wire := [Kind.WIRE, "wire", "Wire", MachineCatalog.parts[Wires.TYPE].hint + " Shift takes it up."]
+	var runes := [Kind.WIRE, "rune", "Rune line", MachineCatalog.parts[Wires.RUNE].hint + " Shift takes it up."]
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
 		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope, which can go over pulley blocks. Gates join a wire this way: gate to wire, or wire to gate."],
@@ -616,9 +617,11 @@ func _machine_tools() -> Array:
 	if group[tab] in ["Moving", "Clockwork"]:
 		tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
 	if tab == "Power" and group.Power == "Wiring":
+		tools.push_front(runes)
 		tools.push_front(wire)
 	elif group[tab] in ["Signals", "Switches"]:
 		tools.append(wire)
+		tools.append(runes)
 	return tools
 
 

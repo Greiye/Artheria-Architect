@@ -686,7 +686,7 @@ static func _vault(w: BuildWorld) -> void:
 
 
 ## A crank fills a mana crystal, which keeps its power until someone steps on the glyph
-## plate in front of the chest: then it runs two shock floors. The plate switches those
+## plate in front of the chest: then a rune line carries it to two shock floors. The plate switches those
 ## too, or the crank would run them while it fills the crystal.
 static func _arcane(w: BuildWorld) -> void:
 	w.place(BuilderOps.wall_run_keys(-10, -4, 8, -4, 0, 6, true), "stone")
@@ -701,7 +701,11 @@ static func _arcane(w: BuildWorld) -> void:
 	var near: int = on_floor.call("trap_shock", 0.5, 0.5)
 	var far: int = on_floor.call("trap_shock", 2.5, 0.5)
 	w.place_decor(MachineCatalog.part_json("logic_chest", Vector3(1.5, 0, -1.2), 0))
-	for l: Array in [[dynamo, crystal], [crystal, near], [near, far], [glyph, crystal], [glyph, near], [glyph, far]]:
+	var runes: Array[Dictionary] = [Wires.entry(Vector3(-1.25, 0, -0.75), Vector3.UP, Wires.RUNE)]
+	for x in range(-3, 5):  # from the crystal past both floors
+		runes.append(Wires.entry(Vector3(x * 0.5 + 0.25, 0, -0.25), Vector3.UP, Wires.RUNE))
+	w.place_all_decor(runes)
+	for l: Array in [[dynamo, crystal], [glyph, crystal], [glyph, near], [glyph, far]]:
 		w.cycle_link(l[0], l[1])
 
 

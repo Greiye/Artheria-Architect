@@ -1107,6 +1107,8 @@ func _arcane() -> void:
 	await _frames(5)
 	m.player.position = Vector3(1.5, 0.1, 0.5)
 	await _frames(30)
+	var line: int = of.call(Wires.RUNE)
+	t.check(m.machines.wire_view.is_lit(line, m.machines.power, m.machines.sim), "arcane: the rune line glows")
 	t.check(rune.material_override == MachineWorks.glow(1), "arcane: the rune glows under the player")
 	t.check(m.machines.power.live(plate) and m.machines.power.fullness(crystal) < full, "arcane: and the crystal feeds the floor")
 	m.player.position = Vector3(-3, 0.1, 2.5)
@@ -1303,6 +1305,12 @@ func _wires() -> void:
 	await _key(KEY_Z, true)
 	await _key(KEY_Z, true)
 	t.check(m.world.decor.size() == 5, "wire: a drag is one undo step")
+	m.tools.pick(Kind.WIRE, "rune")
+	await _drag(Vector3(-3.25, 0, -1.7), Vector3(1.75, 0, -0.2))
+	t.check(m.world.decor.size() == 5 + 11 + 3 and m.world.decor[-1].type == Wires.RUNE and m.ui.hint.text.contains("rune line"), "rune line: dragged like wire")
+	m.tools.pick(Kind.USE, "use")
+	await _frames(60)
+	t.check(m.machines.sim.openness(2) == 1, "rune line: and opens the door, through the wire on the wall")
 
 
 func _fortress() -> void:
