@@ -23,15 +23,31 @@ through the shared building-file contract.
   one slab per drag (flush on the ground, on top of walls, or extending the floor
   it starts on; red when part of it would fall); stamps,
   pieces and decor click-place with a valid/invalid ghost. Material
-  swatches, wall height 1-4 m, thin/block thickness. Top bar: undo/redo,
-  walls-down, cutaway, textures toggle, cost, Save/Load (build-world v3 JSON),
-  Export building (Delver / Iron Sparrow, name/front/district fields).
+  swatches, wall height 1-4 m, thin/block thickness. Top bar: **File** (New, Save and
+  Load as build-world v3 JSON, Export building for Delver / Iron Sparrow), **View**, undo/redo, cost.
 - Tests, headless. Import once after a fresh clone and after adding a class:
   - `godot --headless --path . --import`
   - `godot --headless --path . -s tests/run.gd` tests `core/` (add `-- nav logic`
     to run only some suites)
   - `godot --headless --fixed-fps 60 --path . -s tests/play.gd` plays the real
     builder with simulated clicks and keys (add `-- towers stretches` to play only some parts)
+
+## Panels and palette
+
+- **Pictures:** every button of the palette shows what it places, drawn once from the real
+  model (`demo/thumbs.gd`). Tools that place nothing have a line icon (`demo/tool_icons.gd`).
+  A test fails when a new tool has neither.
+- **Search** (the box, or `/`) looks through every tab, best match first. A tool picked from
+  the results works as if its own tab were open.
+- **Favorites:** right-click any button to pin it, and again to take the pin off. Behind the
+  pins are the twelve tools used last.
+- **Folding:** a click on the day line opens or shuts the pawn's panel, the arrow at the right of the
+  dock folds it down to its tabs, and Tab hides every panel until Tab is pressed again,
+  also in Play.
+- **View** has Walls down, Cutaway, Textures, React, Rooms and Performance numbers (chunks,
+  triangles, rebuild time). Its button is marked while the building isn't drawn as usual.
+- The pins, the numbers and which panels are open are kept in `user://ui.cfg` (`demo/ui_prefs.gd`),
+  not in the building. Captures (`--capture`) don't read it.
 
 ## Layout
 
@@ -135,7 +151,7 @@ color under them, so a material or paint can have any color:
 - `python3 tools/gen-painted.py <folder>` makes both sheets and fetches the scans; the tiles
   without a scan are drawn by `tools/gen-surfaces.mjs`. `node tools/texture-props.mjs` gives furniture
   models their tiles; run it after making or changing one.
-- **Textures** in the top bar turns all of it off.
+- **Textures** in the View menu turns all of it off.
 
 ### Materials
 
@@ -228,7 +244,7 @@ Capture args: `--segment=N --walls-down --cutaway --zoom=N
 ## Rooms
 
 A closed, roofed space is a room, named and rated by its furniture. **Rooms** in the
-top bar tints the floors and lists them, best first; click one to see its bonus and
+View menu tints the floors and lists them, best first; click one to see its bonus and
 what the next star takes. Below the list: why a station is not in a room.
 
 - Closed: openings up to 2 m wide with wall above them count as doorways, a sill with
@@ -245,7 +261,7 @@ what the next star takes. Below the list: why a station is not in a room.
 
 ### Trades: what a building makes, needs and lacks
 
-**Trades**, beside the clock, lists the work stations and what a day of them makes, uses and leaves,
+**Trades**, in the pawn's panel, lists the work stations and what a day of them makes, uses and leaves,
 with one worker at each, and which stations would make what is lacking.
 
 - `data/trades.json` has the goods, prices and recipes: what a batch `takes`, `burns` (fuel) and `makes`,
@@ -290,7 +306,7 @@ The sun, moon, sky and distance haze follow the segment clock (`core/day_cycle.g
 
 ## Automatic cutaway
 
-**Cutaway** in the top bar (or C) opens the room the camera looks at: everything above
+**Cutaway** in the View menu (or C) opens the room the camera looks at: everything above
 its ceiling goes, and whatever stands between you and the room, down to a 35 cm stub.
 Turn the camera and the walls come and go; pan to another room and that one opens; look
 away from the building and it closes. In Play it follows the player. Off by default, and
@@ -914,7 +930,7 @@ wall; paint it through a wall and you get an open way, 2 m wide for a wide path.
 outline shows it while you paint. Erase the path and the wall comes back.
 
 - **X** on an automatic doorway puts the wall back, paint included, and that spot then
-  stays plain; X again lets it react. **React** in the top bar turns new ones off.
+  stays plain; X again lets it react. **React** in the View menu turns new ones off.
   Undo takes back the path and its doorway in one step.
 - Nothing opens where part of the building would fall, where something hangs or stands
   in the way, or onto a floor more than one step up; the hint line says why. A doorway
@@ -951,7 +967,7 @@ stones on every other row, and walls get a stone footing where they meet the gro
   chunk's own mesh, so there are no extra draw calls, and are never saved or exported.
 - Frames are stone on masonry and timber on everything else. Openings turned plain,
   carved by hand or stamped from a blueprint have none.
-- **Textures** in the top bar turns them off together with the textures.
+- **Textures** in the View menu turns them off together with the textures.
 
 ## Gables, roof kit, openings, flames
 

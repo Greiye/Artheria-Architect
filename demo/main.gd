@@ -5,6 +5,7 @@
 ## C cutaway, Shift+PgUp/PgDn storey up/down while it is on, X makes an automatic doorway plain, F flip,
 ## arrows/PgUp/PgDn nudge, middle click copies a piece, Ctrl+Z/Y, WASD pan,
 ## Delete removes the selection or what is under the cursor, Esc goes back to Select,
+## Tab hides and shows the panels, / searches the parts,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|arcane|pools|castle|temple|cranes|cistern|steam|hideout|towers|fortress|clocktower|
 ## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
@@ -89,10 +90,11 @@ func _ready() -> void:
 	rooms.hide_above = cut()
 	hidden.set_cut(cut())
 	if args.has("--cutaway"):
-		ui.cutaway_button.button_pressed = true
+		ui.view.switch("cutaway", true)
 	if args.has("--rooms"):
-		ui.rooms_button.button_pressed = true
+		ui.view.switch("rooms", true)
 	if args.has("--trades"):
+		ui.open_pawn(true)
 		ui.trades_button.button_pressed = true
 	if args.has("--tab"):
 		ui.tab = args["--tab"]
@@ -185,6 +187,7 @@ func make_solid() -> void:
 
 func say(text: String) -> void:
 	ui.hint.text = text
+	ui.hint.tooltip_text = PartInfo.in_lines(text, 90)  # the dock shows its first lines
 
 
 ## A path or a window calls for an opening and there is none: tell the reason.
@@ -444,6 +447,9 @@ func export_building(path: String, game: String) -> bool:
 # ---------- input ----------
 func _unhandled_input(e: InputEvent) -> void:
 	pawn.note_input()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB:
+		ui.show_panels(not ui.panels.visible)
+		return
 	if player.playing:
 		if e is InputEventKey:
 			player.take(e)
@@ -463,8 +469,12 @@ func _unhandled_input(e: InputEvent) -> void:
 				KEY_Z: undo()
 				KEY_Y: redo()
 			return
+		if e.keycode == KEY_SLASH:
+			ui.start_search()
+			get_viewport().set_input_as_handled()
+			return
 		if e.keycode == KEY_C:
-			ui.cutaway_button.button_pressed = not cutaway.on
+			ui.view.switch("cutaway", not cutaway.on)
 			return
 		if cutaway.on and e.shift_pressed and e.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
 			if not cutaway.climb(1 if e.keycode == KEY_PAGEUP else -1):

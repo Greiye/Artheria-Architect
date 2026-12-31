@@ -74,8 +74,13 @@ static var stamps: Dictionary[String, StampDef] = _stamps()
 ## its name. Every word must fit its name, id, group, theme, station or place.
 static func fit(id: String, typed: String) -> int:
 	var def := decor[id]
-	var name := def.name.to_lower()
-	var about := " ".join([name, id.capitalize(), def.group, def.theme, def.model.get_slice("/", 0), def.station, def.rule]).to_lower()
+	return match_words(def.name, " ".join([id.capitalize(), def.group, def.theme, def.model.get_slice("/", 0), def.station, def.rule]), typed)
+
+
+## The same for anything with a name and some words about it.
+static func match_words(name: String, more: String, typed: String) -> int:
+	name = name.to_lower()
+	var about := name + " " + more.to_lower()
 	var words := typed.to_lower().split(" ", false)
 	for word in words:
 		if not about.contains(word):

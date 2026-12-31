@@ -5,6 +5,8 @@ extends SceneTree
 
 const Kind := BuildTools.Kind
 const FOLDER := "user://test-blueprints"
+const WINDOW := Vector2i(1672, 940)  ## high enough that the dock covers none of what is clicked
+const PREFS := "user://test-ui.cfg"
 
 var t := TestRun.new()
 var m: Main
@@ -13,14 +15,16 @@ var m: Main
 func _initialize() -> void:
 	OS.add_logger(t)
 	await process_frame  # headless sets its own size first
-	root.size = Vector2i(1280, 720)
+	root.size = WINDOW
 	m = load("res://demo/main.tscn").instantiate()
 	m.sites.blueprints = BlueprintFolder.new(FOLDER)
 	_clear_folder()
 	m.sites.blueprints.items.clear()
+	DirAccess.remove_absolute(PREFS)
+	m.ui.prefs = UiPrefs.new(PREFS)
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _rooftops, _furnishes,
+	for part: Callable in [_opens, _fits_the_window, _palette, _folds, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _rooftops, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _arcane, _wires, _sets_parts, _hovers, _castle, _fortress,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
@@ -31,6 +35,7 @@ func _initialize() -> void:
 		await part.call()
 	m.free()
 	_clear_folder()
+	DirAccess.remove_absolute(PREFS)
 	OS.remove_logger(t)
 	print("\n%d passed, %d failed" % [t.passed, t.failed])
 	quit(0 if t.failed == 0 and t.passed > 0 else 1)
@@ -140,17 +145,120 @@ func _fits_the_window() -> void:
 	t.check(wide.is_empty(), "panels: every tab fits a 1152 px window %s" % [wide])
 	t.check(ui.top_left.get_global_rect().end.x < ui.top_right.global_position.x, "panels: the top bar fits too")
 	t.check(root.get_visible_rect().encloses(ui.budget.get_global_rect()), "panels: the budget meter is on screen")
-	root.size = Vector2i(1280, 720)
+	root.size = WINDOW
 	ui.tab = "Furnish"
+	ui.open_pawn(true)
 	ui.trades_button.button_pressed = true
 	ui.find("barrel")
 	await _frames(3)
 	t.check(ui._tool_buttons.size() >= 5 and ui._tool_buttons[0][0].text == "Barrel", "furnish: the search lists barrels from every group")
 	t.check(ui.trade_panel.get_global_rect().end.y <= ui.dock.global_position.y, "furnish: the trades stay above the taller dock")
 	ui.trades_button.button_pressed = false
+	ui.open_pawn(false)
 	ui.find("")
 	await _frames(2)
 	ui.group.merge({"Build": "Structure", "Furnish": "Tables & seats", "Machines": "Signals"}, true)
+	ui.tab = "Build"
+	ui.rebuild_tools()
+
+
+func _tool_button(text: String) -> Button:
+	for row: Array in m.ui._tool_buttons:
+		if row[0].text == text:
+			return row[0]
+	return null
+
+
+func _palette() -> void:
+	var ui := m.ui
+	_empty()
+	var bare := []
+	for tool: Array in ui._all_tools().values():
+		if tool[0] in Thumbs.MODELS:
+			if tool[0] == Kind.DECOR:
+				continue
+			ui._thumbs._pose(tool[0], tool[1])
+			if ui._thumbs._holder.find_children("*", "GeometryInstance3D", true, false).is_empty() or ui._thumbs._camera.size > 40:
+				bare.append(tool[1])
+		elif not tool[0] == Kind.TERRAIN and not ToolIcons.SHAPES.has(tool[1]):
+			bare.append(tool[1])
+	t.check(bare.is_empty(), "palette: a picture for every tool %s" % [bare])
+
+	ui.tab = "Build"
+	await _key(KEY_SLASH)
+	t.check(root.gui_get_focus_owner() == ui._find, "search: / goes to the box")
+	ui.find("portcullis")
+	await _frames(2)
+	await _press_control(_tool_button("Portcullis"))
+	t.check(m.tools.kind == Kind.PART and m.tools.id == "mech_portcullis" and ui.tab == "Build", "search: finds a machine from the Build tab")
+	t.check(ui.open_tab() == "Machines", "search: and works as if its own tab were open")
+	ui.find("wall")
+	t.check(ui._tool_buttons[0][0].text == "Wall" and ui._tool_buttons[0][1] == Kind.WALL, "search: a tool by its whole name first")
+	ui.find("a")
+	t.check(ui._tool_buttons.size() == BuilderUi.FOUND, "search: shows no more than fits a glance")
+	ui.find("qqq")
+	t.check(ui._tool_buttons.is_empty(), "search: nothing found")
+	ui.find("")
+	await _frames(2)
+
+	ui.tab = "Machines"
+	ui.group.Machines = "Signals"
+	ui.rebuild_tools()
+	await _frames(2)
+	var at := _tool_button("Lever").get_global_rect().get_center()
+	await _button(at, true, MOUSE_BUTTON_RIGHT)
+	await _button(at, false, MOUSE_BUTTON_RIGHT)
+	t.check(ui.prefs.pinned == ["PART:logic_lever"] and not m.camera.orbiting, "favorites: a right click pins a part")
+	ui.tab = BuilderUi.MINE
+	ui.rebuild_tools()
+	t.check(ui._tool_buttons.map(func(row: Array) -> String: return row[2]) == ["logic_lever", "mech_portcullis"], "favorites: pinned ones, then the last used")
+	var kept := UiPrefs.new(PREFS)
+	t.check(kept.pinned == ui.prefs.pinned and kept.recent == ui.prefs.recent, "favorites: kept for the next time")
+	ui.prefs.pinned.append("BLUEPRINT:gone")
+	ui.rebuild_tools()
+	t.check(ui._tool_buttons.size() == 2, "favorites: a deleted blueprint is left out")
+	ui.prefs.pinned.clear()
+	for i in 20:
+		ui.prefs.used("PIECE:%d" % i)
+	t.check(ui.prefs.recent.size() == UiPrefs.RECENT and ui.prefs.recent[0] == "PIECE:19", "recent: the last twelve")
+	ui.prefs.recent.clear()
+	ui.tab = "Build"
+	ui.rebuild_tools()
+
+
+func _folds() -> void:
+	var ui := m.ui
+	_empty()
+	await _frames(2)
+	var one_line := ui.segment_panel.size.y
+	await _press_control(ui._segment)
+	await _frames(2)
+	t.check(ui._status.is_visible_in_tree() and ui.segment_panel.size.y > one_line * 2, "pawn: a click on its line opens the panel")
+	t.check(UiPrefs.new(PREFS).pawn_open, "pawn: and it stays that way")
+	await _press_control(ui._segment)
+	await _frames(2)
+	t.check(not ui._status.is_visible_in_tree() and one_line < 50, "pawn: one line again (%s)" % one_line)
+	var top := ui.dock_top()
+	await _press_control(ui._fold)
+	await _frames(2)
+	t.check(ui.dock_top() > top + 100 and ui.hint.is_visible_in_tree() and ui.dock.get_global_rect().end.y <= root.size.y, "dock: folds down to its tabs and the hint")
+	await _press_control(ui.dock.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Edit")[0])
+	await _frames(2)
+	t.check(ui.tab == "Edit" and is_equal_approx(ui.dock_top(), top), "dock: a tab opens it again")
+	await _key(KEY_TAB)
+	t.check(not ui.dock.is_visible_in_tree() and not ui.budget.is_visible_in_tree() and ui.dock_top() == root.size.y, "Tab: hides every panel")
+	await _key(KEY_TAB)
+	t.check(ui.dock.is_visible_in_tree(), "Tab: and shows them")
+	t.check(not ui._perf.visible, "numbers: off until asked")
+	await _view("numbers")
+	t.check(ui._perf.visible and ui.prefs.numbers and not ui.budget.get_global_rect().intersects(ui._perf.get_global_rect()), "numbers: above the budget meter")
+	await _view("numbers")
+	await _view("walls")
+	t.check(m.walls_down and ui.view.has_theme_stylebox_override("normal"), "view: the menu shows that something is hidden")
+	await _view("cutaway")
+	t.check(m.cutaway.on and not m.walls_down, "view: cutaway takes over from walls down")
+	await _view("cutaway")
+	t.check(not m.cutaway.on and not ui.view.has_theme_stylebox_override("normal"), "view: as usual again")
 	ui.tab = "Build"
 	ui.rebuild_tools()
 
@@ -447,7 +555,7 @@ func _braces() -> void:
 	m.camera.pitch = 0.5
 	m.camera.look()
 	m.tools.pick(Kind.PIECE, "buttress")
-	await _click(Vector3(-2, 3.1, 0))
+	await _click(Vector3(-1.9, 3.1, 0))
 	var p := m.world.pieces[1]
 	t.check(p.size.y == 3 and p.box.position.is_equal_approx(Vector3(-2.5, 0, 0)) and absf(p.box.end.z - 1.5) < 0.01, "buttress: from the floor to the click, its back to the wall %s" % p.box)
 	m.tools.pick(Kind.PIECE, "arch4")
@@ -1376,7 +1484,7 @@ func _hovers() -> void:
 	await _frames(3)
 	var bell := m.ui.dock.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text.begins_with("Tower bell"))
 	t.check(bell.size() == 1 and bell[0].tooltip_text.contains("rings once a turn") and bell[0].tooltip_text.contains("budget"), "hover: the palette tells the same")
-	t.check(m.ui.dock.size.x <= 1280, "clockwork: the dock still fits")
+	t.check(m.ui.dock.size.x <= root.size.x, "clockwork: the dock still fits")
 
 
 func _castle() -> void:
@@ -1583,7 +1691,9 @@ func _rooms_found() -> void:
 
 func _trades() -> void:
 	m.open_scene("seed")
-	m.ui.rooms_button.button_pressed = true
+	m.ui.view.switch("rooms", true)
+	m.ui.open_pawn(true)
+	await _frames(2)
 	var at := m.ui.trades_button.get_global_rect().get_center()
 	await _button(at, true)
 	await _button(at, false)
@@ -1603,6 +1713,7 @@ func _trades() -> void:
 			"trades: the millstones of the mill have power")
 	m.ui.trades_button.button_pressed = false
 	t.check(not m.ui.trade_panel.visible, "trades: the button hides it again")
+	m.ui.open_pawn(false)
 
 
 func _rooms() -> void:
@@ -1610,17 +1721,16 @@ func _rooms() -> void:
 	await _rooms_found()
 	t.check(m.rooms.rooms.list.size() == 1 and m.rooms.rooms.list[0].name == "Cottage room", "rooms: the seed house is one")
 	t.check(not m.ui.room_panel.visible and m.rooms._tint.mesh == null, "rooms: not drawn until asked")
-	var at := m.ui.rooms_button.get_global_rect().get_center()
-	await _button(at, true)
-	await _button(at, false)
+	await _view("rooms")
 	t.check(m.ui.room_panel.visible and m.rooms._tint.mesh != null, "rooms: the button shows the tint and the list")
-	at = m.ui.room_panel._list.get_child(0).get_global_rect().get_center()
+	await _frames(2)
+	var at: Vector2 = m.ui.room_panel._list.get_child(0).get_global_rect().get_center()
 	await _button(at, true)
 	await _button(at, false)
 	t.check(m.ui.room_panel.selected == m.rooms.rooms.list[0], "rooms: a click in the list selects one")
 	m.open_empty()
 	t.check(m.rooms.rooms == null and m.ui.room_panel.selected == null, "rooms: another building starts clean")
-	m.ui.rooms_button.button_pressed = false
+	m.ui.view.switch("rooms", false)
 
 	# Two huts with a stove; the far one is the better kitchen.
 	_empty()
@@ -1656,9 +1766,7 @@ func _cutaway() -> void:
 	var floor_cell := NodeKey.cell(2, 0, 2)
 	t.check(m.cutaway.cut.room == null and m.tools.hit_at(_at(Vector3(1.2, 0.5, 1.2))).key != floor_cell, "cutaway: off until asked")
 	var plain := ChunkRenderer.material.shader
-	var at := ui.cutaway_button.get_global_rect().get_center()
-	await _button(at, true)
-	await _button(at, false)
+	await _view("cutaway")
 	await _frames(2)
 	t.check(m.cutaway.cut.room != null and ChunkRenderer.material.shader != plain, "cutaway: the button opens the room looked at")
 	t.check(m.tools.hit_at(_at(Vector3(1.2, 0.5, 1.2))).key == floor_cell, "cutaway: its floor can be clicked")
@@ -1699,7 +1807,7 @@ func _cutaway() -> void:
 	ui.room_panel.select(null)
 	await _key(KEY_C)
 	await _frames()
-	t.check(m.cutaway.cut.room == null and not ui.cutaway_button.button_pressed and ChunkRenderer.material.shader == plain,
+	t.check(m.cutaway.cut.room == null and not ui.view.is_on("cutaway") and ChunkRenderer.material.shader == plain,
 			"cutaway: C closes everything")
 
 
@@ -1716,7 +1824,7 @@ func _hidden_rooms() -> void:
 	m.world.cycle_link(lever, door)
 	m.changed()
 	await _rooms_found()
-	m.ui.rooms_button.button_pressed = true
+	m.ui.view.switch("rooms", true)
 	for r in m.rooms.rooms.list:
 		if r.middle().x > 0:
 			m.ui.room_panel.select(r)
@@ -1751,7 +1859,7 @@ func _hidden_rooms() -> void:
 	t.check(m.hidden.covers() == 0, "hidden: nobody stands in the dark")
 	m.open_scene("seed")
 	t.check(not m.hidden.playing and m.hidden.covers() == 0 and m.world.room_settings.is_empty(), "hidden: another building starts clean")
-	m.ui.rooms_button.button_pressed = false
+	m.ui.view.switch("rooms", false)
 	m.player.start = Player.START
 
 
@@ -1762,10 +1870,17 @@ func _press_control(on: Control) -> void:
 	await _button(at, false)
 
 
+## Pick a row of the View menu, as a click on it does.
+func _view(name: String) -> void:
+	var menu := m.ui.view.get_popup()
+	menu.index_pressed.emit(m.ui.view._names.find(name))
+	await _frames()
+
+
 func _moods() -> void:
 	m.open_scene("seed")
 	await _rooms_found()
-	m.ui.rooms_button.button_pressed = true
+	m.ui.view.switch("rooms", true)
 	m.ui.room_panel.select(m.rooms.rooms.list[0])
 	await _frames(3)
 	var controls := m.moods.controls
@@ -1787,7 +1902,7 @@ func _moods() -> void:
 	t.check(m.moods.mood_of(m.ui.room_panel.selected) == crypt and is_equal_approx(controls._sliders.bright.value, crypt.bright),
 			"mood: Ctrl+Z")
 	t.check(JsonText.parse(BuildingExport.export_text(m.file)).rooms[0].mood.fog == crypt.fog, "mood: in the exported file")
-	m.ui.rooms_button.button_pressed = false
+	m.ui.view.switch("rooms", false)
 	t.check(m.moods.sound._sound == "", "mood: silent with the panel shut")
 
 	m.player.start = Vector3(0, 0.6, 2)
