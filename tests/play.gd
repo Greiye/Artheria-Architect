@@ -1,5 +1,6 @@
 ## Plays the builder with simulated clicks and keys, in the real scene:
 ## godot --headless --fixed-fps 60 --path . -s tests/play.gd
+## Names after "--" play only those parts, such as: -- towers stretches
 extends SceneTree
 
 const Kind := BuildTools.Kind
@@ -19,11 +20,14 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _furnishes,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
 			_plays, _opens_doors, _climbs, _budget, _saves]:
+		var only := OS.get_cmdline_user_args()
+		if not only.is_empty() and not part.get_method().trim_prefix("_") in only:
+			continue
 		await part.call()
 	m.free()
 	_clear_folder()
@@ -372,6 +376,39 @@ func _sets_parts() -> void:
 	m.player.stop()
 	await _frames(2)
 	t.check(not m.world.decor_by_id(lever).get("on", false), "settings: back as it was after Play")
+
+
+func _towers() -> void:
+	_empty({dist = 30.0})
+	m.tools.pick(Kind.TOWER, "tower6")
+	await _click(Vector3(0, 0, 0))
+	t.check(m.world.pieces.size() == 12 and m.world.pieces[1].size.y == 3, "tower: one click builds a ring")
+	var front := Vector3(0, 1.5, 3)
+	await _click(front)
+	t.check(m.world.pieces.size() == 24 and RoundTower.centre_of(m.world.pieces[24]).is_equal_approx(Vector3(0, 3, 0)),
+			"tower: a click on it adds a storey")
+	m.tools.pick(Kind.TOWER, "Door")
+	await _click(front)
+	t.check(m.world.pieces[1].def_id == "round6Door", "tower: a door where the wall was clicked")
+	m.pawn.put(Vector3(0, 0, 5))
+	m.player.toggle()
+	m.camera.yaw = 0  # looking along -z
+	m.camera.look()
+	m.player.position = Vector3(0, 0.55, 2.6)
+	await _frames(5)
+	await _hold(KEY_W, true)
+	await _frames(60)
+	await _hold(KEY_W, false)
+	t.check(m.player.position.z < 1.5, "tower: the player walks in through the door (%.1f)" % m.player.position.z)
+	await _key(KEY_ESCAPE)
+	m.tools.pick(Kind.TOWER, "Door")
+	await _click(front)
+	t.check(m.world.pieces[1].def_id == "round6", "tower: another click closes it")
+	m.tools.pick(Kind.TOWER, "corner4")
+	await _key(KEY_R)
+	m.tools.yaw_steps = 6
+	await _click(Vector3(7, 0, 0))
+	t.check(m.world.pieces.size() == 27 and absf(m.world.pieces[25].yaw - PI / 2) < 1e-4, "tower: a round corner, turned")
 
 
 func _stretches() -> void:

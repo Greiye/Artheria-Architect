@@ -283,6 +283,27 @@ func place_piece(def_id: String, mat: String, pos: Vector3, yaw := 0.0, pitch_st
 	return id if pieces.has(id) else -1
 
 
+## Build a round wall and its floor as one step. Returns what fell at once.
+func place_round(plan: RoundTower.Plan) -> Array[int]:
+	_begin()
+	for p in plan.panels:
+		_set_node(NodeKey.piece(next_piece_id), p)
+	for k in plan.floor_keys:
+		if not has(k) and not _is_attached(k):
+			_set_node(k, CellNode.new(plan.floor_mat))
+	_settle()
+	return _commit()
+
+
+## Change the kind of a piece, such as a round wall into one with a door. The rest of it stays.
+func swap_piece(id: int, def_id: String) -> void:
+	var p := pieces[id]
+	_begin()
+	_set_node(NodeKey.piece(id), PieceNode.new(def_id, p.mat, p.pos, p.yaw, p.pitch_steps, p.roll_steps, Vector3.ZERO, p.paint))
+	_settle()
+	_commit()
+
+
 ## Paint blocks, walls and pieces a hex colour; null clears. They keep their material.
 func paint(keys: Array, hex: Variant) -> void:
 	_begin()
@@ -1740,6 +1761,9 @@ func serialize(include_extra := true) -> Dictionary:
 			if def.shape == "compound":
 				meta["parts"] = def.parts.map(RuinPieces.row)
 				meta["solids"] = def.solids.map(RuinPieces.row)
+			elif RoundTower.is_panel(p.def_id):  # Delver draws any piece that brings its boxes
+				meta["parts"] = [RuinPieces.row([Vector3.ZERO, p.size])]
+				meta["solids"] = meta.parts
 		if p.paint:
 			meta["paint"] = p.paint
 		if not meta.is_empty():

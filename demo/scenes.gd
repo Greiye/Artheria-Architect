@@ -29,6 +29,7 @@ const VIEWS := {
 	"gatehouse": {target = Vector3(0.5, 2, 0), dist = 13.0, yaw = 0.35, pitch = 0.3},
 	"garden": {target = Vector3(0, 1, 2.5), dist = 23.0, yaw = 0.45, pitch = 0.5},
 	"gallery": {target = Vector3(0, 1, 1), dist = 33.0, yaw = 0.0, pitch = 0.7},
+	"towers": {target = Vector3(1.5, 3, 0), dist = 24.0, yaw = 0.35, pitch = 0.45},
 	"glasshouse": {target = Vector3(0, 2.2, 0), dist = 25.0, yaw = 0.4, pitch = 0.42},
 }
 
@@ -39,7 +40,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 	var makers := {
 		"roofkit": ["Roof kit", _roof_kit], "rotation": ["Rotation demo", _rotation],
 		"features": ["Features", _features], "fourstory": ["Four-story house", _four_story],
-		"gatehouse": ["Gatehouse", _gatehouse], "glasshouse": ["Glasshouse", _glasshouse],
+		"gatehouse": ["Gatehouse", _gatehouse], "glasshouse": ["Glasshouse", _glasshouse], "towers": ["Round towers", _towers],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
 		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
@@ -136,6 +137,30 @@ static func _glasshouse(w: BuildWorld) -> void:
 	w.place_decor(BuilderOps.decor_json("copperStill", Vector3(-2, 0.5, 3.5), 0))
 	w.place_decor(BuilderOps.decor_json("table", Vector3(2, 0.5, 3.5), 0))
 	w.place_decor(BuilderOps.decor_json("hourglass", Vector3(2, 1.28, 3.5), 0))
+
+
+## A round keep of three storeys, a smaller stair tower, and a wall between them that ends in a
+## round corner.
+static func _towers(w: BuildWorld) -> void:
+	var build := func(width: int, x: float, z: float, storeys: int, doors: Array) -> void:
+		for i in storeys:
+			w.place_round(RoundTower.tower(width, "stone", Vector3(x, i * RoundTower.STOREY, z), RoundTower.STOREY, i == 0))
+		for id: int in w.pieces.keys():
+			var p := w.pieces[id]
+			var foot := RoundTower.centre_of(p)
+			if not Vector2(foot.x, foot.z).is_equal_approx(Vector2(x, z)):
+				continue
+			var step := roundi(p.yaw / TAU * RoundTower.sides(width))
+			if foot.y == 0 and step in doors:
+				w.swap_piece(id, p.def_id + "Door")
+			elif foot.y > 0 and step % (RoundTower.sides(width) / 4) == 0:
+				w.swap_piece(id, p.def_id + "Slit")
+	build.call(8, -5, 0, 3, [0])
+	build.call(4, 7, 0, 2, [0])
+	w.place(_block_keys(Vector3i(-2, 0, -1), Vector3i(10, 6, 0)), "stone")  # between the towers
+	w.place(_block_keys(Vector3i(18, 0, -1), Vector3i(22, 6, 0)), "stone")
+	w.place_round(RoundTower.corner(4, "stone", Vector3(11, 0, 1.5), RoundTower.STOREY, 1))
+	w.place(_block_keys(Vector3i(25, 0, 3), Vector3i(26, 6, 9)), "stone")
 
 
 static func _roof_kit(w: BuildWorld) -> void:

@@ -49,7 +49,7 @@ class PieceNode:
 	## Piece space to world: roll, then pitch, then yaw.
 	var at: Transform3D
 	var box: AABB
-	## Stretched and at an angle: too little of its box is solid to go by that.
+	## Stretched or part of a round wall, and at an angle: too little of its box is solid to go by that.
 	var slanted := false
 	var paint: Variant  # hex or null
 
@@ -67,7 +67,7 @@ class PieceNode:
 		var turn := Vector3(d.pitch + pitch_steps * STEP_RAD, yaw, roll_steps * STEP_RAD)
 		at = Transform3D(Basis.from_euler(turn, EULER_ORDER_YXZ), pos)
 		box = at * AABB(-size / 2, size)
-		slanted = stretched() and box.get_volume() > size.x * size.y * size.z * 1.05
+		slanted = (stretched() or "round" in d.tags) and box.get_volume() > size.x * size.y * size.z * 1.05
 
 	func moved(by: Vector3) -> PieceNode:
 		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, size, paint)

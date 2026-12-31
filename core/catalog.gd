@@ -165,4 +165,5 @@ static func _pieces() -> Dictionary[String, PieceDef]:
 				{pitch = -atan2(2, 8), passable = true}),
 	}
 	all.merge(RuinPieces.make())
+	all.merge(RoundTower.make())
 	return all

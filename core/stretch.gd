@@ -18,6 +18,7 @@ const PIECES := {
 	"floor": [X, Z], "floorS": [X, Z], "wall": [X, Y], "halfWall": [X, Y],
 	# Slopes only get wider: longer ones would miss the ridge or the floor they lead to.
 	"roof30": [X], "roof45": [X], "stairs": [X], "stairs1": [X], "stairsHalf": [X],
+	"round4": [Y], "round6": [Y], "round8": [Y],
 	"ridge30": [X], "ridge45": [X], "valley30": [X], "valley45": [X], "eave30": [X], "eave45": [X],
 }
 ## Machine parts, along their axle, on the grid the shafts join on.

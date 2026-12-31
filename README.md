@@ -18,7 +18,7 @@ through the shared building-file contract.
   `0` seed, `1` parkour yard, `2` tavern, `3` gatehouse, `8` pools, `-- --building=<path>` loads
   another `.building.json`.
 - Bottom dock: **Select** and **Delete** are always there, left of the tabs Build
-  (Structure/Roofs/Ruins/Blocks/Liquids/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
+  (Structure/Roofs/Castle/Ruins/Blocks/Liquids/Parkour), Edit (paint/replace/weather), Furnish, Machines, Blueprints,
   Terrain, Power and Generate. Wall/room drag between grid points; Floor lays
   one slab per drag (flush on the ground, on top of walls, or extending the floor
   it starts on; red when part of it would fall); stamps,
@@ -31,7 +31,7 @@ through the shared building-file contract.
   - `godot --headless --path . -s tests/run.gd` tests `core/` (add `-- nav logic`
     to run only some suites)
   - `godot --headless --fixed-fps 60 --path . -s tests/play.gd` plays the real
-    builder with simulated clicks and keys
+    builder with simulated clicks and keys (add `-- towers stretches` to play only some parts)
 
 ## Layout
 
@@ -744,6 +744,22 @@ drag is one undo step.
 Both lie flush with the ground or on a wall top. Blocks snap to a grid of their own size,
 fill only what is empty, and carry a floor on when you click its side. Red means part of
 it would fall. The thin floor pieces (0.2 m) are there too. `core/floor_drag.gd`.
+
+## Castle: round towers and curved walls
+
+**Build > Castle.** `--scene=towers` shows them.
+
+- **Round tower** 4, 6 or 8 m across: click the ground for a ring with its floor, then the tower
+  itself for the next storey. Height sets the storey. Each click is one undo step.
+- **Round corner** 2, 3 or 4 m: a quarter round whose two ends meet straight walls flush. R turns it.
+- **Round wall door** and **Arrow slit**: click a 3 m round wall to put one in, again to close it.
+- A circle is flat panels, 12 or (4 m) 8, each an ordinary piece turned by 30 or 45 degrees, so it can be
+  painted, replaced, deleted or stretched one by one. Four of them lie along the grid.
+- Floors stay blocks. The panels are 0.66 m thick, the least that hides the floor's stepped edge.
+  Upper floors are wood, since stone can't reach the middle of a wide tower.
+- Saves: pieces `round4`, `round6`, `round8`, and the same with `Door` or `Slit`. They carry their boxes as ruins do,
+  so Artheria: Delver's reader has all it needs (not tried in the game yet); Iron Sparrow leaves them out. The old "Round tower 4m" (`roundTower`, a square box) still loads but has no button.
+- `core/round_tower.gd` has the rules, `demo/tower_tool.gd` the tool.
 
 ## Stairs, ladders and templates
 

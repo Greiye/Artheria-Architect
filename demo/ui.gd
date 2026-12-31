@@ -10,7 +10,7 @@ const CHOSEN := Color(0.10, 0.35, 0.34, 0.95)
 const ACCENT := Color(0.16, 0.75, 0.72)
 const TABS: Array[String] = ["Build", "Edit", "Furnish", "Machines", "Blueprints", "Terrain", "Power", "Generate"]
 const GROUPS := {
-	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
+	"Build": ["Structure", "Floors", "Roofs", "Castle", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
 			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts"],
 	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
@@ -27,7 +27,7 @@ const STRUCTURE: Array[String] = [
 	"gable45Half", "ridge30", "ridge45", "hip30", "hip45", "valley30", "valley45", "eave30", "eave45",
 	"doorFrame", "doorOpen", "doorOpenWide", "windowFrame",
 ]
-const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "roundTower", "zipLine"]
+const PARKOUR: Array[String] = ["balanceBeam", "bar", "pipe", "climbPole", "handhold", "log", "zipLine"]
 
 ## Colours of the paint tool. None may equal a material's: BuilderCatalog.look reads
 ## those as that material.
@@ -41,6 +41,7 @@ const EXAMPLES := {
 	"yard": "Parkour yard",
 	"tavern": "Tavern",
 	"gatehouse": "Gatehouse: levers, gates and a portcullis",
+	"towers": "Round towers: a keep, and a wall with a round corner",
 	"glasshouse": "Glasshouse: slate, clay tile, copper and glass",
 	"mill": "Mill: a windmill and a treadwheel grind grain",
 	"traps": "Trap hall: a corridor to walk in Play",
@@ -509,6 +510,8 @@ func _tools() -> Array:
 				[Kind.ROOF, "gable", "Gable roof", "Click a building, or drag over part of it. Material sets the covering, R turns the ridge. Delete removes a roof."],
 				[Kind.ROOF, "hip", "Hip roof", "Click a building, or drag over part of it. Material sets the covering. Delete removes a roof."],
 			]
+		["Build", "Castle"]:
+			tools = TowerTool.tools()
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
 		["Build", "Liquids"]:
