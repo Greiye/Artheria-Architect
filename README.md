@@ -96,7 +96,7 @@ Furnish sorts everything by what it is, in twelve groups (`group` in
 station and set. The sets (`theme`) say where the models come from: House and Stations
 (24 models made here by `tools/gen-furniture.mjs`), Dungeon, Tavern and Cave (35 models
 from the web version, same ids and sizes, so web saves load with their props), Armory,
-Smithy and Market (28 models made in Marmor: `tools/marmor/*.marmor`, put together by
+Smithy and Market (29 models made in Marmor: `tools/marmor/*.marmor`, put together by
 `tools/gen-marmor-props.mjs`; new ones are plain boxes only, at most 20 of them or 240
 triangles, and the script refuses more), and Plants, Props, Loot and Yard (see "Plants,
 props and stations"). A button's picture is drawn once from the model itself
