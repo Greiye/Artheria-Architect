@@ -772,6 +772,20 @@ more bars rather than wider gaps. For a gate wider than the 2 m portcullis, **At
 it sideways, or up and down. It closes a room and stops bodies as a whole. Saves: piece `grate`, with its bars
 as `parts` and one solid box as `solids`, as round walls have.
 
+### Buttresses and flying arches
+
+Support is a reach, not a weight: it starts at the ground and every block passes on a little less, so a stone wall
+ends at 14.5 m and flat stone 1.5 m out. These two pass on more.
+
+- **Buttress**: click a wall, and it rises from the floor to the height of the click, up to 10 m. It loses nothing on the way up, so
+  the wall counts from its top: a 4 m buttress lets a stone wall go on to about 18 m. It works from under its
+  foot only, on the ground or on something solid. One that hangs on the wall is no help.
+- **Flying arch** 2, 4 or 6 m: click the wall where its top should meet it, or a pier for its foot (R turns it). It loses a
+  fifth of what flat building would, and holds what is at its far end and what lies on top. Two that meet make a full arch.
+  After about two in a row it needs a pier again.
+- Saves: pieces `buttress`, `arch2`, `arch4` and `arch6`, with their boxes as round walls have.
+- `core/braces.gd` has the shapes and the numbers, `SupportGraph._across` asks it.
+
 ## Stairs, ladders and templates
 
 - **Stairs** (Build, Structure) rise 2, 1 or 0.5 m, to add up to any floor height.

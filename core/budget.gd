@@ -93,7 +93,7 @@ func is_near() -> bool:
 
 static func of_piece(def_id: String) -> int:
 	# These are built from several boxes.
-	return 3 if Catalog.pieces[def_id].shape in ["door", "doorOpen", "window", "ladder", "grate"] \
+	return 3 if Catalog.pieces[def_id].shape in ["door", "doorOpen", "window", "ladder", "grate", "buttress"] \
 			or Catalog.pieces[def_id].kind == "stairs" else 1
 
 

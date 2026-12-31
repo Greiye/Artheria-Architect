@@ -513,6 +513,10 @@ func _tools() -> Array:
 		["Build", "Castle"]:
 			tools = TowerTool.tools()
 			tools.append([Kind.PIECE, "grate", "Grate", "Click to place, best in iron. Edit > Stretch makes it up to 10 m wide and high. Machines > Attach hangs it on a piston, which slides it."])
+			tools.append([Kind.PIECE, "buttress", "Buttress", "Click a wall as high as it should hold: it rises to there from the floor. A wall can go on from its top as if that were the ground."])
+			for span in Braces.SPANS:
+				tools.append([Kind.PIECE, "arch%d" % span, "Flying arch %d m" % span,
+						"Click a wall where its top should meet it, or a pier for its foot (R turns it). It carries support across, and two make a full arch."])
 		["Build", "Blocks"]:
 			tools = _stamps("blocks", func(_id: String) -> String: return "Click to stamp blocks. R rotates.")
 		["Build", "Liquids"]:

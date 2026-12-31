@@ -167,4 +167,5 @@ static func _pieces() -> Dictionary[String, PieceDef]:
 	}
 	all.merge(RuinPieces.make())
 	all.merge(RoundTower.make())
+	all.merge(Braces.make())
 	return all

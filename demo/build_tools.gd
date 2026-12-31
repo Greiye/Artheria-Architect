@@ -417,6 +417,11 @@ func _piece(hit: Picker.Hit) -> BuildWorld.PieceNode:
 		var ladder := _ladder(hit)
 		if ladder != null:
 			return ladder
+	var brace := Braces.kind_of(Catalog.pieces[id])
+	if brace != Braces.NONE and pitch_steps == 0 and roll_steps == 0:
+		var braced := _buttress(hit) if brace == Braces.BUTTRESS else _arch(hit)
+		if braced != null:
+			return braced
 	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
 	pos.y -= _probe(Vector3(pos.x, 0, pos.z)).box.position.y
 	return _probe(_snap_to_corners(pos) + nudge)
@@ -448,6 +453,44 @@ func _ladder(hit: Picker.Hit) -> BuildWorld.PieceNode:
 		return null
 	pos.y = foot.point.y + tall.y / 2
 	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z), 0, 0, size)
+
+
+## A buttress with its back to the wall that was clicked, from the floor up to the click.
+## Null away from walls.
+func _buttress(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	if not _is_block(hit.key) or hit.normal.y != 0:
+		return null
+	var n := hit.normal
+	var tall := _probe(Vector3.ZERO).size
+	var pos := hit.point.snapped(Vector3(0.5, 0, 0.5))
+	var axis := n.abs().max_axis_index()
+	pos[axis] = hit.point[axis] + n[axis] * tall.z / 2
+	var foot := m.picker.cast(Vector3(pos.x, hit.point.y + 0.01, pos.z), Vector3.DOWN, m.cut())
+	if foot == null:
+		return null
+	tall.y = clampf(snappedf(hit.point.y - foot.point.y, 0.5), 1, Stretch.MAX)
+	pos.y = foot.point.y + tall.y / 2
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.x, n.z), 0, 0, tall)
+
+
+## A flying arch that ends at the point of the wall that was clicked, or with its foot on
+## the pier or floor that was.
+func _arch(hit: Picker.Hit) -> BuildWorld.PieceNode:
+	const C := Catalog.CELL
+	var half := Catalog.pieces[id].size / 2
+	var n := hit.normal
+	var pos := ((hit.point + n * 0.01) / C).floor() * C + Vector3(C, 0, C) / 2
+	if n.y > 0.5:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, yaw())
+		pos += way * (half.x - Braces.FOOT / 2)
+		pos.y = hit.point.y + half.y
+		return BuildWorld.PieceNode.new(id, mat, pos + nudge, yaw())
+	if not _is_block(hit.key) or n.y != 0:
+		return null
+	var axis := n.abs().max_axis_index()
+	pos[axis] = hit.point[axis] + n[axis] * half.x
+	pos.y = snappedf(hit.point.y, C) - half.y
+	return BuildWorld.PieceNode.new(id, mat, pos + nudge, atan2(n.z, -n.x))
 
 
 static func _is_block(key: int) -> bool:

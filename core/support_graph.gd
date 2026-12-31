@@ -51,6 +51,7 @@ class PieceNode:
 	var box: AABB
 	## Stretched or part of a round wall, and at an angle: too little of its box is solid to go by that.
 	var slanted := false
+	var brace := Braces.NONE
 	var paint: Variant  # hex or null
 
 	func _init(p_def_id: String, p_mat: String, p_pos: Vector3, p_yaw := 0.0, p_pitch := 0, p_roll := 0,
@@ -67,7 +68,8 @@ class PieceNode:
 		var turn := Vector3(d.pitch + pitch_steps * STEP_RAD, yaw, roll_steps * STEP_RAD)
 		at = Transform3D(Basis.from_euler(turn, EULER_ORDER_YXZ), pos)
 		box = at * AABB(-size / 2, size)
-		slanted = (stretched() or "round" in d.tags) and box.get_volume() > size.x * size.y * size.z * 1.05
+		brace = Braces.kind_of(d)
+		slanted = (stretched() or brace != Braces.NONE or "round" in d.tags) and box.get_volume() > size.x * size.y * size.z * 1.05
 
 	func moved(by: Vector3) -> PieceNode:
 		return PieceNode.new(def_id, mat, pos + by, yaw, pitch_steps, roll_steps, size, paint)
@@ -79,25 +81,29 @@ class PieceNode:
 
 	## Does it come within a gap of a box, or of another piece?
 	func meets(other_at: Transform3D, other_size: Vector3, gap: float) -> bool:
-		var a := size / 2 + Vector3.ONE * gap
-		var b := other_size / 2
-		var between := other_at.origin - at.origin
-		var tries: Array[Vector3] = []
-		for i in 3:
-			tries.append(at.basis[i])
-			tries.append(other_at.basis[i])
-			for j in 3:
-				tries.append(at.basis[i].cross(other_at.basis[j]))
-		for n in tries:  # boxes are apart when they are along one of these
-			var reach := 0.0
-			for i in 3:
-				reach += a[i] * absf(n.dot(at.basis[i])) + b[i] * absf(n.dot(other_at.basis[i]))
-			if n.length_squared() > 1e-6 and absf(n.dot(between)) >= reach:
-				return false
-		return true
+		return SupportGraph.boxes_meet(at, size, other_at, other_size, gap)
 
 	func stretched() -> bool:
 		return size != Catalog.pieces[def_id].size
+
+
+static func boxes_meet(at: Transform3D, size: Vector3, other_at: Transform3D, other_size: Vector3, gap: float) -> bool:
+	var a := size / 2 + Vector3.ONE * gap
+	var b := other_size / 2
+	var between := other_at.origin - at.origin
+	var tries: Array[Vector3] = []
+	for i in 3:
+		tries.append(at.basis[i])
+		tries.append(other_at.basis[i])
+		for j in 3:
+			tries.append(at.basis[i].cross(other_at.basis[j]))
+	for n in tries:  # boxes are apart when they are along one of these
+		var reach := 0.0
+		for i in 3:
+			reach += a[i] * absf(n.dot(at.basis[i])) + b[i] * absf(n.dot(other_at.basis[i]))
+		if n.length_squared() > 1e-6 and absf(n.dot(between)) >= reach:
+			return false
+	return true
 
 
 # By material index, the order of Catalog.MATERIAL_ORDER. Drops are the support
@@ -374,6 +380,8 @@ func _index_pieces() -> void:
 			places = PackedInt64Array(Array(places).filter(func(g: int) -> bool:
 				var of := box_of(g)
 				return p.meets(Transform3D(Basis.IDENTITY, of.get_center()), of.size, PAD)))
+		if p.brace == Braces.ARCH:
+			places = PackedInt64Array(Array(places).filter(func(g: int) -> bool: return Braces.arch_meets(p, box_of(g), PAD)))
 		_grid_of[k] = places
 		for g in places:
 			if _pieces_at.has(g):
@@ -467,6 +475,13 @@ func ratio(k: int) -> float:
 ## Support left after a contact with a piece: lost by the direction and distance of the
 ## centres.
 func _across(from: int, to: int, m: int, s: float) -> float:
+	var giving: PieceNode = pieces[from - NodeKey.PIECE] if from >= NodeKey.PIECE else null
+	var taking: PieceNode = pieces[to - NodeKey.PIECE] if to >= NodeKey.PIECE else null
+	if giving != null and giving.brace != Braces.NONE or taking != null and taking.brace != Braces.NONE:
+		if giving != null:
+			s -= Braces.loss_out(giving, _drop_h[mats[from]])
+		var lost := Braces.loss_in(taking, box_of(from), _drop_v[m], _drop_h[m]) if taking != null and taking.brace != Braces.NONE else _drop_v[m]
+		return minf(s, _max[m]) - lost
 	var d := centre(to) - centre(from)
 	var l := d.length()
 	if l == 0:

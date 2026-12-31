@@ -1764,9 +1764,9 @@ func serialize(include_extra := true) -> Dictionary:
 			elif RoundTower.is_panel(p.def_id):  # Delver draws any piece that brings its boxes
 				meta["parts"] = [RuinPieces.row([Vector3.ZERO, p.size])]
 				meta["solids"] = meta.parts
-			elif def.shape == "grate":
-				meta["parts"] = PieceShape.grate_bars(p.size).map(func(b: AABB) -> Array: return RuinPieces.row([b.get_center(), b.size]))
-				meta["solids"] = [RuinPieces.row([Vector3.ZERO, p.size])]
+			elif def.shape in ["grate", "buttress"]:
+				meta["parts"] = PieceShape.built(p.def_id, p.size).map(func(b: AABB) -> Array: return RuinPieces.row([b.get_center(), b.size]))
+				meta["solids"] = [RuinPieces.row([Vector3.ZERO, p.size])] if def.shape == "grate" else meta.parts
 		if p.paint:
 			meta["paint"] = p.paint
 		if not meta.is_empty():

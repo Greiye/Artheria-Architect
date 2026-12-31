@@ -20,7 +20,7 @@ func _initialize() -> void:
 	m.sites.blueprints.items.clear()
 	root.add_child(m)
 	await _frames(2)
-	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _furnishes,
+	for part: Callable in [_opens, _fits_the_window, _builds, _lays_floors, _floor_blocks, _edits, _selects, _stretches, _towers, _counterweight, _braces, _furnishes,
 			_shapes_ground, _weathers, _reacts, _hangs_windows, _roofs_and_blueprints, _generates, _machines,
 			_surfaces, _liquids, _rotating, _wind_and_water, _traps, _works, _vault, _wires, _sets_parts, _castle,
 			_hideout, _attaches, _flow, _steam, _crane_yard, _ready_made, _pawn, _rooms, _trades, _cutaway, _hidden_rooms, _moods,
@@ -437,6 +437,27 @@ func _counterweight() -> void:
 	await _click(weight.shape.centre)
 	await _frames(120)
 	t.check(weight.pos > 0.4 and weight.reach > 3.5, "weight: Use lets it go (%.2f of %.2f)" % [weight.pos, weight.reach])
+
+
+func _braces() -> void:
+	_empty({dist = 24.0})
+	m.world.place(Scenes._block_keys(Vector3i(-8, 0, -1), Vector3i(8, 14, 0)), "stone")
+	m.world.place(Scenes._block_keys(Vector3i(8, 0, 9), Vector3i(9, 4, 10)), "stone")
+	m.changed()
+	m.camera.pitch = 0.5
+	m.camera.look()
+	m.tools.pick(Kind.PIECE, "buttress")
+	await _click(Vector3(-2, 3.1, 0))
+	var p := m.world.pieces[1]
+	t.check(p.size.y == 3 and p.box.position.is_equal_approx(Vector3(-2.5, 0, 0)) and absf(p.box.end.z - 1.5) < 0.01, "buttress: from the floor to the click, its back to the wall %s" % p.box)
+	m.tools.pick(Kind.PIECE, "arch4")
+	await _click(Vector3(1.2, 5.1, 0))
+	p = m.world.pieces[2]
+	t.check(p.box.is_equal_approx(AABB(Vector3(1, 2, 0), Vector3(0.5, 3, 4))) and (p.at * Vector3(2, 0, 0)).z < 0.01, "arch: its top meets the wall at the click %s" % p.box)
+	m.tools.yaw_steps = 6
+	await _click(Vector3(4.25, 2, 4.75))
+	p = m.world.pieces[3]
+	t.check(absf(p.box.position.y - 2) < 0.01 and absf(p.box.end.z - 5) < 0.01 and absf(p.box.position.x - 4) < 0.01, "arch: or its foot stands on a pier %s" % p.box)
 
 
 func _stretches() -> void:

@@ -45,6 +45,7 @@ const SUITES := {
 	"budget": preload("budget_tests.gd"),
 	"materials": preload("material_tests.gd"),
 	"towers": preload("tower_tests.gd"),
+	"braces": preload("brace_tests.gd"),
 }
 
 

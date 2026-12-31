@@ -131,8 +131,8 @@ func _add_piece(p: BuildWorld.PieceNode) -> void:
 	var boxes: Array[AABB] = [AABB(-p.size / 2, p.size)]
 	if def.shape in ["door", "doorOpen"]:
 		boxes = MeshBuilder.frame_boxes(p.def_id)
-	elif def.shape == "grate":
-		boxes = PieceShape.grate_bars(p.size)
+	elif def.shape in ["grate", "buttress"]:
+		boxes = PieceShape.built(p.def_id, p.size)
 	elif def.passable:
 		return
 	for box in boxes:
