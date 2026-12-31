@@ -16,6 +16,7 @@ const VIEWS := {
 	"watermill": {target = Vector3(-0.5, 2.8, 0), dist = 20.0, yaw = 0.25, pitch = 0.3},
 	"works": {target = Vector3(-1, 2, 0), dist = 19.0, yaw = 0.3, pitch = 0.45},
 	"vault": {target = Vector3(0, 1.2, 0), dist = 16.0, yaw = 0.3, pitch = 0.55},
+	"arcane": {target = Vector3(-0.5, 0.8, 0), dist = 9.0, yaw = 0.3, pitch = 0.6},
 	"bakery": {target = Vector3(-1, 1.6, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
 	"steam": {target = Vector3(1.2, 1, -0.3), dist = 13.0, yaw = 0.4, pitch = 0.45},
 	"workshop": {target = Vector3(0, 1.8, 0), dist = 13.0, yaw = 0.35, pitch = 0.35},
@@ -41,7 +42,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"features": ["Features", _features], "fourstory": ["Four-story house", _four_story],
 		"gatehouse": ["Gatehouse", _gatehouse], "glasshouse": ["Glasshouse", _glasshouse],
 		"mill": ["Mill", _mill], "traps": ["Trap hall", _traps],
-		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "castle": ["Castle", _castle],
+		"works": ["Machine hall", _works], "vault": ["Vault", _vault], "arcane": ["Mana vault", _arcane], "castle": ["Castle", _castle],
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
 		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery], "steam": ["Engine house", _steam],
 		"garden": ["Cottage garden", _garden], "gallery": ["Plants, stations and props", _gallery],
@@ -537,6 +538,26 @@ static func _vault(w: BuildWorld) -> void:
 	var lever: int = on_wall.call("logic_lever", -5, 1)
 	w.set_decor_field(relay, "inv", true)
 	for l: Array in cables + [[lever, relay]]:
+		w.cycle_link(l[0], l[1])
+
+
+## A crank fills a mana crystal, which keeps its power until someone steps on the glyph
+## plate in front of the chest: then it runs two shock floors. The plate switches those
+## too, or the crank would run them while it fills the crystal.
+static func _arcane(w: BuildWorld) -> void:
+	w.place(BuilderOps.wall_run_keys(-10, -4, 8, -4, 0, 6, true), "stone")
+	w.place(BuilderOps.wall_run_keys(8, -4, 8, 4, 0, 6, true), "stone")
+	var hub := Vector3(-3.75, 0.75, -1.25)
+	w.place_decor(RotationParts.json("mech_crank", hub, Vector3.LEFT))
+	var dynamo := w.place_decor(RotationParts.json("mech_dynamo", hub + Vector3.RIGHT * 0.5, Vector3.RIGHT))
+	var on_floor := func(type: String, x: float, z: float) -> int:
+		return w.place_decor(MachineCatalog.part_json(type, Vector3(x, 0, z), 0))
+	var crystal: int = on_floor.call("elec_crystal", -1.5, -1.25)
+	var glyph: int = on_floor.call("logic_glyph", 1.5, 0.5)
+	var near: int = on_floor.call("trap_shock", 0.5, 0.5)
+	var far: int = on_floor.call("trap_shock", 2.5, 0.5)
+	w.place_decor(MachineCatalog.part_json("logic_chest", Vector3(1.5, 0, -1.2), 0))
+	for l: Array in [[dynamo, crystal], [crystal, near], [near, far], [glyph, crystal], [glyph, near], [glyph, far]]:
 		w.cycle_link(l[0], l[1])
 
 

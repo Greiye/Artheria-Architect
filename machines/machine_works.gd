@@ -26,6 +26,14 @@ const IRON := Color(0.23, 0.24, 0.27)
 const SLATE := Color(0.36, 0.38, 0.42)
 const BRASS := Color(0.74, 0.58, 0.28)
 const STEEL := RotationView.STEEL
+const RUNE := Color(0.62, 0.42, 1.0)
+## Strokes of the glyph plate's rune on a 1 x 1 field: middle, size, turn in degrees.
+const GLYPH := [
+	[Vector2(0, -0.32), Vector2(0.5, 0.06), 45], [Vector2(0, -0.32), Vector2(0.5, 0.06), -45],  # a cross on top
+	[Vector2(0, 0.05), Vector2(0.06, 0.8), 0],
+	[Vector2(-0.17, 0.2), Vector2(0.45, 0.06), 45], [Vector2(0.17, 0.2), Vector2(0.45, 0.06), -45],
+	[Vector2(0, 0.42), Vector2(0.4, 0.06), 0],
+]
 const GATE_NAMES := {
 	Part.AND: ["AND", "NAND"], Part.OR: ["OR", "NOR"], Part.XOR: ["XOR", "XNOR"], Part.NOT: ["NOT", "OR"],
 	Part.NIGHT_SENSOR: ["NIGHT", "DAY"],
@@ -89,6 +97,7 @@ var _away: Dictionary[int, float] = {}  # which way each door swings: 1 to its f
 var _lids: Dictionary[int, bool] = {}  # trapdoors
 var _chests: Dictionary[int, bool] = {}
 var _secret: Dictionary[int, bool] = {}  # no lamp in Play
+var _runes: Dictionary[int, MeshInstance3D] = {}  # of glyph plates
 var _levers: Dictionary[int, Node3D] = {}
 var _plates: Dictionary[int, AABB] = {}
 var _wheels: Dictionary[int, AABB] = {}  # where to walk in each treadwheel
@@ -145,7 +154,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	_root.queue_free()
 	_root = Node3D.new()
 	add_child(_root)
-	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _lids, _chests, _secret, _levers, _plates, _wheels, _triggers, _were_on, _were_open, _droning]:
+	for known: Dictionary in [_nodes, _lamps, _movers, _doors, _lids, _chests, _secret, _runes, _levers, _plates, _wheels, _triggers, _were_on, _were_open, _droning]:
 		known.clear()
 	traps.clear()
 	wiring.clear()
@@ -198,6 +207,55 @@ static func _block(parent: Node3D, size: Vector3, pos: Vector3, color: Color, ti
 	node.material_override = Surfaces.material
 	parent.add_child(node)
 	return node
+
+
+const GLOWS := 8
+static var _glows: Array[StandardMaterial3D] = []
+static var _glyph: ArrayMesh
+
+
+## Rune light, dark at 0 and brightest at 1. A few shared steps, so many parts stay cheap.
+static func glow(full: float) -> StandardMaterial3D:
+	if _glows.is_empty():
+		for i in GLOWS + 1:
+			var mat := StandardMaterial3D.new()
+			var part := float(i) / GLOWS
+			mat.albedo_color = RUNE.darkened(0.5 * (1 - part))
+			mat.roughness = 0.25
+			mat.emission_enabled = i > 0
+			mat.emission = RUNE
+			mat.emission_energy_multiplier = 0.65 * part
+			_glows.append(mat)
+	return _glows[ceili(clampf(full, 0, 1) * GLOWS - 0.01)]
+
+
+static func _glowing(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = glow(0)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+
+## Boxes as one mesh. rows: [size, where].
+static func _boxes(rows: Array) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	for row: Array in rows:
+		var box := BoxMesh.new()
+		box.size = row[0]
+		tool.append_from(box, 0, row[1])
+	return tool.commit()
+
+
+static func _glyph_mesh() -> ArrayMesh:
+	if _glyph == null:
+		var rows := []
+		for stroke: Array in GLYPH:
+			rows.append([Vector3(stroke[1].x, 0.012, stroke[1].y) * Vector3(0.72, 1, 0.72),
+					Transform3D(Basis(Vector3.UP, deg_to_rad(stroke[2])), Vector3(stroke[0].x, 0, stroke[0].y) * 0.72)])
+		_glyph = _boxes(rows)
+	return _glyph
 
 
 ## A moving part the player can't walk through.
@@ -270,6 +328,12 @@ func _build(root: Node3D, id: int, def: MachineCatalog.MachineDef, d: Dictionary
 			return
 		Part.PLATE:
 			_plates[id] = box
+			if d.type == "logic_glyph":
+				_block(root, Vector3(w, h * 0.6, dp), Vector3(0, h * 0.3, 0), SLATE)
+				_block(root, Vector3(w * 0.86, h * 0.3, dp * 0.86), Vector3(0, h * 0.7, 0), SLATE.darkened(0.4), Surfaces.Tile.GRIT)
+				_runes[id] = _glowing(root, _glyph_mesh())
+				_runes[id].position.y = h * 0.92
+				return
 			_block(root, Vector3(w, h * 0.6, dp), Vector3(0, h * 0.3, 0), SLATE)
 			_block(root, Vector3(w * 0.8, h * 0.4, dp * 0.8), Vector3(0, h * 0.8, 0), IRON, Surfaces.Tile.TREAD)
 			lamp_at = Vector3(0, h, dp * 0.46)
@@ -328,6 +392,8 @@ func _show_signals() -> void:
 	_shown = sim.version
 	for id in _lamps:
 		_lamps[id].material_override = _lamp_on if sim.signal_of(id) else _lamp_off
+	for id in _runes:
+		_runes[id].material_override = glow(1.0 if sim.signal_of(id) else 0.0)
 	for id in _chests:
 		traps.open_chest(id, sim.signal_of(id))
 	for id in _levers:
