@@ -298,6 +298,7 @@ static func _decor() -> Dictionary[String, DecorDef]:
 		"armoryBow": d("Bow", "wall", 1, 1, 1.36, 40, "#6f747c", {model = "armory/armory-bow", theme = "Armory", group = "Weapons & armor"}),
 		"armoryWarhammer": d("Spiked warhammer", "wall", 1, 1, 1.62, 90, "#6f747c", {model = "armory/armory-warhammer", theme = "Armory", group = "Weapons & armor"}),
 		"armoryRack": d("Weapon rack", "floor", 3, 1, 2.15, 220, "#5c4026", {model = "armory/armory-rack", theme = "Armory", group = "Weapons & armor"}),
+		"armoryArmorRack": d("Armor rack", "floor", 4, 2, 2.05, 480, "#5c4026", {model = "armory/armory-armor-rack", theme = "Armory", group = "Weapons & armor"}),
 		"armoryPlate": d("Plate armor", "floor", 2, 2, 2.0, 300, "#6b7078", {model = "armory/armory-plate", theme = "Armory", group = "Weapons & armor"}),
 		"armoryMace": d("Flanged mace", "wall", 1, 1, 0.8, 45, "#6f747c", {model = "armory/armory-mace", theme = "Armory", group = "Weapons & armor"}),
 		"armoryHalberd": d("Halberd", "wall", 5, 1, 0.43, 70, "#6f747c", {model = "armory/armory-halberd", theme = "Armory", group = "Weapons & armor"}),
