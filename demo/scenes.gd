@@ -232,7 +232,7 @@ static func _fortress(w: BuildWorld) -> void:
 		put.call("shaft", 3, y, 17, Y)
 	put.call("gearbox", 3, 9, 17, Z)
 	put.call("shaft", 4, 9, 17, X)
-	put.call("hanging_weight", 5, 9, 17, X)
+	w.set_decor_field(put.call("weight", 5, 9, 17, X), "rise", 8.0)
 	put.call("shaft", 6, 9, 17, X)
 	w.set_decor_field(put.call("crank", 7, 9, 17, X), "inv", true)  # lowers the bridge, winds up the stone
 

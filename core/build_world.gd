@@ -1929,6 +1929,10 @@ func load_save(data: Dictionary) -> String:
 					Stretch.size_from(def_id, e[9].get("size") if e.size() > 9 and e[9] is Dictionary else null),
 					e[9].get("paint") if e.size() > 9 and e[9] is Dictionary else null))
 	decor = JsonText.list(data.get("decor")).duplicate(true)
+	for d: Variant in decor:
+		if d is Dictionary and d.get("type") is String and d.type == "mech_hanging_weight":  # joined with the drop weight
+			d.type = "mech_weight"
+			d["rise"] = Clockwork.MOST_FALL
 	markers = JsonText.list(data.get("markers")).duplicate(true)
 	roofs = JsonText.list(data.get("roofs")).duplicate(true)
 	var ground := Terrain.from_json(data.get("terrain"))

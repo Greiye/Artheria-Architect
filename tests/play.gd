@@ -425,10 +425,10 @@ func _counterweight() -> void:
 	m.world.place(post, "stone")
 	m.changed()
 	m.ui.tab = "Machines"
-	m.tools.pick(Kind.PART, "mech_hanging_weight")
+	m.tools.pick(Kind.PART, "mech_weight")
 	await _click(Vector3(0.25, 5.25, 0.5))
-	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_hanging_weight", "weight: hung on a wall")
-	var weight: Movers.Mover = m.machines.movers.movers[0]
+	t.check(m.world.decor.size() == 1 and m.world.decor[0].type == "mech_weight", "weight: hung on a wall")
+	var weight: Clockwork.Piece = m.machines.clock.pieces[0]
 	await _hold(KEY_H, true)
 	await _frames(3)
 	t.check(m.machines.demo.visible, "weight: has a demo")
@@ -1315,7 +1315,7 @@ func _fortress() -> void:
 	await _frames(60)
 	t.check(of.call("mech_bridge").pos == 0 and of.call("mech_piston").pos == 0, "fortress: bridge down and gate shut at first")
 	var cranks: Array = ids.call("mech_crank")
-	m.machines.use(ids.call("mech_hanging_weight")[0])
+	m.machines.use(ids.call("mech_weight")[0])
 	await _frames(800)
 	t.check(of.call("mech_bridge").pos == 1, "fortress: the stone raises the bridge (%.2f)" % of.call("mech_bridge").pos)
 	for i in 3:

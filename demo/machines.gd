@@ -709,7 +709,7 @@ func use_text(id: int) -> String:
 		Part.CHEST: return "Close chest" if sim.signal_of(id) else "Open chest"
 	match turning.kind_of(id):
 		RotationParts.Kind.HOURGLASS: return "Turn hourglass over"
-		RotationParts.Kind.WEIGHT: return "Let weight drop"
+		RotationParts.Kind.WEIGHT: return "Stop weight" if clock.find(id).falling else "Let weight drop"
 		RotationParts.Kind.WATER_CLOCK: return "Fill water clock"
 	return "Turn %s" % def.name.to_lower()
 

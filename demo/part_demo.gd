@@ -159,8 +159,6 @@ func open(type: String) -> bool:
 				box = box.merge(Movers.pose(mover, mover.reach * step / 4) * mover.load.bounds)
 		elif mover.shape.kind == RotationParts.Kind.WINCH:
 			box = box.expand(mover.shape.centre + Vector3.UP * 1.6)
-		elif mover.shape.kind == RotationParts.Kind.HANGING_WEIGHT:
-			box = box.merge(Movers.stone_box(mover.shape, mover.reach))
 		else:
 			box = box.merge(Movers.rest_box(mover.shape)).expand(mover.shape.centre + Vector3.UP * 2.5)
 	_moved.rebuild(_movers, decor, false, true)
@@ -370,8 +368,8 @@ static func scene_of(type: String) -> Dictionary:
 					"With a winch on its shaft it opens a gate for as long as you stand there. A crate works too."]}
 		RotationParts.Kind.WEIGHT:
 			return {"parts": [_part(1, type, Vector3.ZERO, X, {"rise": 2.0}), _part(2, "mech_shaft", X, X), _part(3, "mech_cog", X * 2, X), _part(4, "mech_crank", X * 3, X)],
-				"lines": ["Let go, the weight falls and turns the shaft, once a metre.", "A linked tripwire or plate lets go of it for you.",
-					"Turn the shaft to wind it up again. Leaving Play does that too."],
+				"lines": ["Let go, the weight falls and turns the shaft, once a metre.", "Use it again to stop it. A linked tripwire or plate lets go of it for you.",
+					"Turn the shaft to wind it up again. A bridge or lift on that shaft needs half the power."],
 				"act": func(sim: RotationSim, _s: Signals, i: int) -> void: if i == 2: sim.use(4)}
 		RotationParts.Kind.BELL:
 			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X)],
@@ -443,13 +441,6 @@ static func scene_of(type: String) -> Dictionary:
 				"links": [MachineSite.LogicLink.new(4, 3, "rope")],
 				"lines": ["Drag a rope with Link from a winch to a portcullis.", "One metre a turn, and it stays where the shaft stops.",
 					"Turned the other way it comes down, but never on someone."], "act": there_and_back}
-		RotationParts.Kind.HANGING_WEIGHT:
-			return {"parts": [crank, _part(2, type, X, X), _part(3, "mech_shaft", X * 2, X), _part(4, "mech_large_cog", X * 3, X)],
-				"lines": ["Use it to let the stone go. It turns the shaft as it drops.", "Use it again to stop it, or link a lever to it.",
-					"Turn the shaft the other way and it is wound up again."],
-				"act": func(sim: RotationSim, _s: Signals, i: int) -> void:
-					if i == 2: sim.use(1)
-					if i != 1 and sim.is_on(2) == (i == 2): sim.use(2)}
 		RotationParts.Kind.BRIDGE:
 			return {"parts": slow + [_part(9, type, Vector3.ZERO, X)],
 				"lines": ["Turning its shaft raises the bridge.", "Turned the other way it comes down.", "It waits while someone is on it or under it."],

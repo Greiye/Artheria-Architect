@@ -10,7 +10,7 @@ const Kind := RotationParts.Kind
 const TREADLE_TURNS := 3.0
 const TREADLE_PLATE := Vector3(1, 0.06, 1)
 const MOST_FALL := 8.0  ## metres, one a turn
-const WIND_LOAD := 1.0  ## power per rpm to wind a weight up
+const WEIGHT := Vector3(0.42, 0.33, 0.42)
 const FLIP := 0.5  ## turns of the shaft that turn an hourglass over
 const FLIP_SECONDS := 1.0  ## by hand
 const BEAT := 0.125  ## turns an escapement lets through at a time
@@ -35,6 +35,7 @@ class Piece:
 	var reach := 0.0  ## of a weight: metres to the floor
 	var weighed := false  ## someone is on the plate
 	var falling := false
+	var held := false  ## a weight: someone is under it
 	var asked := false  ## the signal a frame ago
 	var state := State.REST
 	var by_hand := false  ## the glass is being turned over by hand
@@ -102,7 +103,7 @@ func _init(turning: RotationSim, decor: Array = [], flow: FlowSim = null, site: 
 		pieces.append(p)
 		_index[p.id] = p
 		if p.kind == Kind.WEIGHT:
-			_load_weight(p)
+			_drive_weight(p)
 
 
 static func _copy(from: Piece, to: Piece) -> void:
@@ -145,7 +146,7 @@ static func plate_box(s: RotationParts.Shape) -> AABB:
 
 
 # ---------- by hand ----------
-## Turn a glass over, let a weight go or fill a water clock. False for anything else.
+## Turn a glass over, let a weight go or stop it, or fill a water clock. False for anything else.
 func use(id: int) -> bool:
 	var p: Piece = _index.get(id)
 	if p == null:
@@ -157,7 +158,7 @@ func use(id: int) -> bool:
 				_turn_over(p)
 			return true
 		Kind.WEIGHT:
-			p.falling = p.falling or p.pos < p.reach
+			p.falling = not p.falling and p.pos < p.reach
 			return true
 		Kind.WATER_CLOCK:
 			if p.tank != null and _flow != null:
@@ -191,7 +192,7 @@ func end_round(movers: Movers) -> void:
 			continue
 		_copy(row[1], p)
 		if p.kind == Kind.WEIGHT:
-			_load_weight(p)
+			_drive_weight(p)
 	for row: Array in _saved[1]:
 		var m := movers.find(row[0])
 		if m != null:
@@ -209,7 +210,7 @@ func update(dt: float, feet: Array = [], crates: Array = [], logic: Object = nul
 	for p in pieces:
 		match p.kind:
 			Kind.TREADLE: _tread(p, dt, feet, crates)
-			Kind.WEIGHT: _weigh(p, dt, logic)
+			Kind.WEIGHT: _weigh(p, dt, feet, logic)
 			Kind.BELL: _ring(p)
 			Kind.HOURGLASS: _run_sand(p, dt, logic)
 			Kind.WATER_CLOCK: _drain(p, dt)
@@ -250,26 +251,33 @@ func _tread(p: Piece, dt: float, feet: Array, crates: Array) -> void:
 	_turning.set_drive(p.id, share)
 
 
-func _weigh(p: Piece, dt: float, logic: Object) -> void:
+func _weigh(p: Piece, dt: float, feet: Array, logic: Object) -> void:
 	var on: bool = logic != null and logic.signal_of(p.id)
 	if on and not p.asked and p.pos < p.reach:
 		p.falling = true
 	p.asked = on
-	var speed := absf(_turning.forward(p.id))
+	p.held = p.falling and feet.any(_under.bind(p))
+	var turned := _turning.forward(p.id) * dt
 	if p.falling:
-		if _turning.drive_of(p.id) != 0:
-			p.pos = minf(p.pos + speed * dt, p.reach)
+		if not (p.held and turned > 0):  # a stronger source may wind it up meanwhile
+			p.pos = clampf(p.pos + turned, 0, p.reach)
 		if p.pos >= p.reach:
 			p.falling = false
 			heard.append([p.id, "thud"])
 	elif p.pos > 0:  # whichever way the shaft turns, the rope winds up
-		p.pos = maxf(0, p.pos - speed * dt)
-	_load_weight(p)
+		p.pos = maxf(0, p.pos - absf(turned))
+	_drive_weight(p)
 
 
-func _load_weight(p: Piece) -> void:
-	_turning.set_drive(p.id, 1.0 if p.falling else 0.0)
-	_turning.set_load(p.id, 0.0 if p.falling or p.pos <= 0 else WIND_LOAD)
+func _drive_weight(p: Piece) -> void:
+	_turning.set_drive(p.id, 1.0 if p.falling and not p.held else 0.0)
+
+
+## Would the weight come down on a body here?
+static func _under(at: Vector3, p: Piece) -> bool:
+	var foot := weight_foot(p.shape) + Vector3.DOWN * p.pos
+	var far := (at - foot).abs()
+	return maxf(far.x, far.z) < WEIGHT.x / 2 + Traps.BODY_RADIUS and at.y < foot.y and at.y + Traps.BODY_HEIGHT > foot.y - 0.05
 
 
 ## One stroke a turn.
@@ -349,6 +357,8 @@ func describe(id: int) -> String:
 	match p.kind:
 		Kind.TREADLE: return "Someone is on it." if p.weighed else "Nobody is on it."
 		Kind.WEIGHT:
+			if p.held:
+				return "Waiting for someone to move."
 			if p.falling:
 				return "Falling, %s of %s m." % [String.num(p.pos, 1), String.num(p.reach, 1)]
 			if p.pos > 0:
