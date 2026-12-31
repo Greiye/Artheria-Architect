@@ -8,6 +8,9 @@ const Kind := BuildTools.Kind
 const TOOLS := [Kind.PART, Kind.LINK, Kind.ADJUST, Kind.USE]
 const TABS := ["Machines", "Power"]
 const LINK_WIDTH := 0.045
+## What Adjust steps through on clockwork, see PartSettings. Shift+click turns the part round or inverts its signal.
+const CLOCK_STEPS := {RotationParts.Kind.WEIGHT: "rise", RotationParts.Kind.HOURGLASS: "time", RotationParts.Kind.WATER_CLOCK: "time",
+		RotationParts.Kind.CAM: "lobes", RotationParts.Kind.ROD: "rise", RotationParts.Kind.ESCAPEMENT: "time", RotationParts.Kind.GOVERNOR: "rpm"}
 const HARM_NAMES := {"pierce": "piercing", "fire": "fire", "slash": "slashing", "crush": "crushing", "shock": "shock"}
 
 enum Who { PAWN, PLAYER }
@@ -33,6 +36,7 @@ func _init(main: Main) -> void:
 	lifting.make_load = func(id: int, _load: MovingLoad) -> Node3D:
 		return AttachTool.node_of(m.world.structure_of(id), m.world.thin)
 	harmed.connect(_count)
+	add_child(ClockSound.new(self))
 	var taper := CylinderMesh.new()  # links narrow towards the part they feed
 	taper.bottom_radius = 1
 	taper.top_radius = 0.15
@@ -91,6 +95,7 @@ func apply_cut() -> void:
 	lifting.set_cut(m.cut())
 	hoisting.set_cut(m.cut())
 	crew.set_cut(m.cut())
+	clock_view.set_cut(m.cut())
 
 
 # ---------- looks ----------
@@ -138,6 +143,10 @@ func _process(delta: float) -> void:
 		hits = 0
 		lost = 0
 		traps.forget()
+		if _playing:
+			clock.start_round(movers)
+		else:
+			clock.end_round(movers)
 		cranes.reset()  # a round starts and ends with the crates where you put them
 		hoisting.refresh()
 	_links.visible = m.ui.tab in TABS and not _playing
@@ -218,7 +227,7 @@ func _sends(id: int) -> bool:
 	return def != null and def.has_output
 
 
-## "belt" for a pulley, "cable" for an electrical part, "rope" for a winch, else "".
+## "belt" for a pulley, "cable" for an electrical part, "rope" for a winch or pulley block, else "".
 func _tie(id: int) -> String:
 	return BuildWorld._tie(m.world.decor_by_id(id))
 
@@ -401,9 +410,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 	if over:
 		if tool == Kind.USE:
 			ok = _usable(id)
-			var state := " ".join([turning.describe(id), power.describe(id), movers.describe(id), cranes.describe(id), workshop.describe(id), steam.describe(id), flow.describe(id)]).strip_edges()
-			if wires.run_of.has(id):
-				state = _describe_wire(id)
+			var state := state_of(id)
 			if state != "":
 				m.say(state)
 		elif tool == Kind.LINK and _link_from != 0:
@@ -411,7 +418,7 @@ func show_ghost(hit: Picker.Hit) -> bool:
 		elif tool == Kind.LINK:
 			ok = _sends(id) or _tie(id) != ""
 		else:
-			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or Movers.is_mover(turning.kind_of(id)) or turning.kind_of(id) == RotationParts.Kind.CRANE or _def(id) != null and (_def(id).moves
+			ok = _sends(id) or RotationParts.is_source(turning.kind_of(id)) or Movers.is_mover(turning.kind_of(id)) or CLOCK_STEPS.has(turning.kind_of(id)) or turning.kind_of(id) in [RotationParts.Kind.CRANE, RotationParts.Kind.RATCHET, RotationParts.Kind.SLUICE] or _def(id) != null and (_def(id).moves
 					or _def(id).kind == Part.TRAP or _flows(id) or _def(id).kind == Part.ELECTRIC and _def(id).has_input)
 	if over and (ok or _link_from != 0):
 		m.ghost.show_box(m.picker.box_of_decor(id).grow(0.03), ok)
@@ -455,6 +462,19 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 	elif id > 0:
 		_adjust(id, Input.is_key_pressed(KEY_SHIFT))
 	return true
+
+
+## What a part is doing now, "" for one that does nothing.
+func state_of(id: int) -> String:
+	if wires.run_of.has(id):
+		return _describe_wire(id)
+	var said := " ".join([turning.describe(id), power.describe(id), movers.describe(id), clock.describe(id), cranes.describe(id),
+			workshop.describe(id), steam.describe(id), flow.describe(id)].filter(func(s: String) -> bool: return s != ""))
+	if said == "" and _def(id) != null and (_def(id).has_input or _def(id).has_output):
+		if _def(id).moves:
+			return "Open." if sim.openness(id) == 1 else "Shut." if sim.openness(id) == 0 else "%d%% open." % roundi(sim.openness(id) * 100)
+		return "Signal on." if sim.signal_of(id) else "Signal off."
+	return said
 
 
 func _describe_wire(id: int) -> String:
@@ -501,7 +521,7 @@ func _click_link(id: int, pressed: bool) -> void:
 		if _tie(id) != "":
 			_link_from = id
 			m.say("Now pick the %s. Esc cancels." % {"belt": "pulley at the other end of the belt",
-					"cable": "electrical part at the other end of the cable", "rope": "portcullis to hang on the rope"}[_tie(id)])
+					"cable": "electrical part at the other end of the cable", "rope": "portcullis to hang on the rope, or a pulley block for it to go over"}[_tie(id)])
 		elif _sends(id):
 			_link_from = id
 			m.say("From %s: now pick the part it should drive. Esc cancels." % _name(id))
@@ -539,6 +559,22 @@ func _click_link(id: int, pressed: bool) -> void:
 func _adjust(id: int, shift: bool) -> void:
 	var def := _def(id)
 	var kind := turning.kind_of(id)
+	if CLOCK_STEPS.has(kind) and not shift:
+		var field: String = CLOCK_STEPS[kind]
+		for s in PartSettings.of(m.world.decor_by_id(id)):
+			if s.field == field:
+				var next := (s.now + 1) % s.values.size()
+				m.world.set_decor_field(id, field, s.saved(next))
+				m.changed()
+				m.say("%s: %s %s.%s" % [def.name, s.title.to_lower(), s.texts[next].to_lower(),
+						" Shift+click inverts its signal." if def.has_output else " Shift+click sets whether it starts full." if kind == RotationParts.Kind.WATER_CLOCK
+						else "" if kind == RotationParts.Kind.GOVERNOR else " Shift+click turns it round."])
+		return
+	if kind in [RotationParts.Kind.RATCHET, RotationParts.Kind.SLUICE]:
+		m.world.set_decor_field(id, "inv", null if LogicSim._flag(m.world.decor_by_id(id), "inv") else true)
+		m.changed()
+		m.say("%s: now %s the other way." % [def.name, "holds" if kind == RotationParts.Kind.RATCHET else "opens"])
+		return
 	if Movers.is_carrier(kind) and not shift:
 		var part: Dictionary = m.world.decor_by_id(id)
 		if kind == RotationParts.Kind.PISTON:
@@ -671,6 +707,10 @@ func use_text(id: int) -> String:
 		Part.LEVER: return "Pull lever"
 		Part.BUTTON: return "Press button"
 		Part.CHEST: return "Close chest" if sim.signal_of(id) else "Open chest"
+	match turning.kind_of(id):
+		RotationParts.Kind.HOURGLASS: return "Turn hourglass over"
+		RotationParts.Kind.WEIGHT: return "Let weight drop"
+		RotationParts.Kind.WATER_CLOCK: return "Fill water clock"
 	return "Turn %s" % def.name.to_lower()
 
 

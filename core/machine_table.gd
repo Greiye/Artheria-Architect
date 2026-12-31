@@ -49,6 +49,9 @@ static func bake(world: BuildWorld) -> Dictionary:
 			known[mover.id]["reach"] = JsonText.r4(mover.reach)
 		if mover.load != null:
 			known[mover.id]["carry"] = mover.load.to_rows()
+	for p in Clockwork.new(turning, world.decor, null, world).pieces:
+		if p.kind == RotationParts.Kind.WEIGHT:
+			known[p.id]["reach"] = JsonText.r4(p.reach)
 	var links := []
 	for l: MachineSite.LogicLink in world.links:
 		if known.has(l.from) and known.has(l.to):  # not to a torch: games light those themselves

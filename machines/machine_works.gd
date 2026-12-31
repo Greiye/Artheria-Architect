@@ -13,7 +13,7 @@ signal dropped(id: int, body: int)
 ## A millstone, saw bench, press or mixer finished a job: its done-th.
 signal worked(id: int, done: int)
 ## Something made a noise at a place in this node's space. what: click (a plate or tripwire), lever, chest, warn (a trap about
-## to strike), spikes, darts, flame, blade, crush, boulder (it ran into something), shot, door, door_shut, gate, gate_shut, lid or burst (a boiler).
+## to strike), spikes, darts, flame, blade, crush, boulder (it ran into something), shot, door, door_shut, gate, gate_shut, lid, burst (a boiler), bell, tick (an escapement) or thud (a drop weight that landed).
 signal heard(id: int, what: String, at: Vector3)
 ## A noise that runs on starts, or ends when what is empty: saw, wall, boulder, shock or whistle (a boiler that ran dry). from: what it comes from. After a new
 ## set_up those that still run start again, as the old nodes are gone.
@@ -60,6 +60,8 @@ var piping := FlowView.new(self)
 var steam := Steam.new()
 var boiling := SteamView.new(self)
 var goods := Conveyors.new()
+var clock := Clockwork.new(turning)
+var clock_view := ClockView.new()
 var loads := LoadView.new()
 var traps := TrapView.new(self)
 ## The bodies of this step: any numbers that tell them apart (in a game their instance ids), and where their feet are.
@@ -101,7 +103,7 @@ var _lamp_off := StandardMaterial3D.new()
 
 
 func _init() -> void:
-	for child: Node3D in [_root, view, traps, wiring, wire_view, lifting, hoisting, crew, piping, loads]:
+	for child: Node3D in [_root, view, traps, wiring, wire_view, lifting, hoisting, crew, piping, loads, clock_view]:
 		add_child(child)
 	_lamp_on.albedo_color = ACCENT
 	_lamp_on.emission_enabled = true
@@ -140,6 +142,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	goods = Conveyors.new(turning, flow, goods if same else null)
 	steam = Steam.new(turning, flow, site, steam if same else null)
 	workshop = Workshop.new(turning, flow, goods, workshop if same else null)
+	clock = Clockwork.new(turning, site.decor, flow, site, clock if same else null)
 	view.rebuild(turning, site.decor, site.links)
 	_shown = -1
 	_root.queue_free()
@@ -186,6 +189,7 @@ func set_up(new_site: MachineSite, night := false) -> void:
 	lifting.rebuild(movers, site.decor, true)
 	hoisting.rebuild(cranes, true, site.decor)
 	crew.rebuild(turning, site.decor)
+	clock_view.rebuild(clock, turning, site.decor, flow)
 	marks = marks
 	_show_signals()
 	wire_view.refresh(power, sim)
@@ -357,7 +361,12 @@ func step(delta: float, who: PackedInt64Array, at: PackedVector3Array, safe_ones
 		for id in _wheels:
 			turning.set_worked(id, _someone_in(_wheels[id]))
 		turning.update(delta, sim)
+		if not clock.pieces.is_empty():
+			clock.update(delta, feet, cranes.crates.map(func(c: Cranes.Crate) -> AABB: return c.box()), sim)
+			for noise in clock.heard:
+				say(noise[0], noise[1])
 		view.refresh()
+		clock_view.refresh()
 		mech.update(delta)
 		for job in workshop.update():
 			worked.emit(job.id, job.done)
@@ -488,12 +497,12 @@ func _someone_in(box: AABB) -> bool:
 
 
 # ---------- by hand ----------
-## Pull a lever, press a button, open a chest or a door nothing is linked to, or turn a
-## crank. from: where the user stands; a door opens away from there.
+## Pull a lever, press a button, open a chest or a door nothing is linked to, turn a crank or
+## an hourglass, let a drop weight go or fill a water clock. from: where the user stands; a door opens away from there.
 func use(id: int, from := Vector3.INF) -> bool:
 	if from.is_finite() and _doors.has(id) and sim.openness(id) == 0:
 		_away[id] = -1.0 if (_nodes[id].transform.affine_inverse() * from).z > 0 else 1.0
-	return sim.use(id) or turning.use(id)
+	return sim.use(id) or turning.use(id) or clock.use(id)
 
 
 ## Every part, for a game: [id, type, name, middle, worked by hand, hurts for as long as

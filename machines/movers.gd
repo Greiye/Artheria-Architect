@@ -1,5 +1,5 @@
 ## Structures a shaft moves: a winch that raises portcullises, a drawbridge, a lift, and
-## the bearing and piston that carry whatever blocks were attached to them.
+## the bearing, piston and connecting rod that carry whatever blocks were attached to them.
 ## Turning one way moves them out, the other way back; a standing shaft holds them where
 ## they are and costs one comparison a frame. No scene nodes.
 class_name Movers
@@ -11,8 +11,9 @@ const DECK := Vector3(2.5, 0.1, 4.0)  ## width, thickness, length of a drawbridg
 const PLATFORM := Vector3(2.5, 0.06, 2.0)  ## low enough to step on
 const RISES: Array[float] = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0]
 const STROKES: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0]  ## metres, piston
+const THROWS: Array[float] = [0.5, 1.0, 1.5, 2.0]  ## metres, connecting rod
 const ARCS: Array[float] = [90.0, -90.0, 180.0, -180.0, 360.0]  ## degrees, bearing; below 0 to the other side, 360 goes on and on
-const PER_TURN := {Kind.WINCH: 1.0, Kind.BRIDGE: 1 / 3.0, Kind.LIFT: 1.5, Kind.BEARING: 0.25, Kind.PISTON: 1.0}
+const PER_TURN := {Kind.WINCH: 1.0, Kind.BRIDGE: 1 / 3.0, Kind.LIFT: 1.5, Kind.BEARING: 0.25, Kind.PISTON: 1.0, Kind.ROD: 1.0}
 const UPRIGHT := 1.54  ## radians
 
 
@@ -22,10 +23,13 @@ class Mover:
 	var rotor: int
 	var way: float  ## 1, or -1 when set to go the other way
 	## Winch: metres of rope wound up. Bridge: 0 down to 1 up. Lift: metres up.
-	## Bearing: turns. Piston: metres out.
+	## Bearing: turns. Piston and rod: metres out.
 	var pos := 0.0
 	var reach := 1.0
+	var turn := 0.0  ## of a rod: where its crank is, 0 to 1
 	var gates: Array[int] = []
+	var blocks: Array[Array] = []  ## for each gate: the pulley blocks its rope goes over, as places
+	var share := 1.0  ## of the rope wound up that a gate rises, with pulley blocks between
 	var under: Array[AABB] = []  ## where nobody may stand when a gate comes down
 	var held := false  ## someone is in the way
 	var side := 1.0  ## a bearing: which way it turns from rest, right-handed about its face
@@ -43,11 +47,11 @@ var _site: MachineSite
 
 
 static func is_mover(kind: int) -> bool:
-	return kind in [Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.BEARING, Kind.PISTON]
+	return kind in [Kind.WINCH, Kind.BRIDGE, Kind.LIFT, Kind.BEARING, Kind.PISTON, Kind.ROD]
 
 
 static func is_carrier(kind: int) -> bool:
-	return kind == Kind.BEARING or kind == Kind.PISTON
+	return kind in [Kind.BEARING, Kind.PISTON, Kind.ROD]
 
 
 ## world: null = nothing overhead.
@@ -78,19 +82,36 @@ func _init(turning: RotationSim, decor: Array = [], links: Array = [], world: Ma
 				m.reach = absf(arc) / 360
 				m.side = signf(arc)
 			Kind.PISTON: m.reach = stroke_of(by_id[m.id])
+			Kind.ROD: m.reach = throw_of(by_id[m.id])
 			Kind.LIFT: m.reach = world.reaches[m.id] if world != null and world.reaches.has(m.id) \
 					else _headroom(world, s, rise_of(by_id[m.id]))
-		for l: MachineSite.LogicLink in links:
-			if l.port == "rope" and l.from == m.id and by_id.has(l.to):
-				var box := PartShape.saved_bounds(by_id[l.to])
-				m.gates.append(l.to)
-				m.under.append(AABB(box.position - Vector3(0.3, 0.2, 0.3), box.size + Vector3(0.6, 0.2, 0.6)))
+		if s.kind == Kind.WINCH:
+			_follow_rope(m, m.id, [], links, by_id, {m.id: true})
+			turning.set_load(m.id, RotationParts.PARTS["mech_winch"].load * m.share)
 		var was: Mover = before.get(m.id)
 		if is_carrier(s.kind) and world != null:
 			m.load = world.load_of(m.id)
 		if was != null and was.shape.kind == s.kind and was.load == m.load:
 			m.pos = minf(was.pos, m.reach)
+			m.turn = was.turn
 		movers.append(m)
+
+
+## The gates a winch's rope reaches, over any pulley blocks. Each block halves the
+## load, and how fast the gate rises.
+static func _follow_rope(m: Mover, from: int, over: Array, links: Array, by_id: Dictionary, seen: Dictionary) -> void:
+	for l: MachineSite.LogicLink in links:
+		if l.port != "rope" or l.from != from or not by_id.has(l.to) or seen.has(l.to):
+			continue
+		seen[l.to] = true
+		if PartShape.type_of(by_id[l.to]) == "mech_block":
+			_follow_rope(m, l.to, over + [RotationParts.shape_of(by_id[l.to]).centre], links, by_id, seen)
+			continue
+		var box := PartShape.saved_bounds(by_id[l.to])
+		m.gates.append(l.to)
+		m.blocks.append(over)
+		m.share = minf(m.share, pow(0.5, over.size()))
+		m.under.append(AABB(box.position - Vector3(0.3, 0.2, 0.3), box.size + Vector3(0.6, 0.2, 0.6)))
 
 
 ## Metres a lift is set to rise.
@@ -104,6 +125,11 @@ static func stroke_of(decor: Dictionary) -> float:
 	return clampf(stroke, STROKES[0], STROKES[-1]) if stroke > 0 else 2.0
 
 
+static func throw_of(decor: Dictionary) -> float:
+	var out := JsonText.num(decor.get("rise"))
+	return clampf(out, THROWS[0], THROWS[-1]) if out > 0 else 1.0
+
+
 static func arc_of(decor: Dictionary) -> float:
 	var arc := JsonText.num(decor.get("arc"))
 	return arc if arc in ARCS else ARCS[0]
@@ -111,8 +137,8 @@ static func arc_of(decor: Dictionary) -> float:
 
 ## Takes what a bearing or piston carries from where it was attached to where it is.
 static func pose(m: Mover, pos := m.pos) -> Transform3D:
-	if m.shape.kind == Kind.PISTON:
-		return Transform3D(Basis.IDENTITY, m.shape.dir * pos)
+	if m.shape.kind != Kind.BEARING:
+		return Transform3D(Basis.IDENTITY, RotationParts.push_of(m.shape) * pos)
 	var hub := m.shape.centre
 	var turn := Basis(m.shape.dir, pos * m.side * TAU)
 	return Transform3D(turn, hub - turn * hub)
@@ -190,7 +216,7 @@ func update(dt: float, bodies: Array[Vector3] = [], logic: LogicSim = null) -> v
 			_carry(m, rpm, dt, bodies)
 			continue
 		if rpm != 0:
-			var step: float = rpm * m.shape.dir[m.shape.axis] * m.way / 60 * PER_TURN[m.shape.kind] * dt
+			var step: float = rpm * m.shape.dir[m.shape.axis] * m.way / 60 * PER_TURN[m.shape.kind] * m.share * dt
 			var next := clampf(m.pos + step, 0, m.reach)
 			if next != m.pos:
 				for feet in bodies:
@@ -209,7 +235,11 @@ func update(dt: float, bodies: Array[Vector3] = [], logic: LogicSim = null) -> v
 
 func _carry(m: Mover, rpm: float, dt: float, bodies: Array[Vector3]) -> void:
 	var next := m.pos
-	if rpm != 0:
+	var turn := m.turn
+	if m.shape.kind == Kind.ROD:
+		turn = fposmod(turn + rpm / 60 * dt, 1)
+		next = (1 - cos(turn * TAU)) / 2 * m.reach
+	elif rpm != 0:
 		next += rpm * m.shape.dir[m.shape.axis] * m.way * m.side / 60 * PER_TURN[m.shape.kind] * dt
 		next = fposmod(next, 1) if m.shape.kind == Kind.BEARING and m.reach == 1 else clampf(next, 0, m.reach)
 	if next != m.pos and m.load != null and not bodies.is_empty():
@@ -220,6 +250,7 @@ func _carry(m: Mover, rpm: float, dt: float, bodies: Array[Vector3]) -> void:
 			rests += 1
 		return
 	m.pos = next
+	m.turn = turn
 	m.moving = m.load != null
 
 
@@ -228,7 +259,7 @@ func _take_along(m: Mover, next: float, bodies: Array[Vector3]) -> bool:
 	var now := pose(m).affine_inverse()
 	var then := pose(m, next)
 	var back := then.affine_inverse()
-	var level := m.shape.kind == Kind.PISTON or m.shape.axis == 1
+	var level := m.shape.kind != Kind.BEARING or m.shape.axis == 1
 	var on: Dictionary[int, Vector3] = {}
 	for i in bodies.size():
 		var feet := bodies[i]
@@ -286,12 +317,15 @@ func describe(id: int) -> String:
 	var wait := " Waiting for someone to move." if m.held else ""
 	match m.shape.kind:
 		Kind.WINCH:
-			return "No rope yet: Link it to a portcullis." if m.gates.is_empty() else "Gate %d%% up.%s" % [roundi(m.pos / m.reach * 100), wait]
+			if m.gates.is_empty():
+				return "No rope yet: Link it to a portcullis, or to a pulley block on the way."
+			return "Gate %d%% up.%s%s" % [roundi(m.pos / m.reach * 100), wait,
+					"" if m.share == 1 else " Pulley blocks leave it %d%% of the load, and of the speed." % roundi(m.share * 100)]
 		Kind.BRIDGE: return "%d%% up.%s" % [roundi(m.pos * 100), wait]
-		Kind.BEARING, Kind.PISTON:
+		Kind.BEARING, Kind.PISTON, Kind.ROD:
 			if m.load == null:
 				return "Carries nothing yet: Attach blocks to it."
-			if m.shape.kind == Kind.PISTON:
+			if m.shape.kind != Kind.BEARING:
 				return "%s of %s m out.%s" % [String.num(m.pos, 1), String.num(m.reach, 1), wait]
 			return "Turned %d of %d degrees.%s" % [roundi(m.pos * 360), roundi(m.reach * 360), wait]
 	return "At %s of %s m.%s" % [String.num(m.pos, 1), String.num(m.reach, 1), wait]
@@ -299,9 +333,10 @@ func describe(id: int) -> String:
 
 ## Why a rope can't run from a winch to this part; "" when it can.
 static func rope_problem(a: Dictionary, b: Dictionary) -> String:
-	if b.type != "mech_portcullis":
-		return "A winch's rope goes to a portcullis"
-	if RotationParts.shape_of(a).centre.distance_to(rope_end(b)) > MAX_ROPE:
+	if not b.type in ["mech_portcullis", "mech_block"]:
+		return "A rope goes to a portcullis or a pulley block"
+	var to := RotationParts.shape_of(b).centre if b.type == "mech_block" else rope_end(b)
+	if RotationParts.shape_of(a).centre.distance_to(to) > MAX_ROPE:
 		return "A rope reaches %d m at most" % int(MAX_ROPE)
 	return ""
 

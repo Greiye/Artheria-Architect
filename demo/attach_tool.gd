@@ -4,7 +4,7 @@
 class_name AttachTool
 extends Node
 
-const HINT := "Click a bearing or piston, then drag over the blocks it should carry. Shift+click it to let go."
+const HINT := "Click a bearing, piston or connecting rod, then drag over the blocks it should carry. Shift+click it to let go."
 ## The blocks that move are drawn a hair smaller, or their faces flicker where they
 ## slide along others.
 const SHRINK := 0.002
@@ -33,7 +33,7 @@ func _chosen() -> int:
 
 
 func _is_carrier(id: int) -> bool:
-	return DecorShape.type_of(m.world.decor_by_id(id)) in ["mech_bearing", "mech_piston"]
+	return DecorShape.type_of(m.world.decor_by_id(id)) in ["mech_bearing", "mech_piston", "mech_rod"]
 
 
 func _name(id: int) -> String:
@@ -69,7 +69,7 @@ func click(hit: Picker.Hit, pressed: bool) -> bool:
 					"carries nothing yet" if s == null else "carries %d blocks" % s.nodes.size()])
 		return true
 	if _chosen() == 0:
-		m.say("Click the bearing or piston first.")
+		m.say("Click the bearing, piston or connecting rod first.")
 		return true
 	var box := _box(hit)
 	if DecorShape.has_bounds(box):

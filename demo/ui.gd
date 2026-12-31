@@ -13,7 +13,7 @@ const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
 			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts"],
-	"Machines": ["Signals", "Sources", "Rotation", "Moving", "Traps", "Pipes", "Ready-made"],
+	"Machines": ["Signals", "Sources", "Rotation", "Clockwork", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }
 const DOCK := 192.0
@@ -36,6 +36,8 @@ const PAINTS := {
 	"Yellow": "#e3b93c", "Green": "#4f8f3e", "Teal": "#2f8f8a", "Blue": "#2f62b5", "Purple": "#7446a3",
 	"Pink": "#d77fa1", "Brown": "#7a4a2a",
 }
+const CLOCKWORK: Array[String] = ["mech_treadle", "mech_weight", "mech_bell", "mech_hourglass", "mech_water_clock", "mech_ratchet", "mech_counterweight",
+		"mech_cam", "mech_rod", "mech_escapement", "mech_governor", "mech_block", "mech_sluice"]
 const EXAMPLES := {
 	"seed": "Seed house",
 	"yard": "Parkour yard",
@@ -53,6 +55,7 @@ const EXAMPLES := {
 	"workshop": "Workshop: a mixer, a press and a saw bench on one windmill",
 	"bakery": "Bakery: belts carry grain to a millstone, flour to a mixer and dough to a cask",
 	"steam": "Engine house: steam runs a saw bench, its own water pump and its timber belt",
+	"clocktower": "Clock tower: a treadle, a drop weight, a bell, an hourglass and a sluice open the way",
 	"watermill": "Water mill: a fall, a stream, a windmill to add sails to, and gauges",
 	"hideout": "Hideout: a sliding bookcase, a turning floor and a drawbridge, built from blocks",
 }
@@ -68,6 +71,7 @@ var segment_panel: VBoxContainer
 var room_panel: RoomPanel
 var trade_panel: TradePanel
 var part_panel: PartPanel
+var hover_card: HoverCard
 var rooms_button: Button
 var trades_button: Button
 var cutaway_button: Button
@@ -269,6 +273,8 @@ func _build_top(root: Control) -> void:
 
 	part_panel = PartPanel.new(m)
 	root.add_child(part_panel)
+	hover_card = HoverCard.new(m)
+	root.add_child(hover_card)
 
 	var panel := PanelContainer.new()
 	panel.position = Vector2(10, 56)
@@ -586,10 +592,10 @@ func _machine_tools() -> Array:
 	var wire := [Kind.WIRE, "wire", "Wire", MachineCatalog.parts[Wires.TYPE].hint + " Shift takes it up."]
 	var tools := [
 		[Kind.USE, "use", "Use", "Click a lever, button or crank to work it. Point at a rotating part, a wire or an electrical part to read its numbers."],
-		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope. Gates join a wire this way: gate to wire, or wire to gate."],
-		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, how far a lift, bearing or piston goes, what a cask holds, whether a boiler or firebox starts full, and when a trap is ready again, and holds a door open until its signal."],
+		[Kind.LINK, "link", "Link", "Drag from a part that sends a signal to the part it drives. Repeat to change or remove the link. Torches and lanterns can be linked too. Between two pulleys it stretches a belt, between electrical parts a cable, from a winch to a portcullis a rope, which can go over pulley blocks. Gates join a wire this way: gate to wire, or wire to gate."],
+		[Kind.ADJUST, "adjust", "Adjust", "Click a gate to invert its output, or a timed part to change its time (Shift+click inverts it). Reverses a crank, worker, treadwheel, windmill or water wheel, sets the length of a crane's boom, how long an hourglass runs, how far a lift, bearing or piston goes, what a cask holds, whether a boiler or firebox starts full, and when a trap is ready again, and holds a door open until its signal."],
 	]
-	if group[tab] == "Moving":
+	if group[tab] in ["Moving", "Clockwork"]:
 		tools.append([Kind.ATTACH, "attach", "Attach", AttachTool.HINT])
 	if tab == "Power" and group.Power == "Wiring":
 		tools.push_front(wire)
@@ -612,6 +618,8 @@ static func _machine_groups(id: String, kind: MachineCatalog.Kind) -> Array[Stri
 
 
 static func _machine_group(id: String, kind: MachineCatalog.Kind) -> String:
+	if id in CLOCKWORK:
+		return "Clockwork"
 	if id.begins_with("steam_"):
 		return "Sources"
 	if id in [FlowParts.PUMP, FlowParts.HOSE, "mech_conveyor"] or kind == MachineCatalog.Kind.FLOW:
@@ -723,7 +731,7 @@ func rebuild_tools() -> void:
 			else:
 				refresh_buttons())
 		b.custom_minimum_size = Vector2(104, 36)
-		b.tooltip_text = _points(tool[0], tool[1])
+		b.tooltip_text = PartInfo.tooltip(tool[1]) if tool[0] in [Kind.DECOR, Kind.PART] else _points(tool[0], tool[1])
 		if tool[0] == Kind.DECOR:
 			_add_picture(b, tool[1])
 		_tool_buttons.append([b, tool[0], tool[1]])
