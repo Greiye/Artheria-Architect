@@ -14,6 +14,8 @@ var _m: Main
 var _height := HEIGHT
 var _scroll := ScrollContainer.new()
 var _rows := VBoxContainer.new()
+var stock := {}  ## goods on hand, carried from day to day: see Trades.advance
+var _ran := -1.0  ## share of the last day that ran, -1 before any
 
 
 func _init(main: Main) -> void:
@@ -55,11 +57,38 @@ func refresh() -> void:
 	_say("Beds for %d, work for %d" % [day.beds, day.hands], QUIET)
 	if not day.goods.is_empty():
 		_table()
+		_stock_row()
 	if not day.works.is_empty() and day.stores == 0:
 		_say("Nowhere to keep materials: add a shelf, chest or barrel.", LACKS)
 	if day.counters == 0 and day.works.any(func(w: Trades.Work) -> bool: return w.idle < w.count):
 		_say("No counter to sell from: add a market stall.", LACKS)
 	_no_recipes()
+
+
+func _stock_row() -> void:
+	var row := HBoxContainer.new()
+	_rows.add_child(row)
+	row.add_child(_button("Run a day", func() -> void:
+		day = Trades.day_of(_m.world, _m.machines.turning.has_source)
+		_ran = Trades.advance(day, stock)
+		refresh()))
+	row.add_child(_button("Reset stock", func() -> void:
+		stock = {}
+		_ran = -1.0
+		refresh()))
+	var held := stock.keys().filter(func(g: String) -> bool: return stock[g] > 0.001)
+	_say("Stock: " + ("nothing yet, so nothing runs" if held.is_empty() else ", ".join(held.map(func(g: String) -> String:
+		return "%s %s" % [Trades.data().goods[g].name, Trades.amount(stock[g])]))), QUIET)
+	if _ran >= 0.0:
+		_say("Last day ran for %d%% of the day." % roundi(_ran * 100.0), Color.WHITE if _ran > 0.0 else LACKS)
+
+
+func _button(text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(on_press)
+	return b
 
 
 func _no_recipes() -> void:

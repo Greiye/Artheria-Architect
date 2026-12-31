@@ -109,6 +109,19 @@ static func day_of(world: BuildWorld, powered: Callable) -> Day:
 	return day
 
 
+## Runs one day of a building on its stock, and changes the stock. A day can't use more
+## than is there, so the whole building runs for the share of the day that its scarcest
+## input lasts. Returns that share, from 0 to 1. Stock never goes below zero.
+static func advance(day: Day, stock: Dictionary) -> float:
+	var share := 1.0
+	for l: Line in day.goods:
+		if l.used > 0.001:
+			share = minf(share, stock.get(l.good, 0.0) / l.used)
+	for l: Line in day.goods:
+		stock[l.good] = stock.get(l.good, 0.0) + (l.made - l.used) * share
+	return maxf(share, 0.0)
+
+
 static func _count(into: Dictionary, amounts: Dictionary, times: float) -> void:
 	for good: String in amounts:
 		into[good] = into.get(good, 0.0) + amounts[good] * times

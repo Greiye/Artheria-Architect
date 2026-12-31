@@ -162,6 +162,7 @@ const ALL := {
 	"props/washbasin": [Vector3(-0.344, 0, -0.25), Vector3(0.344, 1, 0.256), 220],
 	"props/waterTrough": [Vector3(-0.9, 0, -0.33), Vector3(0.9, 0.55, 0.33), 96],
 	"props/woodpile": [Vector3(-0.745, 0, -0.24), Vector3(0.745, 0.805, 0.24), 384],
+	"salt/salt-pan": [Vector3(-0.5, 0, -0.5), Vector3(0.5, 0.2, 0.5), 72],
 	"smithy/smithy-anvil": [Vector3(-0.27, 0, -0.26), Vector3(0.48, 0.901, 0.26), 268],
 	"smithy/smithy-forge": [Vector3(-0.67, 0, -0.47), Vector3(0.748, 2.5, 0.51), 196],
 	"stations/alchemyTable": [Vector3(-0.694, 0, -0.35), Vector3(0.694, 1.26, 0.35), 560],
@@ -193,4 +194,5 @@ const ALL := {
 	"tavern/tavern-stool": [Vector3(-0.197, -0.004, -0.207), Vector3(0.21, 0.53, 0.207), 72],
 	"tavern/tavern-tabletop-set": [Vector3(-0.385, 0, -0.289), Vector3(0.365, 0.35, 0.382), 171],
 	"temple/temple-chest": [Vector3(-0.63, 0, -0.588), Vector3(0.58, 0.875, 0.45), 576],
+	"water/water-well": [Vector3(-0.55, 0, -0.5), Vector3(0.55, 1.47, 0.5), 120],
 }
