@@ -129,7 +129,8 @@ the room, ceiling pieces hang from whatever is overhead. The ghost is the model;
 red means it can't go there.
 
 - `core/prop_models.gd` lists every model's size and is generated: after adding or
-  changing a GLB run `node tools/texture-props.mjs && node tools/gen-prop-table.mjs`. A test compares the two.
+  changing a GLB run `node tools/texture-props.mjs && python3 tools/cull-hidden.py assets/props && node tools/gen-prop-table.mjs`. A test compares the two.
+  `cull-hidden.py` takes out the triangles nobody can see and marks the file, so the other tools leave it alone.
 - `core/decor_shape.gd` turns a def and its yaw into bounds and solid boxes; picking,
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are

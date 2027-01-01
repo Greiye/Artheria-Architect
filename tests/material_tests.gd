@@ -71,4 +71,4 @@ static func run(t: TestRun) -> void:
 	for id: String in ["hourglass", "copperStill"]:
 		var model: String = BuilderCatalog.decor[id].model
 		var triangles: int = PropModels.ALL[model][2]
-		t.check(triangles <= 240 and triangles % 12 == 0, "props: %s is at most 20 boxes (%d triangles)" % [id, triangles])
+		t.check(triangles <= 240, "props: %s is at most 20 boxes (%d triangles)" % [id, triangles])

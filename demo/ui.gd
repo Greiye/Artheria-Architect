@@ -14,7 +14,7 @@ const MINE := "Favorites"  ## the tab with what the user pinned or used last
 const GROUPS := {
 	"Build": ["Structure", "Floors", "Roofs", "Castle", "Ruins", "Blocks", "Liquids", "Parkour"],
 	"Furnish": ["Tables & seats", "Beds & storage", "Kitchen & food", "Light & fire", "Decor", "Work",
-			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts"],
+			"Weapons & armor", "Loot & books", "Plants", "Farm & street", "Temple & tomb", "Building parts", "Whole buildings"],
 	"Machines": ["Signals", "Sources", "Rotation", "Clockwork", "Moving", "Traps", "Pipes", "Ready-made"],
 	"Power": ["Wiring", "Supply", "Switches", "Devices"],
 }

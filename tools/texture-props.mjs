@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const FLAT = 0, WOOD = 1, METAL = 2, STONE = 3, CLOTH = 4, LEAF = 6, GRIT = 7, LEATHER = 8;
 const root = new URL('../assets/props/', import.meta.url);
-const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props', 'smithy', 'temple', 'water', 'salt'];  // the dungeon kit has a texture of its own
+const KITS = ['furniture', 'tavern', 'cave', 'armory', 'market', 'plants', 'stations', 'props', 'smithy', 'temple', 'water', 'salt', 'ruin', 'training', 'vehicles'];  // the dungeon and town kits have textures of their own
 const SOFT = /bed|rug|banner|doctorTable|book|Book|tapestry|curtains|scarecrow|foldingScreen|loom|throne|sack|market-stall/;  // whose strong colours are cloth
 const GLASS = /stainedGlass|gems|potions|crystalBall|bottles|ritualCircle|alchemyTable/;  // strong colours there are glass or paint
 const STRAW = /bread|cheese|hay|herbs|beehive|basket|scarecrow|archeryTarget|trainingDummy|treasureMap|sack/;  // yellow there is not brass
@@ -110,6 +110,7 @@ function dress(name, gltf, bin) {
 
 for (const kit of KITS) for (const file of readdirSync(new URL(kit + '/', root)).filter(f => f.endsWith('.glb')).sort()) {
   const url = new URL(`${kit}/${file}`, root), b = readFileSync(url), n = b.readUInt32LE(12);
+  if (JSON.parse(b.subarray(20, 20 + n)).asset.extras?.culled) continue;  // finished by tools/cull-hidden.py, which goes last
   const gltf = JSON.parse(b.subarray(20, 20 + n)), bin = dress((['plants', 'stations', 'props'].includes(kit) ? kit + '/' : '') + file.replace('.glb', ''), gltf, b.subarray(28 + n));
   let json = Buffer.from(JSON.stringify(gltf)); json = Buffer.concat([json, Buffer.alloc(-json.length & 3, ' ')]);
   const head = Buffer.alloc(20), mid = Buffer.alloc(8);
