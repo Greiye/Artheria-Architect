@@ -1,6 +1,6 @@
 ## Animated flames on hearths, stoves, torches and lamps: billboards of a CC0
-## flipbook (assets/flames/CREDITS.md). One quad and one material for all; the shader
-## takes each flame's phase from its place.
+## flipbook (assets/flames/CREDITS.md). All are copies in one MultiMesh, so one
+## draw call; the shader takes each flame's phase from its place.
 class_name Flames
 extends Node3D
 
@@ -35,7 +35,8 @@ const SOURCES := {
 
 
 class Flame:
-	var quad: MeshInstance3D
+	var at: Transform3D
+	var shown := false
 	var light: OmniLight3D  ## or null
 	var type: String
 	var id: int
@@ -45,20 +46,27 @@ class Flame:
 
 var _flames: Array[Flame] = []
 var _material := ShaderMaterial.new()
-var _quad := QuadMesh.new()
+var _copies := MultiMesh.new()  # the shown ones first
 var _time := 0.0
 
 
 func _init() -> void:
 	_material.shader = preload("shaders/flame.gdshader")
 	_material.set_shader_parameter("sheet", preload("res://assets/flames/fire_01.png"))
-	_quad.center_offset = Vector3(0, 0.5, 0)
-	_quad.material = _material
+	var quad := QuadMesh.new()
+	quad.center_offset = Vector3(0, 0.5, 0)
+	quad.material = _material
+	_copies.transform_format = MultiMesh.TRANSFORM_3D
+	_copies.mesh = quad
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = _copies
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = 1  # the shader turns them to the camera
+	add_child(node)
 
 
 func sync(world: BuildWorld) -> void:
 	for f in _flames:
-		f.quad.queue_free()
 		if f.light != null:
 			f.light.queue_free()
 	_flames.clear()
@@ -69,19 +77,17 @@ func sync(world: BuildWorld) -> void:
 			f.type = type
 			f.id = DecorShape.id_of(d)
 			f.anchor = Cutaway.anchor(d)
-			f.quad = MeshInstance3D.new()
-			f.quad.mesh = _quad
-			f.quad.position = DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d)) * (src[0] as Vector3)
-			f.quad.scale = Vector3(src[1], src[2], 1)
-			f.quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(f.quad)
+			f.at = Transform3D(Basis.from_scale(Vector3(src[1], src[2], 1)),
+					DecorShape.place(DecorShape.pos_of(d), DecorShape.yaw_of(d)) * (src[0] as Vector3))
 			if src[3]:
 				f.light = OmniLight3D.new()
-				f.light.position = f.quad.position + Vector3(0, src[2] / 2, 0)
+				f.light.position = f.at.origin + Vector3(0, src[2] / 2, 0)
 				f.light.light_color = Color(1, 0.62, 0.3)
 				f.light.omni_range = 6
 				add_child(f.light)
 			_flames.append(f)
+	_copies.instance_count = _flames.size()
+	_copies.visible_instance_count = 0
 
 
 ## A stove burns while its cook segments are open; a linked torch while its signal
@@ -97,8 +103,13 @@ func light_up(segment: int, sim: LogicSim, cut: Cutaway) -> void:
 
 ## A flame goes with its torch; the light stays.
 func apply_cut(cut: Cutaway) -> void:
+	var n := 0
 	for f in _flames:
-		f.quad.visible = f.lit and not cut.hides(f.anchor)
+		f.shown = f.lit and not cut.hides(f.anchor)
+		if f.shown:
+			_copies.set_instance_transform(n, f.at)
+			n += 1
+	_copies.visible_instance_count = n
 
 
 func _process(delta: float) -> void:

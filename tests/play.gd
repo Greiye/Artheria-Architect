@@ -656,6 +656,15 @@ func _furnishes() -> void:
 
 func _shapes_ground() -> void:
 	_empty()
+	var own := func() -> int: return m.ground._tiles.filter(func(n: MeshInstance3D) -> bool: return n.cast_shadow != 0).size()
+	var level := func() -> int: return m.ground._level_shadow.mesh.surface_get_array_index_len(0) / 6
+	var tiles := m.ground._tiles.size()
+	t.check(own.call() == 0 and level.call() == tiles, "terrain: level tiles cast one shadow mesh")
+	m.player.toggle()
+	m.player.position = Vector3(10, 1, 10)
+	await _frames(40)
+	t.check(m.player.is_on_floor() and absf(m.player.position.y) < 0.1, "terrain: level ground is solid")
+	m.player.toggle()
 	m.tools.pick(Kind.TERRAIN, "raise")
 	await _move(_at(Vector3.ZERO))
 	await _button(_at(Vector3.ZERO), true)
@@ -664,8 +673,10 @@ func _shapes_ground() -> void:
 	var high := m.world.terrain.height_at(0, 0)
 	t.check(high > 0.5 and not m.world.in_terrain_stroke(), "terrain: holding the button raises the ground")
 	t.check(m.world.terrain.dirty.is_empty(), "terrain: redrawn")
+	t.check(own.call() > 0 and own.call() + level.call() == tiles, "terrain: a raised tile casts its own shadow")
 	await _key(KEY_Z, true)
 	t.check(m.world.terrain.is_level(), "terrain: a stroke is one undo step")
+	t.check(own.call() == 0 and level.call() == tiles, "terrain: levelled again, it joins the others")
 	m.tools.pick(Kind.CELLAR, "cellar")
 	await _drag(Vector3(-2, 0, -2), Vector3(2, 0, 2))
 	t.check(m.world.terrain.height_at(0, 0) < -2.9 and not m.world.cells.is_empty(), "cellar: dug and lined")
@@ -839,11 +850,14 @@ func _machines() -> void:
 		await _click(DecorShape.bounds(m.world.decor_by_id(id)).get_center())
 	await _frames(150)
 	t.check(m.machines.sim.openness(gate) == 1, "gatehouse: both levers raise the gate")
-	t.check(not m.flames._flames[0].quad.visible, "gatehouse: torches are out by day")
+	t.check(not m.flames._flames[0].shown, "gatehouse: torches are out by day")
+	var lit := func() -> int: return m.flames._flames.filter(func(f: Flames.Flame) -> bool: return f.shown).size()
+	t.check(m.flames._copies.visible_instance_count == lit.call(), "gatehouse: only lit flames are drawn by day")
 	for i in 8:
 		m.advance_segment()
 	await _frames(20)
-	t.check(m.flames._flames[0].quad.visible, "gatehouse: torches burn at night")
+	t.check(m.flames._flames[0].shown, "gatehouse: torches burn at night")
+	t.check(lit.call() > 0 and m.flames._copies.visible_instance_count == lit.call(), "gatehouse: and by night")
 	m.segment = 0
 
 	_empty()

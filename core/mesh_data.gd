@@ -41,6 +41,17 @@ func face(corners: PackedVector3Array, normal: Vector3, color: Color, uv: Vector
 		indices.append(at + i)
 
 
+## Add another mesh's faces. Only what is drawn: not its ramps or glass.
+func append(other: MeshData) -> void:
+	var at := vertices.size()
+	vertices.append_array(other.vertices)
+	normals.append_array(other.normals)
+	colors.append_array(other.colors)
+	uvs.append_array(other.uvs)
+	for i in other.indices:
+		indices.append(at + i)
+
+
 func box(b: AABB, color: Color, uv: Vector2) -> void:
 	hexahedron(b, Transform3D.IDENTITY, color, uv)
 
