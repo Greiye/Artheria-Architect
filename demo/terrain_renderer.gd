@@ -1,5 +1,7 @@
 ## The ground: 16 m tiles of the editable terrain, flat ground out to the horizon
-## around them, the trees and the brush ring.
+## around them, the trees and the brush ring. Level tiles cast their shadow as one mesh,
+## since each mesh is a draw call in every shadow pass. They are still drawn one by
+## one: the Compatibility renderer lights a mesh by its nearest 8 lamps only.
 class_name TerrainRenderer
 extends Node3D
 
@@ -12,6 +14,9 @@ var _ring := MeshInstance3D.new()
 var _far: MeshInstance3D
 var _trees := MultiMeshInstance3D.new()
 var _tiles: Array[MeshInstance3D] = []
+var _level: Dictionary[int, MeshData] = {}  # the level tiles
+var _level_shadow: MeshInstance3D
+var _level_stale := false
 var _no_collider: Dictionary[int, bool] = {}
 var _terrain: Terrain
 var _trees_for := -1
@@ -61,6 +66,8 @@ func sync(t: Terrain) -> void:
 		for i: int in touched:
 			_show(i)
 	t.dirty.clear()
+	if _level_stale:
+		_show_level()
 
 
 ## Stand the trees on the ground again. Left for the end of a brush stroke.
@@ -72,8 +79,23 @@ func settle_trees() -> void:
 
 func _show(i: int) -> void:
 	var side := TerrainMesh.tiles_per_side(_terrain)
-	_tiles[i].mesh = TerrainMesh.build_tile(_terrain, i % side, i / side).to_mesh()
+	var data := TerrainMesh.build_tile(_terrain, i % side, i / side)
+	_level_stale = _level_stale or _level.has(i) or TerrainMesh.is_level(data)
+	_level.erase(i)
+	if TerrainMesh.is_level(data):
+		_level[i] = data
+	_tiles[i].mesh = data.to_mesh()
+	_tiles[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _level.has(i) \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_no_collider[i] = true
+
+
+func _show_level() -> void:
+	var all := MeshData.new()
+	for data: MeshData in _level.values():
+		all.append(data)
+	_level_shadow.mesh = null if all.is_empty() else all.to_mesh()
+	_level_stale = false
 
 
 func make_solid() -> void:
@@ -96,6 +118,11 @@ func _lay_out(t: Terrain) -> void:
 		tile.queue_free()
 	_tiles.clear()
 	_no_collider.clear()
+	_level.clear()
+	_level_stale = true
+	if _level_shadow == null:
+		_level_shadow = _mesh_node()
+		_level_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	for i in TerrainMesh.tiles_per_side(t) ** 2:
 		_tiles.append(_mesh_node())
 	if _far != null:

@@ -116,6 +116,8 @@ static func body(color: Color) -> MeshInstance3D:
 	var capsule := CapsuleMesh.new()
 	capsule.radius = 0.3
 	capsule.height = 1.7
+	capsule.radial_segments = 16  # the default is 3,456 triangles, more than a tavern
+	capsule.rings = 4
 	node.mesh = capsule
 	node.position.y = 0.85
 	node.material_override = _paint(color)

@@ -12,6 +12,11 @@ static func tiles_per_side(t: Terrain) -> int:
 	return ceili((t.n - 1) / float(TILE_QUADS))
 
 
+## Whether build_tile found the tile level and one colour.
+static func is_level(tile: MeshData) -> bool:
+	return tile.vertices.size() == 4
+
+
 static func build_tile(t: Terrain, ti: int, tj: int) -> MeshData:
 	var i0 := ti * TILE_QUADS
 	var j0 := tj * TILE_QUADS
