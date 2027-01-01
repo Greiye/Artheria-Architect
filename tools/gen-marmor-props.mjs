@@ -2,7 +2,7 @@
 // run here, none of it is in the game). tools/marmor/*.marmor are the models, each a set of named parts; this puts
 // them together into furniture: vertex colours from their materials, one mesh, origin at the floor centre or the
 // wall face, +Z front. New models are plain boxes only, at most 20 of them (MOST).
-// Run: node tools/gen-marmor-props.mjs && node tools/texture-props.mjs && node tools/gen-prop-table.mjs
+// Run (a name after it makes only those): node tools/gen-marmor-props.mjs && node tools/texture-props.mjs && python3 tools/cull-hidden.py assets/props && node tools/gen-prop-table.mjs
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +16,7 @@ const HANG = 0.045;  // from the wall to the middle of what hangs there
 const hook = (x, y) => ['hook', [x, y, 0]];
 const PROPS = {
   'armory/armory-longsword': [['longsword', [0, 0.38, HANG], [0, 0, 180]], hook(-0.045, 0.245), hook(0.045, 0.245)],
+  'armory/armory-foil': [['foil', [0, 0.35, HANG], [0, 0, 180]], hook(-0.045, 0.26), hook(0.045, 0.26)],
   'armory/armory-daggers': [['dagger', [-0.1, -0.08, HANG], [0, 0, -40]], ['dagger', [0.1, -0.08, HANG + 0.02], [0, 0, 40]], hook(0, -0.03), hook(-0.17, -0.12), hook(0.17, -0.12)],
   'armory/armory-spear': [['spear', [0, 0, HANG], [0, 0, -90]], hook(-0.5, -0.02), hook(0.5, -0.02)],
   'armory/armory-axe': [['axe', [0, -0.25, HANG]], hook(-0.028, 0.13), hook(0.05, 0.1)],
@@ -98,7 +99,7 @@ function load(name) {
   return out;
 }
 
-for (const [path, parts] of Object.entries(PROPS)) {
+for (const [path, parts] of Object.entries(PROPS).filter(([path]) => path.includes(process.argv[2] ?? ''))) {
   const mesh = { pos: [], nor: [], col: [], idx: [] };
   const corners = new Map();  // equal corners are shared: texture-props reads the edges of a face from that
   for (const [model, at, degrees = [0, 0, 0], size = 1] of parts) for (const [points, normals, colour] of load(model)) {

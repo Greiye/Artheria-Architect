@@ -62,7 +62,7 @@ static func _parts(t: TestRun) -> void:
 static func _models(t: TestRun) -> void:
 	var plain := []
 	for id in BuilderCatalog.decor:
-		if BuilderCatalog.decor[id].theme == "Dungeon":
+		if BuilderCatalog.decor[id].theme in ["Dungeon", "Town"]:
 			continue  # coloured by its palette, tiled in the shader
 		var textured := false
 		for part: PropRenderer.Part in PropRenderer.parts_of(id):

@@ -49,6 +49,7 @@ static func make(name: String) -> BuildingExport.BuildingFile:
 		"cranes": ["Crane yard", _cranes], "watermill": ["Water mill", _watermill], "hideout": ["Hideout", _hideout],
 		"pools": ["Pools", _pools], "temple": ["Drowned temple", _temple], "cistern": ["Cistern", _cistern], "workshop": ["Workshop", _workshop], "bakery": ["Bakery", _bakery], "steam": ["Engine house", _steam], "clocktower": ["Clock tower", _clocktower],
 		"garden": ["Cottage garden", _garden], "gallery": ["Plants, stations and props", _gallery],
+		"town": ["Town pieces", _town],
 	}
 	var maker: Array = makers.get(name, ["Seed house", _seed])
 	var file := BuildingExport.BuildingFile.new()
@@ -349,6 +350,29 @@ static func _features(w: BuildWorld) -> void:
 static func _four_story(w: BuildWorld) -> void:
 	var part := BlueprintFolder.new().find("Four-story house").turn(0)
 	w.stamp(part, Vector3i(-part.footprint.size.x / 2, 0, -part.footprint.size.y / 2))
+
+
+## The house templates in a row, and in front of them the ruin, town and yard pieces: all of it
+## boxes and 8-sided cylinders (PieceRule), the houses ordinary walls, floors and roofs.
+static func _town(w: BuildWorld) -> void:
+	var folder := BlueprintFolder.new()
+	var x := -22
+	for name: String in ["Town house", "Tall town house", "Blacksmith", "Watch tower"]:
+		var part := folder.find(name).turn(0)
+		w.stamp(part, Vector3i(x * 2, 0, -24 - part.footprint.size.y / 2))
+		x += 12
+	var rows := [
+		["ruinArch", "ruinColumn", "ruinColumnBroken", "ruinPedestal", "ruinDais", "ruinTealPool", "goldPile", "goldHoard", "grappleHook", "ropeCoil"],
+		["townFence", "townStoneFence", "townGoods", "townLongCrate", "townLumber", "townStones", "townWheelbarrow", "townTent", "targetTree", "townLilyPad"],
+		["townRockC", "townRockA", "townRockB", "townWall", "stoneArch"],
+	]
+	for i in rows.size():
+		var at := -22.0
+		for id: String in rows[i]:
+			var def: BuilderCatalog.DecorDef = BuilderCatalog.decor[id]
+			at += def.fp_w * 0.25 + 0.6
+			w.place_decor(BuilderOps.decor_json(id, Vector3(at, 0, -4.0 + i * 5.5 + (2.0 if i == 2 else 0.0)), 0))
+			at += def.fp_w * 0.25 + 0.6
 
 
 ## A stone wall with a portcullis two levers raise, a side door on a button, and

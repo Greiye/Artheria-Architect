@@ -67,8 +67,18 @@ static func run(t: TestRun) -> void:
 		glazed += MeshBuilder.build_chunk(file.world, chunk).glass.triangles()
 	t.check(file.world.pieces.size() == 71 and glazed > 0, "glasshouse: every piece holds (%d)" % file.world.pieces.size())
 
-	# Marmor props made since the rule are a few plain boxes, like Valheim's pieces.
-	for id: String in ["hourglass", "copperStill"]:
-		var model: String = BuilderCatalog.decor[id].model
-		var triangles: int = PropModels.ALL[model][2]
-		t.check(triangles <= 240 and triangles % 12 == 0, "props: %s is at most 20 boxes (%d triangles)" % [id, triangles])
+	# The piece rule: boxes and 8-sided cylinders, triangles by the piece's size.
+	var faults: Array[String] = []
+	for model: String in PropModels.ALL:
+		var fault := PieceRule.fault(model)
+		if fault != "":
+			faults.append(fault)
+	t.check(faults.is_empty(), "piece rule: every model keeps it (%s)" % ", ".join(faults))
+	var gone := PieceRule.OLDER.filter(func(m: String) -> bool: return not PropModels.ALL.has(m))
+	var fine := PieceRule.OLDER.filter(func(m: String) -> bool:
+		return PropModels.ALL.has(m) and PropModels.ALL[m][2] <= PieceRule.most(PieceRule.size_of(m)))
+	t.check(gone.is_empty() and fine.is_empty(), "piece rule: the list of older models is up to date (%s %s)" % [gone, fine])
+	t.check(PieceRule.OLDER.size() <= 137, "piece rule: no older model was added (%d)" % PieceRule.OLDER.size())
+	t.check(PieceRule.most(0.3) == 40 and PieceRule.most(2.0) == 120 and PieceRule.most(2.1) == 240, "piece rule: 40, 120 and 240 by size")
+	for model: String in ["ruin/ruin-arch", "training/stone-arch", "town/fence", "town/lumber"]:
+		t.check(not model in PieceRule.OLDER and PieceRule.fault(model) == "", "piece rule: %s is built to it" % model)

@@ -10,7 +10,7 @@ export function writeGlb(path, mesh, name) {
   const gltf = {
     asset: { version: '2.0', generator: 'gen-furniture.mjs' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name }],
     meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, indices: 3, material: 0 }] }],
-    materials: [{ name, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 1 } }],
+    materials: [{ name, pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 1 }, ...(mesh.glow ? { emissiveFactor: mesh.glow } : {}) }],  // glow: the whole piece gives light
     accessors: [attr(0, { min, max }), attr(1), attr(2), { bufferView: 3, componentType: 5123, count: idx.length, type: 'SCALAR' }],
     bufferViews: views, buffers: [{ byteLength: off }],
   };

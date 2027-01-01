@@ -8,7 +8,7 @@
 ## Tab hides and shows the panels, / searches the parts,
 ## Q/E rotate the camera, right/middle drag orbit, wheel zoom.
 ## Command line, after "--": --capture=<png> --scene=seed|yard|tavern|gatehouse|glasshouse|mill|traps|works|vault|arcane|pools|castle|temple|cranes|cistern|steam|hideout|towers|fortress|clocktower|
-## features|roofkit|rotation|fourstory|garden|gallery --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
+## features|roofkit|rotation|fourstory|garden|gallery|town --building=<file> --tab=<name> --find=<words> --segment=N --use=<ids>
 ## --zoom=N --walls-down --cutaway --rooms --trades --play --minimal-ui --demo-edit --capture-frames=N
 class_name Main
 extends Node3D

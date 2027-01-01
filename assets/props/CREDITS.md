@@ -2,6 +2,8 @@
 
 - `dungeon/`: KayKit Dungeon Remastered 1.0 by Kay Lousberg, CC0,
   https://kaykit.itch.io. One shared texture, `atlas.png`.
+- `ruin/`, `town/`, `training/`: our own, made by `tools/gen-primitive-kits.mjs`.
+- `furniture/smallCabinet`: KayKit Furniture Bits by Kay Lousberg, CC0.
 - `tavern/`, `cave/`: generated for this project in Greiye/BuildingModule
   (`tools/gen-tavern-assets.mjs`, `tools/gen-cave-assets.mjs`).
 - `furniture/`: generated here by `tools/gen-furniture.mjs`.
