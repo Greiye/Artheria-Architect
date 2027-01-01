@@ -135,9 +135,15 @@ red means it can't go there.
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
-- From Delver: `town/` (houses are closed shells, in Furnish > Whole buildings), `ruin/`, `training/` and `vehicles/`
-  (parked, one mesh each; they don't drive). After any change to a furnishing run `python3 tools/building_props.py
-  <this folder>` in Delver: it takes the table from `tools/export-props.gd` and the models it lacks.
+- **The piece rule** (`core/piece_rule.gd`): a piece is made of boxes (12 triangles) and 8-sided cylinders (16, or 28 with
+  both ends) and nothing else, like Valheim's build pieces. Its triangles go by its size, so small things don't pack
+  detail into a few pixels: under 0.5 m 40, up to 2 m 120, above 240. No part is thinner than 5 cm; finer detail
+  belongs in the texture. `tools/gen-primitive-kits.mjs` builds `ruin/`, `town/` and `training/` this way and refuses
+  a piece that breaks it; a test holds every model to the numbers. The 137 models made before the rule are listed in
+  `PieceRule.OLDER` until they are rebuilt; none may be added. `--scene=town` shows the pieces and the house templates.
+- Whole houses are not pieces: they are templates in the Blueprints tab (see "Stairs, ladders and templates").
+- After any change to a furnishing run `python3 tools/building_props.py <this folder>` in Delver: it takes the table
+  from `tools/export-props.gd` and the models it lacks.
 - Licences: `assets/props/CREDITS.md`.
 
 ## Textures
@@ -872,7 +878,8 @@ In **Build > Castle**, the first two in **Roofs** as well. Material sets the cov
 - **Templates** are ready-made buildings in the Blueprints tab. They are ordinary
   blueprint files in `assets/templates/`, written by `node tools/gen-templates.mjs`; any
   blueprint file put there shows up in the list. Four-story house: 10 x 8 m, stairs to
-  every floor, a ladder to the roof. `--scene=fourstory` opens it.
+  every floor, a ladder to the roof. `--scene=fourstory` opens it. Town house, Tall town house, Blacksmith and
+  Watch tower come from `tools/gen-house-templates.gd`: 8 x 8 m (the tower 6 x 6 m), ordinary walls, floors and a smooth roof.
 
 ## Blueprints, terrain, smooth roofs
 
