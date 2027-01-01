@@ -135,6 +135,9 @@ red means it can't go there.
   collision and flames all use it.
 - `demo/prop_renderer.gd` draws each model part as one MultiMesh, so 23 barrels are
   one draw call. A missing file is drawn as a plain box.
+- From Delver: `town/` (houses are closed shells, in Furnish > Whole buildings), `ruin/`, `training/` and `vehicles/`
+  (parked, one mesh each; they don't drive). After any change to a furnishing run `python3 tools/building_props.py
+  <this folder>` in Delver: it takes the table from `tools/export-props.gd` and the models it lacks.
 - Licences: `assets/props/CREDITS.md`.
 
 ## Textures
